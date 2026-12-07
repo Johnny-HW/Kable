@@ -11,6 +11,12 @@ internal interface IOutboundCancellationSource
     bool IsCanceled { get; }
 }
 
+internal interface IOutboundFailureSink
+{
+    void MarkSent();
+    bool TryFail(Exception reason);
+}
+
 /// <summary>
 /// Pooled, zero-allocation outbound command completion primitive with atomic 2-owner lifetime tracking.
 /// Owner 1: producer/awaiter (releases on <see cref="IValueTaskSource{TResult}.GetResult"/>).
@@ -27,8 +33,10 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
     private ManualResetValueTaskSourceCore<bool> _core;
     private Task? _completionTask;
     private IOutboundCancellationSource? _cancelSource;
+    private IOutboundFailureSink? _failureSink;
     private int _refCount;
     private int _completed;
+    private bool _fireAndForget;
 
     private OutboundCommand(
         TMessage message,
@@ -36,11 +44,13 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
         CancellationToken cancellationToken,
         Func<bool>? externalCancelCheck,
         IOutboundCancellationSource? cancelSource,
-        bool isPooled)
+        bool isPooled,
+        bool fireAndForget = false,
+        IOutboundFailureSink? failureSink = null)
     {
         _isPooled = isPooled;
         _core.RunContinuationsAsynchronously = true;
-        Initialize(message, isUrgent, cancellationToken, externalCancelCheck, cancelSource);
+        Initialize(message, isUrgent, cancellationToken, externalCancelCheck, cancelSource, fireAndForget, failureSink);
     }
 
     public TMessage Message { get; private set; } = default!;
@@ -80,6 +90,24 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
             message, isUrgent, cancellationToken, externalCancelCheck, cancelSource, isPooled: true);
     }
 
+    public static OutboundCommand<TMessage> RentFireAndForget(
+        TMessage message,
+        bool isUrgent,
+        CancellationToken cancellationToken = default,
+        IOutboundCancellationSource? cancelSource = null,
+        IOutboundFailureSink? failureSink = null)
+    {
+        if (s_pool.TryPop(out var cmd))
+        {
+            Interlocked.Decrement(ref s_poolCount);
+            cmd.Initialize(message, isUrgent, cancellationToken, null, cancelSource, fireAndForget: true, failureSink);
+            return cmd;
+        }
+
+        return new OutboundCommand<TMessage>(
+            message, isUrgent, cancellationToken, null, cancelSource, isPooled: true, fireAndForget: true, failureSink);
+    }
+
     public static OutboundCommand<TMessage> CreateUnpooled(
         TMessage message,
         bool isUrgent,
@@ -91,6 +119,8 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
             message, isUrgent, cancellationToken, externalCancelCheck, cancelSource, isPooled: false);
     }
 
+    public void NotifySent() => _failureSink?.MarkSent();
+
     public bool TrySetResult(bool result)
     {
         if (Interlocked.CompareExchange(ref _completed, 1, 0) != 0)
@@ -98,7 +128,11 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
             return false;
         }
 
-        _core.SetResult(result);
+        if (!_fireAndForget)
+        {
+            _core.SetResult(result);
+        }
+
         ReleaseOwner();
         return true;
     }
@@ -115,7 +149,15 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
             return false;
         }
 
-        _core.SetException(ex);
+        if (_fireAndForget)
+        {
+            _failureSink?.TryFail(ex);
+        }
+        else
+        {
+            _core.SetException(ex);
+        }
+
         ReleaseOwner();
         return true;
     }
@@ -127,19 +169,28 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
             return false;
         }
 
-        _core.SetException(new OperationCanceledException(ct));
+        if (_fireAndForget)
+        {
+            _failureSink?.TryFail(new OperationCanceledException(ct));
+        }
+        else
+        {
+            _core.SetException(new OperationCanceledException(ct));
+        }
+
         ReleaseOwner();
         return true;
     }
 
     /// <summary>
-    /// Releases both owner counts when a pooled command failed to enter the outbound queue
+    /// Releases owner counts when a pooled command failed to enter the outbound queue
     /// and will never be awaited or processed by the pump.
     /// </summary>
     public void ReleaseUnqueued()
     {
+        int delta = _fireAndForget ? -1 : -2;
         if (Interlocked.CompareExchange(ref _completed, 1, 0) == 0 &&
-            Interlocked.Add(ref _refCount, -2) == 0 &&
+            Interlocked.Add(ref _refCount, delta) == 0 &&
             _isPooled)
         {
             ReturnToPool();
@@ -173,16 +224,20 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
         bool isUrgent,
         CancellationToken cancellationToken,
         Func<bool>? externalCancelCheck,
-        IOutboundCancellationSource? cancelSource)
+        IOutboundCancellationSource? cancelSource,
+        bool fireAndForget = false,
+        IOutboundFailureSink? failureSink = null)
     {
         Message = message;
         IsUrgent = isUrgent;
         CancellationToken = cancellationToken;
         ExternalCancelCheck = externalCancelCheck;
         _cancelSource = cancelSource;
+        _fireAndForget = fireAndForget;
+        _failureSink = failureSink;
         _completionTask = null;
         Volatile.Write(ref _completed, 0);
-        Volatile.Write(ref _refCount, 2);
+        Volatile.Write(ref _refCount, fireAndForget ? 1 : 2);
     }
 
     private void ReleaseOwner()
@@ -195,13 +250,19 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
 
     private void ReturnToPool()
     {
+        bool resetCore = !_fireAndForget;
         Message = default!;
         IsUrgent = false;
         CancellationToken = default;
         ExternalCancelCheck = null;
         _cancelSource = null;
+        _failureSink = null;
+        _fireAndForget = false;
         _completionTask = null;
-        _core.Reset();
+        if (resetCore)
+        {
+            _core.Reset();
+        }
 
         if (Interlocked.Increment(ref s_poolCount) <= MaxPoolSize)
         {

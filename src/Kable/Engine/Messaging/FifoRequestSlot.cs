@@ -16,7 +16,7 @@ internal enum FifoSlotOutcome
 }
 
 /// <summary>Reusable zero-allocation single-flight FIFO request slot with generation-safe timeout and cancellation.</summary>
-internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IOutboundCancellationSource, IDisposable
+internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IOutboundCancellationSource, IOutboundFailureSink, IDisposable
 {
     private const double MaxTimeoutMilliseconds = uint.MaxValue - 1;
 
@@ -32,9 +32,11 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
     private long _startTimestamp;
     private long _generation;
     private int _outcome;
+    private int _sent;
     private bool _hasDeadline;
     private bool _active;
     private bool _coreActive;
+    private bool _abortAsyncOnCancel;
     private bool _disposed;
 
     public FifoRequestSlot(TimeProvider? timeProvider = null, Action? onAbort = null)
@@ -52,7 +54,9 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
     public FifoSlotOutcome Outcome => (FifoSlotOutcome)Volatile.Read(ref _outcome);
     public bool IsCanceled => Outcome == FifoSlotOutcome.CallerCanceled;
     public bool IsTimedOut => Outcome == FifoSlotOutcome.TimedOut;
+    public bool IsSent => Volatile.Read(ref _sent) != 0;
     bool IOutboundCancellationSource.IsCanceled => IsCanceled || IsTimedOut;
+    public void MarkSent() => Volatile.Write(ref _sent, 1);
 
     public static void ValidateTimeout(TimeSpan timeout)
     {
@@ -63,7 +67,7 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
         }
     }
 
-    public void Begin(TimeSpan timeout, CancellationToken callerCt = default)
+    public void Begin(TimeSpan timeout, CancellationToken callerCt = default, bool abortAsyncOnCancel = false)
     {
         ValidateTimeout(timeout);
 
@@ -82,6 +86,8 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
             _active = true;
             _coreActive = true;
             _callerCt = callerCt;
+            Volatile.Write(ref _sent, 0);
+            _abortAsyncOnCancel = abortAsyncOnCancel;
 
             if (callerCt.IsCancellationRequested)
             {
@@ -177,6 +183,8 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
             _timeout = Timeout.InfiniteTimeSpan;
             _callerCt = default;
             _generation++;
+            Volatile.Write(ref _sent, 0);
+            _abortAsyncOnCancel = false;
 
             if (!_disposed) _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
@@ -190,8 +198,11 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
             }
         }
 
-        // Dispose outside the lock because CancellationTokenRegistration.Dispose waits for any in-flight callback.
+#if NET5_0_OR_GREATER
+        reg.Unregister();
+#else
         reg.Dispose();
+#endif
         return observedOutcome;
     }
 
@@ -231,7 +242,7 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
 
     private void OnTimerFired()
     {
-        bool aborted = false;
+        bool queueAbort = false;
         lock (_lock)
         {
             if (_disposed || !_active || (FifoSlotOutcome)_outcome != FifoSlotOutcome.Pending || !_hasDeadline) return;
@@ -253,26 +264,35 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IO
             Volatile.Write(ref _outcome, (int)FifoSlotOutcome.TimedOut);
             _hasDeadline = false;
             _core.SetException(new TimeoutException("FIFO request timed out."));
-            aborted = true;
+            queueAbort = _abortAsyncOnCancel && _onAbort is not null;
         }
 
-        if (aborted) _onAbort?.Invoke();
+        if (queueAbort) QueueAbort();
     }
 
     private void OnCallerCanceled()
     {
-        bool aborted = false;
+        bool queueAbort = false;
         lock (_lock)
         {
-            if (_disposed || !_active || (FifoSlotOutcome)_outcome != FifoSlotOutcome.Pending) return;
+            if (_disposed || !_active || (FifoSlotOutcome)_outcome != FifoSlotOutcome.Pending || !_callerCt.IsCancellationRequested) return;
 
             Volatile.Write(ref _outcome, (int)FifoSlotOutcome.CallerCanceled);
             _hasDeadline = false;
             _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _core.SetException(new OperationCanceledException(_callerCt));
-            aborted = true;
+            queueAbort = _abortAsyncOnCancel && _onAbort is not null;
         }
 
-        if (aborted) _onAbort?.Invoke();
+        if (queueAbort) QueueAbort();
+    }
+
+    private void QueueAbort()
+    {
+#if NET8_0_OR_GREATER
+        ThreadPool.UnsafeQueueUserWorkItem(static a => a(), _onAbort!, preferLocal: false);
+#else
+        ThreadPool.QueueUserWorkItem(static s => ((Action)s!)(), _onAbort);
+#endif
     }
 }
