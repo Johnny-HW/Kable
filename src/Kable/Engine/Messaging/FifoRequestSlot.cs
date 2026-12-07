@@ -22,6 +22,7 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, ID
     private readonly object _lock = new();
     private readonly TimeProvider _timeProvider;
     private readonly ITimer _timer;
+    private readonly Action? _onAbort;
 
     private ManualResetValueTaskSourceCore<TMessage> _core;
     private CancellationTokenRegistration _ctRegistration;
@@ -35,9 +36,10 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, ID
     private bool _coreActive;
     private bool _disposed;
 
-    public FifoRequestSlot(TimeProvider? timeProvider = null)
+    public FifoRequestSlot(TimeProvider? timeProvider = null, Action? onAbort = null)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _onAbort = onAbort;
         _core.RunContinuationsAsynchronously = true;
         _timer = _timeProvider.CreateTimer(
             static s => ((FifoRequestSlot<TMessage>)s!).OnTimerFired(),
@@ -227,6 +229,7 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, ID
 
     private void OnTimerFired()
     {
+        bool aborted = false;
         lock (_lock)
         {
             if (_disposed || !_active || (FifoSlotOutcome)_outcome != FifoSlotOutcome.Pending || !_hasDeadline) return;
@@ -248,11 +251,15 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, ID
             Volatile.Write(ref _outcome, (int)FifoSlotOutcome.TimedOut);
             _hasDeadline = false;
             _core.SetException(new TimeoutException("FIFO request timed out."));
+            aborted = true;
         }
+
+        if (aborted) _onAbort?.Invoke();
     }
 
     private void OnCallerCanceled()
     {
+        bool aborted = false;
         lock (_lock)
         {
             if (_disposed || !_active || (FifoSlotOutcome)_outcome != FifoSlotOutcome.Pending) return;
@@ -261,6 +268,9 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, ID
             _hasDeadline = false;
             _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _core.SetException(new OperationCanceledException(_callerCt));
+            aborted = true;
         }
+
+        if (aborted) _onAbort?.Invoke();
     }
 }

@@ -29,17 +29,8 @@ public sealed partial class KableSession<TMessage>
             _responses.FailAll(ex);
             _alarmStream.Writer.TryComplete(ex);
             _delivery.Complete(ex);
-            _outboundNormalQueue.Writer.TryComplete(ex);
-            _outboundUrgentQueue.Writer.TryComplete(ex);
-
-            while (_outboundUrgentQueue.Reader.TryRead(out var pendingUrgent))
-            {
-                pendingUrgent.Completion.TrySetException(ex);
-            }
-            while (_outboundNormalQueue.Reader.TryRead(out var pendingNormal))
-            {
-                pendingNormal.Completion.TrySetException(ex);
-            }
+            _outboundQueue.Complete(ex);
+            _outboundQueue.DrainAll(ex);
 
             try
             {

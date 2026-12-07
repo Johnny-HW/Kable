@@ -19,33 +19,20 @@ public sealed partial class KableSession<TMessage>
     {
         var output = _context!.Output;
         var token = _sessionCts.Token;
-        Task<bool>? urgentWait = null;
-        Task<bool>? normalWait = null;
-        var commandsToComplete = new List<OutboundCommand>(32);
+        var commandsToComplete = new List<Outbound.OutboundCommand<TMessage>>(32);
 
         try
         {
             while (!token.IsCancellationRequested)
             {
-                OutboundCommand cmd;
-
-                // 1. Check Urgent Queue first
-                if (!_outboundUrgentQueue.Reader.TryRead(out cmd!))
+                if (!_outboundQueue.TryDequeue(out var cmd))
                 {
-                    // Keep the unselected wait instead of replacing a live channel waiter.
-                    urgentWait ??= _outboundUrgentQueue.Reader.WaitToReadAsync(token).AsTask();
-                    normalWait ??= _outboundNormalQueue.Reader.WaitToReadAsync(token).AsTask();
-
-                    var readyTask = await Task.WhenAny(urgentWait, normalWait).ConfigureAwait(false);
-                    if (ReferenceEquals(readyTask, urgentWait)) urgentWait = null;
-                    else normalWait = null;
-                    if (!await readyTask.ConfigureAwait(false))
+                    if (!await _outboundQueue.WaitToReadAsync(token).ConfigureAwait(false))
                     {
                         break;
                     }
 
-                    if (!_outboundUrgentQueue.Reader.TryRead(out cmd!) &&
-                        !_outboundNormalQueue.Reader.TryRead(out cmd!))
+                    if (!_outboundQueue.TryDequeue(out cmd))
                     {
                         continue;
                     }
@@ -54,7 +41,7 @@ public sealed partial class KableSession<TMessage>
                 // If primary command was canceled while waiting in queue, skip transmission completely
                 if (cmd.IsCanceled)
                 {
-                    cmd.Completion.TrySetCanceled(cmd.CancellationToken);
+                    cmd.TrySetCanceled(cmd.CancellationToken);
                     continue;
                 }
 
@@ -66,22 +53,22 @@ public sealed partial class KableSession<TMessage>
                     _codec.Encode(cmd.Message, output);
 
                     // 3. Batching: drain any currently pending messages before triggering syscall flush
-                    while (_outboundUrgentQueue.Reader.TryRead(out var queuedUrgent))
+                    while (_outboundQueue.TryDequeueUrgent(out var queuedUrgent))
                     {
                         if (queuedUrgent.IsCanceled)
                         {
-                            queuedUrgent.Completion.TrySetCanceled(queuedUrgent.CancellationToken);
+                            queuedUrgent.TrySetCanceled(queuedUrgent.CancellationToken);
                             continue;
                         }
                         commandsToComplete.Add(queuedUrgent);
                         _codec.Encode(queuedUrgent.Message, output);
                     }
 
-                    while (commandsToComplete.Count < 32 && _outboundNormalQueue.Reader.TryRead(out var queuedNormal))
+                    while (commandsToComplete.Count < 32 && _outboundQueue.TryDequeueNormal(out var queuedNormal))
                     {
                         if (queuedNormal.IsCanceled)
                         {
-                            queuedNormal.Completion.TrySetCanceled(queuedNormal.CancellationToken);
+                            queuedNormal.TrySetCanceled(queuedNormal.CancellationToken);
                             continue;
                         }
                         commandsToComplete.Add(queuedNormal);
@@ -101,7 +88,7 @@ public sealed partial class KableSession<TMessage>
 
                     foreach (var c in commandsToComplete)
                     {
-                        c.Completion.TrySetException(translatedEx);
+                        c.TrySetException(translatedEx);
                     }
                     throw;
                 }
@@ -115,7 +102,7 @@ public sealed partial class KableSession<TMessage>
                         var discEx = new DeviceDisconnectedException("Hardware connection closed during outbound flush.");
                         foreach (var c in commandsToComplete)
                         {
-                            c.Completion.TrySetException(discEx);
+                            c.TrySetException(discEx);
                         }
                         break;
                     }
@@ -125,14 +112,14 @@ public sealed partial class KableSession<TMessage>
                         var discEx = new DeviceDisconnectedException("Transport output pipe completed during flush.");
                         foreach (var c in commandsToComplete)
                         {
-                            c.Completion.TrySetException(discEx);
+                            c.TrySetException(discEx);
                         }
                         break;
                     }
 
                     foreach (var c in commandsToComplete)
                     {
-                        c.Completion.TrySetResult(true);
+                        c.TrySetResult(true);
                     }
                     _healthTracker.RecordTx(commandsToComplete.Count);
                 }
@@ -141,7 +128,7 @@ public sealed partial class KableSession<TMessage>
                     var discEx = new DeviceDisconnectedException("Hardware connection closed during outbound flush.", ocex);
                     foreach (var c in commandsToComplete)
                     {
-                        c.Completion.TrySetException(discEx);
+                        c.TrySetException(discEx);
                     }
                     break;
                 }
@@ -158,7 +145,7 @@ public sealed partial class KableSession<TMessage>
 
                     foreach (var c in commandsToComplete)
                     {
-                        c.Completion.TrySetException(translatedEx);
+                        c.TrySetException(translatedEx);
                     }
                     throw;
                 }
@@ -178,27 +165,6 @@ public sealed partial class KableSession<TMessage>
         finally
         {
             OnConnectionClosed();
-            await ObserveOutboundWaitAsync(urgentWait).ConfigureAwait(false);
-            await ObserveOutboundWaitAsync(normalWait).ConfigureAwait(false);
-        }
-    }
-
-    private async Task ObserveOutboundWaitAsync(Task<bool>? wait)
-    {
-        if (wait == null) return;
-        try
-        {
-            await wait.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (_sessionCts.IsCancellationRequested)
-        {
-            // Expected when the session closes while the other queue is idle.
-        }
-        catch (Exception ex)
-        {
-            _observer?.OnPacketTrace(new PacketTraceRecord(
-                DateTime.UtcNow, PacketDirection.Tx, TrafficKind.SpontaneousAlarm,
-                "OUTBOUND_WAIT_FAULT", ReadOnlyMemory<byte>.Empty, ex.Message, TimeSpan.Zero, LogLevel.Error));
         }
     }
 

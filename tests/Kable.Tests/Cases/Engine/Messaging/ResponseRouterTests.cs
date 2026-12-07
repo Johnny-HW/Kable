@@ -11,9 +11,9 @@ public sealed class ResponseRouterTests
     {
         using var router = new ResponseRouter<string>(new AsciiLineCodec());
         await router.WaitForFifoAsync(default);
-        var first = router.BeginFifo();
+        var first = router.BeginFifo(TimeSpan.FromSeconds(5), default);
         Assert.True(router.TryRoute("reply"));
-        Assert.Equal("reply", await first.Task);
+        Assert.Equal("reply", await first.WaitAsync());
         Assert.False(router.TryRoute("unsolicited"));
         router.EndFifo();
         var pending = router.Reserve("one");

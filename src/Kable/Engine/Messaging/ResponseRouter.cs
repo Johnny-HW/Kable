@@ -13,20 +13,35 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
     private readonly IProtocolCodec<TMessage> _codec;
     private readonly SemaphoreSlim _fifo = new(1, 1);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<TMessage>> _pending = new();
-    private TaskCompletionSource<TMessage>? _current;
+    private readonly FifoRequestSlot<TMessage> _fifoSlot;
     private Exception? _terminalReason;
 
-    internal ResponseRouter(IProtocolCodec<TMessage> codec) => _codec = codec;
-    internal Task WaitForFifoAsync(CancellationToken ct) => _fifo.WaitAsync(ct);
-    internal TaskCompletionSource<TMessage> BeginFifo()
+    internal ResponseRouter(IProtocolCodec<TMessage> codec, TimeProvider? timeProvider = null, Action? onFifoAbort = null)
     {
-        var reservation = NewReservation();
-        Volatile.Write(ref _current, reservation);
-        var reason = Volatile.Read(ref _terminalReason);
-        if (reason != null) reservation.TrySetException(reason);
-        return reservation;
+        _codec = codec;
+        _fifoSlot = new FifoRequestSlot<TMessage>(timeProvider, onFifoAbort);
     }
-    internal void EndFifo() { Volatile.Write(ref _current, null); _fifo.Release(); }
+
+    internal bool TryAcquireFifoFast() => _fifo.Wait(0);
+    internal Task WaitForFifoAsync(CancellationToken ct) => _fifo.WaitAsync(ct);
+
+    internal FifoRequestSlot<TMessage> BeginFifo(TimeSpan timeout, CancellationToken callerCt)
+    {
+        _fifoSlot.Begin(timeout, callerCt);
+        var reason = Volatile.Read(ref _terminalReason);
+        if (reason != null) _fifoSlot.TryFail(reason);
+        return _fifoSlot;
+    }
+
+    internal FifoSlotOutcome EndFifo()
+    {
+        var outcome = _fifoSlot.End();
+        _fifo.Release();
+        return outcome;
+    }
+
+    internal FifoSlotOutcome FifoOutcome => _fifoSlot.Outcome;
+
     internal TaskCompletionSource<TMessage> Reserve(string cid)
     {
         var reservation = NewReservation();
@@ -47,15 +62,19 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
             var cid = _codec.ExtractCorrelationId(message);
             return cid != null && _pending.TryRemove(cid, out var reservation) && reservation.TrySetResult(message);
         }
-        return Volatile.Read(ref _current)?.TrySetResult(message) == true;
+        return _fifoSlot.TrySetResult(message);
     }
     internal void FailAll(Exception reason)
     {
         Interlocked.CompareExchange(ref _terminalReason, reason, null);
-        Volatile.Read(ref _current)?.TrySetException(reason);
+        _fifoSlot.TryFail(reason);
         foreach (var reservation in _pending) reservation.Value.TrySetException(reason);
         _pending.Clear();
     }
     private static TaskCompletionSource<TMessage> NewReservation() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public void Dispose() => _fifo.Dispose();
+    public void Dispose()
+    {
+        _fifoSlot.Dispose();
+        _fifo.Dispose();
+    }
 }

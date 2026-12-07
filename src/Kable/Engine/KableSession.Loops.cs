@@ -130,10 +130,14 @@ public sealed partial class KableSession<TMessage>
                         pendingPing = null;
                     }
                     var pingMsg = _heartbeatOptions.PingFactory();
-                    var cmd = new OutboundCommand(pingMsg, isUrgent: false);
-                    if (_outboundNormalQueue.Writer.TryWrite(cmd))
+                    var cmd = Outbound.OutboundCommand<TMessage>.CreateUnpooled(pingMsg, isUrgent: false);
+                    if (_outboundQueue.TryEnqueueNormal(cmd))
                     {
-                        pendingPing = cmd.Completion.Task;
+                        pendingPing = cmd.CompletionTask;
+                    }
+                    else
+                    {
+                        cmd.ReleaseUnqueued();
                     }
                 }
                 catch (Exception ex)

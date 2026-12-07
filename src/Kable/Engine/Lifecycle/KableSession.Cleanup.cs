@@ -164,6 +164,8 @@ public sealed partial class KableSession<TMessage>
 
                 try { _responses.Dispose(); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine($"[KableSession] Responses dispose failed: {ex.Message}"); }
+                try { _outboundQueue.Dispose(); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine($"[KableSession] OutboundQueue dispose failed: {ex.Message}"); }
                 try { _lifecycleLock.Dispose(); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine($"[KableSession] LifecycleLock dispose failed: {ex.Message}"); }
                 try { _sessionCts.Dispose(); }

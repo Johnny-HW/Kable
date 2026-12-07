@@ -61,11 +61,11 @@ public sealed partial class KableSession<TMessage> : IDeviceSession<TMessage>, I
     {
         _connectionFactory = connectionFactory;
         _codec = codec;
-        _responses = new Messaging.ResponseRouter<TMessage>(codec);
-        _decoder = new Decoding.FrameDecoder<TMessage>(codec);
-        _observer = observer == null ? null : new SessionCommObserver(observer, deviceId ?? "DEFAULT");
         _heartbeatOptions = heartbeatOptions;
         _timeProvider = heartbeatOptions?.TimeProvider ?? TimeProvider.System;
+        _responses = new Messaging.ResponseRouter<TMessage>(codec, _timeProvider, OnConnectionClosed);
+        _decoder = new Decoding.FrameDecoder<TMessage>(codec);
+        _observer = observer == null ? null : new SessionCommObserver(observer, deviceId ?? "DEFAULT");
         DeviceId = deviceId ?? "DEFAULT";
         _sessionOptions = (sessionOptions ?? new KableSessionOptions<TMessage>()).Snapshot();
 
