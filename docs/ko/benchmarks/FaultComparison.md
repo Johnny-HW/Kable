@@ -176,3 +176,60 @@ DotNetty는 실행기와 풀을 재사용한 워밍업 후 관리 힙 기준값�
 2. 짧은 raw 예제를 실제 장비에 사용할 때 취소 후 사용 중단 정책을 명시.
 3. Kable을 포함한 장시간 반복에서 관리 힙·핸들 추세와 지연 분포 재확인.
 4. 네이티브 타임아웃·CID·알람 폭주·잘못된 프레임·재연결 후 중복 실행은 별도 테스트.
+
+## 2026-12-07 실행 결과
+
+- [전체 관측 표](results/2026-12-07-faults/fault-results.md)
+- [자원 체크포인트 CSV](results/2026-12-07-faults/resources.csv)
+- [환경·버전](results/2026-12-07-faults/environment.json)
+- 개별 관측은 같은 폴더의 `trials-{Library}-{Mode}.csv` 12개에 보존했다.
+
+Release / .NET 10.0.10 / Windows 10.0.22631 / 논리 프로세서 12개 / Workstation GC 환경에서
+`TouchSocketWaiting`(`TerminatorPackageAdapter("\n")` + `CreateWaitingClient`)을 포함한 6개 구현 × `raw`/`guarded` 모드로 실행했다.
+오류 시나리오 1,440개 레코드 중 실제 관측 1,320개, `raw queued-disconnect` 미실행(`NotTested`) 120개다.
+별도로 자원 관측용 반복 100회 × 12개 워커(워밍업 워커당 10회 별도)를 완료했다.
+
+### 동일 보호 정책 적용 결과 (`guarded`)
+
+720개 `guarded` 관측 모두 기준을 만족했다(실패 0건). `late-reply` 20회는 6개 구현 모두 `SafeRejected=20`으로 오염을 방지했고,
+`queued-disconnect` 16개 동시 대기 종료도 6개 구현 모두 20/20 통과했다.
+
+| 구현 | 취소 반환 p95 | 상대방 종료 후 실패 반환 p95 | 16개 대기 종료 p95 | 100ms 제한 p95 (최대) |
+| --- | ---: | ---: | ---: | ---: |
+| DotNet + 공통 정책 | 0.198ms | 0.149ms | 0.634ms | 170.190ms (173.830ms) |
+| DotNetty + 공통 정책 | 0.665ms | 0.761ms | 0.620ms | 119.065ms (120.612ms) |
+| Kable + 공통 정책 | 14.724ms | 0.375ms | 0.524ms | 123.106ms (124.986ms) |
+| SuperSocket + 공통 정책 | 0.118ms | 0.868ms | 1.179ms | 138.501ms (140.289ms) |
+| TouchSocket + 공통 정책 | 0.281ms | 0.373ms | 0.340ms | 110.009ms (119.879ms) |
+| TouchSocketWaiting + 공통 정책 | 0.182ms | 0.365ms | 0.508ms | 109.230ms (109.541ms) |
+
+### 기존 어댑터 결과 (`raw` `late-reply`, 20회)
+
+| 구현 | A 취소 후 B의 결과 (20회) | 해석 |
+| --- | --- | --- |
+| Kable | `SafeRejected=20` (20/20) | 내장 FIFO 수명 정책으로 오염 방지, 기존 연결 재사용 불가 |
+| DotNet | `WrongReply=20` (0/20) | 취소 후 사용 중단·응답 식별 정책 필요 |
+| TouchSocket | `WrongReply=20` (0/20) | 예제 응답 큐에 보호 정책 필요 |
+| TouchSocketWaiting | `WrongReply=20` (0/20) | 현재 어댑터 구성에서 취소 후 재사용 시 보호 정책 필요 |
+| SuperSocket | `WrongReply=20` (0/20) | 예제 응답 큐에 보호 정책 필요 |
+| DotNetty | `WrongReply=20` (0/20) | 예제 응답 큐에 보호 정책 필요 |
+
+### 종료 지연 및 100회 자원 변화
+
+`TouchSocket`과 `TouchSocketWaiting`은 `cancel-inflight`·`deadline` 종료 정리에서 최대 약 1.015~1.033초(`TouchSocket` raw deadline `1030.313ms`, `TouchSocketWaiting` raw deadline `1032.914ms`)가 관측되었다.
+다른 4개 구현의 동일 시나리오 최대 정리 시간은 `1.247ms` 이하였다(`pre-cancel`에서는 Kable 최대 `14.698ms`, SuperSocket 최대 `12.624ms`, TouchSocketWaiting raw 최대 `86.390ms`).
+
+| 모드 | 구현 | 관리 힙 변화 (B) | Private Bytes 변화 (B) | 핸들 변화 | 스레드 변화 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| guarded | DotNet | +552 | -3,600,384 | +1 | 0 |
+| guarded | DotNetty | -5,624 | -1,355,776 | +1 | 0 |
+| guarded | Kable | +32,048 | -2,027,520 | +3 | 0 |
+| guarded | SuperSocket | +576 | +765,952 | 0 | 0 |
+| guarded | TouchSocket | -5,160 | -3,993,600 | -9 | -1 |
+| guarded | TouchSocketWaiting | -1,040 | -3,330,048 | -9 | 0 |
+| raw | DotNet | +8,800 | -3,244,032 | +2 | 0 |
+| raw | DotNetty | +17,968 | +1,544,192 | +7 | +1 |
+| raw | Kable | +21,472 | +1,769,472 | +1 | 0 |
+| raw | SuperSocket | +576 | +774,144 | 0 | 0 |
+| raw | TouchSocket | -2,560 | -4,239,360 | -14 | -1 |
+| raw | TouchSocketWaiting | -15,840 | -3,014,656 | -4 | 0 |

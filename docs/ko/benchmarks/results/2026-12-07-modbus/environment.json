@@ -1,0 +1,17 @@
+{
+  "Utc": "2026-12-07T07:47:27.777768+00:00",
+  "OS": "Microsoft Windows 10.0.22631",
+  "Runtime": ".NET 10.0.10",
+  "Architecture": "X64",
+  "CpuIdentifier": "Intel64 Family 6 Model 186 Stepping 3, GenuineIntel",
+  "LogicalProcessors": 12,
+  "ServerGC": false,
+  "Iterations": 5000,
+  "WarmupPerConnection": 200,
+  "Rounds": 3,
+  "Versions": {
+    "Kable": "1.11.0\u002B8354f66648308bb351ae5a4d2350d5f16fb46a16",
+    "Kable.Modbus": "1.11.0\u002B8354f66648308bb351ae5a4d2350d5f16fb46a16",
+    "FluentModbus": "5.3.2\u002B5e44710bbea12d279fac78fb91eaf7081babb0de.5e44710bbea12d279fac78fb91eaf7081babb0de"
+  }
+}
