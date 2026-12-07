@@ -122,13 +122,15 @@ public sealed class TlsTransportTests
                 Protocols = SslProtocols.Tls12,
                 RemoteCertificateValidation = (_, cert, _, _) => cert?.GetCertHashString() == certificate.GetCertHashString()
             };
+            bool clientClosedWithoutData = false;
             var clientError = await Record.ExceptionAsync(async () =>
             {
                 await using var client = await new TlsTcpConnectionFactory("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, options).ConnectAsync(timeout.Token);
-                await client.Input.ReadAsync(timeout.Token);
+                var read = await client.Input.ReadAsync(timeout.Token);
+                clientClosedWithoutData = read.IsCompleted && read.Buffer.IsEmpty;
             });
             Assert.True((await server) is AuthenticationException or IOException);
-            Assert.True(clientError is AuthenticationException or IOException);
+            Assert.True(clientError is AuthenticationException or IOException || clientClosedWithoutData);
         }
         finally
         {

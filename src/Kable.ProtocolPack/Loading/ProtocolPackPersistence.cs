@@ -174,18 +174,26 @@ internal static class ProtocolPackPersistence
 
     private static void WriteText(string folder, string relativePath, string contents)
     {
-        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+        if (string.IsNullOrWhiteSpace(relativePath))
         {
             throw new ProtocolPackException("Refusing to write to an invalid or rooted protocol pack path: '" + (relativePath ?? string.Empty) + "'.");
         }
 
+        var normalized = relativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+        var hasWindowsDrivePrefix = normalized.Length >= 2 && char.IsLetter(normalized[0]) && normalized[1] == ':';
+        if (Path.IsPathRooted(normalized) || hasWindowsDrivePrefix)
+        {
+            throw new ProtocolPackException("Refusing to write to an invalid or rooted protocol pack path: '" + relativePath + "'.");
+        }
+
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var rootFull = Path.GetFullPath(folder);
         var rootPrefix = rootFull.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ||
                          rootFull.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)
             ? rootFull
             : rootFull + Path.DirectorySeparatorChar;
-        var path = Path.GetFullPath(Path.Combine(rootFull, relativePath));
-        if (!path.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+        var path = Path.GetFullPath(Path.Combine(rootFull, normalized));
+        if (!path.StartsWith(rootPrefix, comparison))
         {
             throw new ProtocolPackException("Refusing to write outside protocol pack folder: '" + relativePath + "'.");
         }
