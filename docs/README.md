@@ -22,14 +22,15 @@ flowchart LR
 [설치·지원 환경](ko/RELEASE_GUIDE.md) · [Installation](en/RELEASE_GUIDE.md) ·
 [오류 처리·자동 재연결](ko/ERROR_HANDLING.md) · [Failures and reconnection](en/ERROR_HANDLING.md)
 
-## 검증 자료 · Verification
+## 검증 기준 · Baseline
 
-[성능 비교 · Performance](ko/benchmarks/LibraryComparison.md) ·
-[오류 처리 비교 · Fault handling](ko/benchmarks/FaultComparison.md)
+[코덱·세션 성능 측정 범위 · Performance baseline](ko/PERFORMANCE_BASELINE.md) ·
+[산업·반도체 프로토콜 가이드](ko/INDUSTRIAL_PROTOCOLS_USAGE.md) ·
+[Protocol Guides (EN)](en/INDUSTRIAL_PROTOCOLS_USAGE.md)
 
 ## 릴리즈 · Releases
 
-[1.11.0 한국어](releases/1.11.0.ko.md) · [1.11.0 English](releases/1.11.0.md) · [1.10.1 한국어](releases/1.10.1.ko.md) · [1.10.1 English](releases/1.10.1.md)
+[1.12.0 한국어](releases/1.12.0.ko.md) · [1.12.0 English](releases/1.12.0.md) · [1.11.0 한국어](releases/1.11.0.ko.md) · [1.11.0 English](releases/1.11.0.md) · [1.10.1 한국어](releases/1.10.1.ko.md) · [1.10.1 English](releases/1.10.1.md)
 
 ## 다른 언어 · Other languages
 

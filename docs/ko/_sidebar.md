@@ -7,10 +7,9 @@
   * [설치·지원 환경](/ko/RELEASE_GUIDE.md)
   * [다중 클라이언트 서버](/ko/SERVER_HOSTING.md)
 
-* **검증 자료**
-  * [TCP 라이브러리 성능 비교](/ko/benchmarks/LibraryComparison.md)
-  * [오류 처리·자원 관측](/ko/benchmarks/FaultComparison.md)
+* **성능 · 프로토콜 가이드**
   * [코덱·세션 측정 범위](/ko/PERFORMANCE_BASELINE.md)
+  * [산업·반도체 프로토콜 가이드](/ko/INDUSTRIAL_PROTOCOLS_USAGE.md)
 
 * **아키텍처·프로토콜**
   * [아키텍처 개요](/ko/01_ARCHITECTURE_OVERVIEW.md)
@@ -30,6 +29,7 @@
   * [전체 기술 문서 색인](/ko/INDEX.md)
 
 * **릴리즈 노트**
+  * [1.12.0](/releases/1.12.0.ko.md)
   * [1.11.0](/releases/1.11.0.ko.md)
   * [1.10.1](/releases/1.10.1.ko.md)
   * [1.10.0](/releases/1.10.0.ko.md)

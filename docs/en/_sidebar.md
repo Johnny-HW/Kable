@@ -7,10 +7,9 @@
   * [Installation and supported environments](/en/RELEASE_GUIDE.md)
   * [Multi-client server](/en/SERVER_HOSTING.md)
 
-* **Verification (Korean)**
-  * [TCP library performance comparison](/ko/benchmarks/LibraryComparison.md)
-  * [Fault handling and resource observations](/ko/benchmarks/FaultComparison.md)
-  * [Codec and session measurement scope](/ko/PERFORMANCE_BASELINE.md)
+* **Performance & protocols**
+  * [Codec and session measurement scope (Korean)](/ko/PERFORMANCE_BASELINE.md)
+  * [Industrial & semiconductor protocols](/en/INDUSTRIAL_PROTOCOLS_USAGE.md)
 
 * **Architecture and protocols**
   * [Architecture overview](/en/01_ARCHITECTURE_OVERVIEW.md)
@@ -29,6 +28,7 @@
   * [Master index](/en/INDEX.md)
 
 * **Release notes**
+  * [1.12.0](/releases/1.12.0.md)
   * [1.11.0](/releases/1.11.0.md)
   * [1.10.1](/releases/1.10.1.md)
   * [1.10.0](/releases/1.10.0.md)

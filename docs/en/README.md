@@ -57,7 +57,7 @@ The ten-second delay keeps the demonstration alive. `TryGetFresh` returns false 
 | Send a single string query | [KableSimple getting started](GETTING_STARTED.md) |
 | Periodic and on-demand queries with a cache | [Profile workflows and example](WHY_KABLE.md) |
 | Binary or custom framing | [Builder and codecs](DEVELOPER_USAGE.md) |
-| Modbus, MELSEC and protocol extensions | [Features and usage (Korean)](/ko/SOFTWARE_HARDENING_USAGE.md) |
+| Modbus, MELSEC, S7, XGT, HSMS, EtherNet/IP | [Protocol guides](INDUSTRIAL_PROTOCOLS_USAGE.md) · [Features and usage (Korean)](/ko/SOFTWARE_HARDENING_USAGE.md) |
 | Automatic reconnection | [ReconnectingKableClient usage](ERROR_HANDLING.md#optional-connection-recovery) |
 | Incoming multi-client server | [Server hosting](SERVER_HOSTING.md) |
 
@@ -66,5 +66,5 @@ The ten-second delay keeps the demonstration alive. `TryGetFresh` returns false 
 [Installation and supported environments](RELEASE_GUIDE.md) · [Configuration and events](DEVELOPER_USAGE.md) ·
 [Failures and shutdown](ERROR_HANDLING.md) · [Session lifetime](CONNECTION_LIFECYCLE.md)
 
-[Performance comparison (Korean)](/ko/benchmarks/LibraryComparison.md) · [Fault comparison (Korean)](/ko/benchmarks/FaultComparison.md) ·
-[1.11.0 release notes](/releases/1.11.0.md) · [GitHub repository](https://github.com/Johnny-HW/Kable)
+[Performance baseline (Korean)](/ko/PERFORMANCE_BASELINE.md) · [Session lifetime](CONNECTION_LIFECYCLE.md) ·
+[1.12.0 release notes](/releases/1.12.0.md) · [GitHub repository](https://github.com/Johnny-HW/Kable)

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.12.0] - 2026-12-07
+
+[Release notes](docs/releases/1.12.0.md) / [한국어](docs/releases/1.12.0.ko.md).
+
+### Added
+- **`Kable.S7`**: Siemens S7comm (RFC1006 ISO-on-TCP, port 102) client, codec, COTP/S7 handshake, automatic PDU chunking, symbolic address parser, and DI extensions (`AddKableS7`).
+- **`Kable.Xgt`**: LS ELECTRIC XGT FEnet Ethernet TCP (port 2004) client, codec, BCC checksum validation, concurrent `InvokeId` CID multiplexing, and DI extensions (`AddKableXgt`).
+- **`Kable.Hsms`**: SEMI E37 HSMS-SS and SEMI E5 SECS-II client, codec, `SystemBytes` CID multiplexing, unsolicited inbound primary message separation, SECS-II item encoder/decoder, and DI extensions (`AddKableHsms`).
+- **`Kable.EtherNetIp`**: Vendor-agnostic ODVA EtherNet/IP Explicit Messaging (TCP 44818) client, CIP codec, `SenderContext` multiplexing, and DI extensions (`AddKableEtherNetIp`).
+- Restored `test-linux` (`ubuntu-latest`) CI validation across all 16 cross-platform test projects in `.github/workflows/ci.yml`.
+- Korean and English usage guides for the new industrial and semiconductor protocols (`docs/*/INDUSTRIAL_PROTOCOLS_USAGE.md`).
+
+### Changed
+- Replaced dual `Channel` + `Task.WhenAny` outbound loops with a single-reader two-lane `OutboundQueue<T>` and pooled `OutboundCommand<T>` (`IValueTaskSource<bool>`).
+- Added 1-hop fire-and-forget send bypass (`RentFireAndForget` + `IOutboundFailureSink`) when no `ICommObserver` is attached, and eliminated `RequestFifoAsync` cancellation delegate closures (`IOutboundCancellationSource`).
+- Replaced per-request `CancellationTokenSource` / `TaskCompletionSource` pairs with reusable generation-safe `FifoRequestSlot<T>`, pooled `CidRequestSlot<T>` / `CidSlotPool<T>` (cap 64), reusable `ITimer` instances, and `PoolingAsyncValueTaskMethodBuilder<>` on `.NET 6+`.
+
+### Fixed
+- Removed synchronous `Abort()` calls from `FifoRequestSlot` timer/cancellation callbacks and switched `.NET 5+` cleanup to non-blocking `reg.Unregister()`, restoring sub-millisecond in-flight cancellation latency.
+- Passed a cached abort exception to `Output.CompleteAsync(...)` in `StreamConnectionLifetime.DisposeCoreAsync()` after transport abort, preventing closed-pipe flush `ObjectDisposedException` races.
+- Normalized `\` and `/` separators and rejected Windows drive-letter prefixes in `ProtocolPackPersistence.Save` for consistent POSIX/Linux path-traversal protection, and aligned mTLS EOF assertion with Linux OpenSSL TLS 1.2 behavior.
+
+---
+
 ## [1.11.0] - 2026-11-23
 
 [Release notes](docs/releases/1.11.0.md) / [한국어](docs/releases/1.11.0.ko.md).

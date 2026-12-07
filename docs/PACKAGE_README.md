@@ -6,7 +6,8 @@ This package is part of Kable; install only the modules your application needs a
 ## Packages and runtime support
 
 - **Kable / Kable.Core**: netstandard2.0, .NET 8 and .NET 10. TCP, Serial, Named Pipe, TLS and session APIs.
-- **Kable.Modbus / Kable.Mqtt / Kable.OpcUa**: .NET 8 and .NET 10. Industrial protocols and integration.
+- **Kable.Modbus / Kable.Melsec / Kable.EtherNetIp / Kable.S7 / Kable.Xgt / Kable.Hsms**: .NET 8 and .NET 10. Industrial PLC and semiconductor protocols.
+- **Kable.Mqtt / Kable.OpcUa**: .NET 8 and .NET 10. Telemetry and OPC UA integration.
 - **Kable.Generators / Kable.ProtocolPack**: netstandard2.0. C# source generation and YAML protocol definitions.
 - **Kable.UI.Wpf**: .NET 8/10 for Windows. **Kable.SharedMemory**: .NET 10 for Windows.
 - Other modules: inspect the package framework assets for exact target support.

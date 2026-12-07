@@ -133,7 +133,7 @@ dotnet test tests/Kable.Tests/Kable.Tests.csproj -c Release --filter "FullyQuali
 ```
 
 기존 테스트 통과와 위 프로브의 문제 재현은 모순이 아니다. 서로 다른 조건과 검증 경로를 다룬다.
-앞서 수행한 [오류 비교](../ko/benchmarks/FaultComparison.md)도 취소·FIN·늦은 응답 등
+앞서 수행한 오류 처리 비교 검증도 취소·FIN·늦은 응답 등
 명시된 범위의 결과이며 모든 프레이밍·수명 경계를 보장하는 근거가 아니다.
 
 ## 5. 권고하는 처리 순서

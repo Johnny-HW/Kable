@@ -3,7 +3,7 @@
 .NET 8, .NET 10, netstandard2.0용 비동기 장비 통신 라이브러리.
 장비에 맞는 API를 선택해 연결·질의·주기 조회·연결 복구를 구성한다.
 
-최신 배포 버전은 **[1.11.0](https://www.nuget.org/packages/Kable/1.11.0)**이다 (2026-11-23). [릴리즈 노트와 업그레이드 안내](docs/releases/1.11.0.ko.md),
+최신 배포 버전은 **[1.12.0](https://www.nuget.org/packages/Kable/1.12.0)**이다 (2026-12-07). [릴리즈 노트와 업그레이드 안내](docs/releases/1.12.0.ko.md),
 [변경 이력](CHANGELOG.md)을 참고한다. 아래 설치 명령은 NuGet에 게시된 버전을 설치한다.
 
 ## 한 번의 질의부터 시작하기
@@ -39,7 +39,7 @@ dotnet run --project samples/Kable.QuickStart/Kable.QuickStart.csproj
 | 문자열 명령과 한 줄 응답 | `KableSimple` |
 | 주기 조회와 최신값 캐시 | `KableProfileManager` |
 | 바이너리/장비 전용 프로토콜 | `KableClientBuilder<T>`와 코덱 |
-| Modbus / MELSEC 장비 | `Kable.Modbus` / `Kable.Melsec` 클라이언트 |
+| Modbus / MELSEC / S7 / XGT / HSMS / EtherNet/IP | 프로토콜별 클라이언트 ([사용 가이드](docs/ko/INDUSTRIAL_PROTOCOLS_USAGE.md)) |
 | 자동 재연결 | [`ReconnectingKableClient`](docs/ko/ERROR_HANDLING.md#선택적-자동-재연결) |
 | 다중 클라이언트 서버 | `KableServerBuilder<T>` / `IKableServer<T>` |
 
@@ -97,6 +97,7 @@ flowchart LR
 | `Kable.UI.Wpf` | WPF 통신 터미널·진단 컨트롤 |
 | `Kable.Observability.OpenTelemetry` | OpenTelemetry 연동 |
 
+[산업·반도체 프로토콜 사용 가이드(`S7`·`XGT`·`HSMS`·`EtherNet/IP`)](docs/ko/INDUSTRIAL_PROTOCOLS_USAGE.md)에서 신규 프로토콜 설정과 예제를 확인한다.
 [Modbus TCP·RTU 및 PLC 값 변환 사용법](docs/ko/MODBUS_USAGE.md)에서 지원 기능과 예제를 확인한다.
 [이름별 장비·PLC 태그·TLS·MQTT/OPC UA 구독](docs/ko/SOFTWARE_HARDENING_USAGE.md)의 사용법과 검증 범위도 참고한다.
 [지원 환경·설치·보안·업그레이드·배포 안내](docs/ko/RELEASE_GUIDE.md)에서 패키지별 지원 환경과 배포 순서를 확인한다.

@@ -184,4 +184,4 @@ classDiagram
 that each application needs to build and coordinate.
 
 [Getting started](GETTING_STARTED.md) · [Failures and new connections](ERROR_HANDLING.md) ·
-[Session lifetime](CONNECTION_LIFECYCLE.md) · [Fault report in Korean](../ko/benchmarks/FaultComparison.md)
+[Session lifetime](CONNECTION_LIFECYCLE.md)

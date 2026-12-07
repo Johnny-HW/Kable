@@ -1,8 +1,8 @@
-> 최신 버전: **1.11.0** (2026-11-23). [릴리즈 노트](../releases/1.11.0.ko.md) · [게시 검증](https://github.com/Johnny-HW/Kable/actions/runs/45117487005).
+> 최신 버전: **1.12.0** (2026-12-07). [릴리즈 노트](../releases/1.12.0.ko.md) · [1.11.0](../releases/1.11.0.ko.md).
 
 # Kable 설치·보안·업그레이드·배포 안내
 
-상태: **1.11.0 NuGet 게시 완료 (2026-11-23)**. [공식 패키지](https://www.nuget.org/packages/Kable/1.11.0)와 [게시 검증 결과](https://github.com/Johnny-HW/Kable/actions/runs/45117487005)를 참고한다.
+상태: **1.12.0 배포 준비 (2026-12-07)**. [1.12.0 릴리즈 노트](../releases/1.12.0.ko.md)와 [1.11.0 릴리즈 노트](../releases/1.11.0.ko.md)를 참고한다.
 1.11.0의 보안 기본값 변경과 호환성 안내도 [릴리즈 노트](../releases/1.11.0.ko.md)에 기록한다.
 
 ## 환경과 패키지 선택
@@ -18,7 +18,8 @@
 | Kable.SharedMemory | net10.0-windows, Windows 공유 메모리 |
 | Kable.Grpc, Kable.Transport.Ipc | netstandard2.0 / .NET 8 / .NET 10 |
 | Kable.Engine.Disruptor, Kable.Observability.OpenTelemetry | .NET 8 / .NET 10 |
-| Kable.Melsec | .NET 10, MELSEC SLMP |
+| Kable.Melsec | .NET 8 / .NET 10, MELSEC SLMP |
+| Kable.EtherNetIp, Kable.S7, Kable.Xgt, Kable.Hsms | .NET 8 / .NET 10, EtherNet/IP CIP · S7comm · LS XGT FEnet · SEMI HSMS/SECS-II |
 | Kable.Host | .NET 10 실행 프로그램. NuGet 제품 패키지로 배포하지 않는다. |
 
 실제 패키지의 lib/ 및 nuspec 일치 여부를 pack 단계에서 검증한다.
@@ -31,7 +32,7 @@ Serial과 공유 메모리의 플랫폼 제약은 사용하는 드라이버와 �
 ```powershell
 dotnet new console -n EquipmentApp -f net8.0
 Set-Location EquipmentApp
-dotnet add package Kable --version 1.11.0
+dotnet add package Kable --version 1.12.0
 ```
 
 미게시 후보 버전은 위 명령으로 설치된다고 가정하지 않는다.

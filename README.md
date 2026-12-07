@@ -3,7 +3,7 @@
 Asynchronous device communication for .NET 8, .NET 10 and netstandard2.0.
 Connect, query, poll and recover connections using the API that matches your equipment.
 
-Latest release: **[1.11.0](https://www.nuget.org/packages/Kable/1.11.0)** (2026-11-23). Read the [release notes and upgrade guidance](docs/releases/1.11.0.md)
+Latest release: **[1.12.0](https://www.nuget.org/packages/Kable/1.12.0)** (2026-12-07). Read the [release notes and upgrade guidance](docs/releases/1.12.0.md)
 or the [changelog](CHANGELOG.md). The installation command below selects the version available on NuGet.
 
 Read the [installation, security and release guide](docs/en/RELEASE_GUIDE.md) before upgrading or publishing.
@@ -41,7 +41,7 @@ dotnet run --project samples/Kable.QuickStart/Kable.QuickStart.csproj
 | String command and one-line reply | `KableSimple` |
 | Periodic polling and latest-value cache | `KableProfileManager` |
 | Binary/custom protocol and framing | `KableClientBuilder<T>` with a codec |
-| Modbus or MELSEC | `Kable.Modbus` or `Kable.Melsec` client |
+| Modbus, MELSEC, S7, XGT, HSMS, EtherNet/IP | Protocol client packages ([guides](docs/en/INDUSTRIAL_PROTOCOLS_USAGE.md)) |
 | Automatic reconnection | [`ReconnectingKableClient`](docs/en/ERROR_HANDLING.md#optional-connection-recovery) |
 | Incoming multi-client server | `KableServerBuilder<T>` / `IKableServer<T>` |
 
@@ -101,9 +101,9 @@ Server setup and shutdown: [multi-client server hosting](docs/en/SERVER_HOSTING.
 | `Kable.UI.Wpf` | WPF communication terminal and diagnostics controls |
 | `Kable.Observability.OpenTelemetry` | OpenTelemetry integration |
 
-The library reuses pipeline buffers. String decoding and asynchronous queries allocate;
-see the [measured scope](docs/ko/PERFORMANCE_BASELINE.md) before interpreting allocation claims.
+The library reuses pipeline buffers and pooled outbound/request slots. String decoding and asynchronous queries still allocate; see the [measured scope](docs/ko/PERFORMANCE_BASELINE.md) before interpreting allocation claims.
 
+For new industrial and semiconductor protocol guides (`S7`, `XGT`, `HSMS`, `EtherNet/IP`), read [Industrial & Semiconductor Protocol Guides](docs/en/INDUSTRIAL_PROTOCOLS_USAGE.md).
 For extension contracts and dependency injection, continue with
 [architecture](docs/en/01_ARCHITECTURE_OVERVIEW.md), [core interfaces](docs/en/02_CORE_INTERFACES.md)
 and [observability](docs/en/03_OBSERVABILITY_LOGGING.md).

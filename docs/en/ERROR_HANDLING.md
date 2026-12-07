@@ -58,9 +58,7 @@ failures, follow different rules. Consult the [lifecycle matrix](CONNECTION_LIFE
 Timeout and cancellation request asynchronous completion; they are not exact real-time deadlines.
 Await DisposeAsync separately to complete resource cleanup.
 
-The [fault comparison](../ko/benchmarks/FaultComparison.md), written in Korean, covers delayed
-replies, cancellation, peer closure and pending-work cleanup. TCP FIN observations do not measure
-physical cable-loss detection, and short resource observations do not establish long-term leak freedom.
+Delayed-reply rejection, cancellation, peer closure, and pending-work cleanup follow the [session lifetime](CONNECTION_LIFECYCLE.md) contracts verified by `Kable.Tests`. TCP FIN observations do not measure physical cable-loss detection, and short resource observations do not establish long-term leak freedom.
 
 ## Handle QueryAsync failures where you await them
 

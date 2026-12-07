@@ -183,4 +183,4 @@ classDiagram
 별도의 폴링 작업·응답 라우터·캐시 클래스를 앱마다 만들고 연결하는 작업을 줄여줍니다.
 
 [API별 시작 가이드](GETTING_STARTED.md) · [실패 처리·새 연결](ERROR_HANDLING.md) ·
-[세션 수명 계약](CONNECTION_LIFECYCLE.md) · [검증 보고서](benchmarks/FaultComparison.md)
+[세션 수명 계약](CONNECTION_LIFECYCLE.md)

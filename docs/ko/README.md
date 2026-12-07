@@ -57,7 +57,7 @@ enum OnDemandCommand { ReadModel }
 | 문자열 명령 한 번 보내기 | [KableSimple 시작 가이드](GETTING_STARTED.md) |
 | 상시·수시 조회와 캐시 | [Profile 컨셉과 예제](WHY_KABLE.md) |
 | 바이너리·장비 전용 프레임 | [Builder와 코덱](DEVELOPER_USAGE.md) |
-| Modbus·MELSEC·프로토콜 확장 | [지원 기능과 사용법](SOFTWARE_HARDENING_USAGE.md) |
+| Modbus·MELSEC·S7·XGT·HSMS·EtherNet/IP | [산업·반도체 프로토콜 가이드](INDUSTRIAL_PROTOCOLS_USAGE.md) · [하드닝/태그](SOFTWARE_HARDENING_USAGE.md) |
 | 자동 재연결 | [ReconnectingKableClient 사용법](ERROR_HANDLING.md#선택적-자동-재연결) |
 | 다중 클라이언트 서버 | [서버 호스팅](SERVER_HOSTING.md) |
 
@@ -66,5 +66,5 @@ enum OnDemandCommand { ReadModel }
 [설치·지원 환경](RELEASE_GUIDE.md) · [설정과 이벤트](DEVELOPER_USAGE.md) ·
 [오류 처리와 종료](ERROR_HANDLING.md) · [세션 수명](CONNECTION_LIFECYCLE.md)
 
-[성능 비교](benchmarks/LibraryComparison.md) · [오류 처리 검증](benchmarks/FaultComparison.md) ·
-[1.11.0 릴리즈 노트](/releases/1.11.0.ko.md) · [GitHub 저장소](https://github.com/Johnny-HW/Kable)
+[성능 측정 범위](PERFORMANCE_BASELINE.md) · [세션 수명 계약](CONNECTION_LIFECYCLE.md) ·
+[1.12.0 릴리즈 노트](/releases/1.12.0.ko.md) · [GitHub 저장소](https://github.com/Johnny-HW/Kable)
