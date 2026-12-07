@@ -32,7 +32,7 @@
 </div>
 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; border-top: 3px solid #059669;">
 <div style="font-weight: 700; color: #047857; font-size: 14px; margin-bottom: 6px;">3. Strict Separation</div>
-<div style="font-size: 12.5px; color: #475569; line-height: 1.5;">Engine focuses on 0-GC packet routing; disk file logging and UI rendering are decoupled to bounded ringbuffers.</div>
+<div style="font-size: 12.5px; color: #475569; line-height: 1.5;">Engine focuses on pooled-buffer / zero-copy framing packet routing; disk file logging and UI rendering are decoupled to bounded ringbuffers.</div>
 </div>
 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; border-top: 3px solid #7c3aed;">
 <div style="font-weight: 700; color: #6d28d9; font-size: 14px; margin-bottom: 6px;">4. Multi-Targeting</div>

@@ -94,6 +94,8 @@ Server setup and shutdown: [multi-client server hosting](docs/en/SERVER_HOSTING.
 | `Kable` | Simple, Profile, Builder, TCP/Serial/Named Pipe, codecs and simulator |
 | `Kable.Core` | Contracts, protocol building blocks and shared types |
 | `Kable.Modbus`, `Kable.Melsec` | Modbus-TCP and MELSEC SLMP clients/codecs |
+| `Kable.EtherNetIp`, `Kable.S7`, `Kable.Xgt` | EtherNet/IP CIP, Siemens S7comm and LS XGT FEnet PLC clients/codecs |
+| `Kable.Hsms` | SEMI E37 HSMS-SS and SEMI E5 SECS-II equipment client/codec |
 | `Kable.OpcUa`, `Kable.Mqtt`, `Kable.Grpc` | Protocol bridges and streaming integrations |
 | `Kable.SharedMemory` | Windows shared-memory transport and waveform buffers |
 | `Kable.UI.Wpf` | WPF communication terminal and diagnostics controls |

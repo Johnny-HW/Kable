@@ -32,7 +32,7 @@
 </div>
 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; border-top: 3px solid #059669;">
 <div style="font-weight: 700; color: #047857; font-size: 14px; margin-bottom: 6px;">3. 엄격한 관심사 분리</div>
-<div style="font-size: 12.5px; color: #475569; line-height: 1.5;">코어 엔진은 0-GC 패킷 라우팅에 전념하며, 파일 디스크 로깅과 UI 렌더링은 유한 링버퍼로 완전히 분리합니다.</div>
+<div style="font-size: 12.5px; color: #475569; line-height: 1.5;">코어 엔진은 풀링 버퍼·제로카피 프레이밍 기반 패킷 라우팅에 전념하며, 파일 디스크 로깅과 UI 렌더링은 유한 링버퍼로 완전히 분리합니다.</div>
 </div>
 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px; border-top: 3px solid #7c3aed;">
 <div style="font-weight: 700; color: #6d28d9; font-size: 14px; margin-bottom: 6px;">4. 순수 멀티 타기팅</div>

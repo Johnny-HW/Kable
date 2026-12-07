@@ -90,6 +90,8 @@ flowchart LR
 | `Kable` | Simple, Profile, Builder, TCP/Serial/Named Pipe, 코덱과 시뮬레이터 |
 | `Kable.Core` | 추상 계약, 프로토콜 기반 타입과 공통 타입 |
 | `Kable.Modbus`, `Kable.Melsec` | Modbus-TCP / MELSEC SLMP 클라이언트·코덱 |
+| `Kable.EtherNetIp`, `Kable.S7`, `Kable.Xgt` | EtherNet/IP CIP, Siemens S7comm, LS XGT FEnet PLC 클라이언트·코덱 |
+| `Kable.Hsms` | SEMI E37 HSMS-SS / SEMI E5 SECS-II 반도체 장비 클라이언트·코덱 |
 | `Kable.OpcUa`, `Kable.Mqtt`, `Kable.Grpc` | 프로토콜 브리지와 스트리밍 통합 |
 | `Kable.SharedMemory` | Windows 공유 메모리 전송과 파형 버퍼 |
 | `Kable.UI.Wpf` | WPF 통신 터미널·진단 컨트롤 |
