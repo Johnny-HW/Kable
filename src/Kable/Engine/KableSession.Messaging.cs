@@ -93,29 +93,56 @@ public sealed partial class KableSession<TMessage>
             EnsureConnected();
             if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
 
-            slot = _responses.BeginFifo(timeout, ct);
-            var cmd = Outbound.OutboundCommand<TMessage>.Rent(
-                request,
-                isUrgent: false,
-                ct,
-                cancelSource: slot);
-
-            try
+            bool trackSend = _observer != null;
+            slot = _responses.BeginFifo(timeout, ct, abortAsyncOnCancel: trackSend);
+            TMessage responseMsg;
+            if (!trackSend)
             {
-                await _outboundQueue.EnqueueNormalAsync(cmd, ct).ConfigureAwait(false);
+                var cmd = Outbound.OutboundCommand<TMessage>.RentFireAndForget(
+                    request,
+                    isUrgent: false,
+                    ct,
+                    slot,
+                    slot);
+
+                try
+                {
+                    await _outboundQueue.EnqueueNormalAsync(cmd, ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                    cmd.ReleaseUnqueued();
+                    throw;
+                }
+
+                responseMsg = await slot.WaitAsync().ConfigureAwait(false);
             }
-            catch
+            else
             {
-                cmd.ReleaseUnqueued();
-                throw;
+                var cmd = Outbound.OutboundCommand<TMessage>.Rent(
+                    request,
+                    isUrgent: false,
+                    ct,
+                    cancelSource: slot);
+
+                try
+                {
+                    await _outboundQueue.EnqueueNormalAsync(cmd, ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                    cmd.ReleaseUnqueued();
+                    throw;
+                }
+
+                await cmd.CompletionValueTask.ConfigureAwait(false);
+                sent = true;
+
+                TraceRequestPacket(request, PacketDirection.Tx, CommTrafficContext.CurrentKind, "REQ_TX", TimeSpan.Zero);
+
+                responseMsg = await slot.WaitAsync().ConfigureAwait(false);
             }
 
-            await cmd.CompletionValueTask.ConfigureAwait(false);
-            sent = true;
-
-            TraceRequestPacket(request, PacketDirection.Tx, CommTrafficContext.CurrentKind, "REQ_TX", TimeSpan.Zero);
-
-            var responseMsg = await slot.WaitAsync().ConfigureAwait(false);
             responseReceived = true;
 
             var latency = _timeProvider.GetElapsedTime(startTimestamp);
@@ -148,66 +175,12 @@ public sealed partial class KableSession<TMessage>
             }
 
             System.Diagnostics.Debug.WriteLine($"[KableSession] FIFO request faulted: {ex.Message}");
-            if (sent && !responseReceived) OnConnectionClosed();
+            if ((sent || slot?.IsSent == true) && !responseReceived) OnConnectionClosed();
             throw;
         }
         finally
         {
             _responses.EndFifo();
-        }
-    }
-
-#if NET6_0_OR_GREATER
-    [System.Runtime.CompilerServices.AsyncMethodBuilder(typeof(System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder<>))]
-#endif
-    private async ValueTask<TResponse> RequestCidAsync<TResponse>(TMessage request, string cid, TimeSpan timeout, CancellationToken ct)
-    {
-        EnsureConnected();
-        Messaging.FifoRequestSlot<TMessage>.ValidateTimeout(timeout);
-        long startTimestamp = _timeProvider.GetTimestamp();
-        long startStopwatch = System.Diagnostics.Stopwatch.GetTimestamp();
-
-        using var timeoutCts = CreateRequestDeadline(timeout);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-        var effectiveToken = linkedCts.Token;
-
-        var tcs = _responses.Reserve(cid);
-        var cmd = Outbound.OutboundCommand<TMessage>.Rent(request, isUrgent: false, effectiveToken);
-        try
-        {
-            try
-            {
-                await _outboundQueue.EnqueueNormalAsync(cmd, effectiveToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                cmd.ReleaseUnqueued();
-                throw;
-            }
-
-            await WaitWithCancellationAsync(cmd.CompletionTask, effectiveToken).ConfigureAwait(false);
-            TraceRequestPacket(request, PacketDirection.Tx, CommTrafficContext.CurrentKind, "REQ_TX", TimeSpan.Zero);
-
-            var responseMsg = await WaitWithCancellationAsync(tcs.Task, effectiveToken).ConfigureAwait(false);
-            var latency = _timeProvider.GetElapsedTime(startTimestamp);
-            _healthTracker.RecordRttTicks(System.Diagnostics.Stopwatch.GetTimestamp() - startStopwatch);
-            TraceRequestPacket(responseMsg, PacketDirection.Rx, CommTrafficContext.CurrentKind, "RESP_RX", latency);
-
-            return ConvertResponse<TResponse>(responseMsg);
-        }
-        catch (ChannelClosedException cce)
-        {
-            _healthTracker.RecordError(1);
-            throw new DeviceDisconnectedException("Hardware connection has been disconnected.", cce);
-        }
-        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
-        {
-            _healthTracker.RecordError(1);
-            throw TraceAndBuildTimeout(request, timeout);
-        }
-        finally
-        {
-            _responses.Release(cid, tcs);
         }
     }
 

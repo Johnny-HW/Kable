@@ -119,6 +119,7 @@ public sealed partial class KableSession<TMessage>
 
                     foreach (var c in commandsToComplete)
                     {
+                        c.NotifySent();
                         c.TrySetResult(true);
                     }
                     _healthTracker.RecordTx(commandsToComplete.Count);

@@ -11,7 +11,7 @@ using Kable.Engine.Outbound;
 /// Unlike <see cref="FifoRequestSlot{TMessage}"/>, timeouts and cancellations only complete this slot
 /// and never abort the underlying transport session.
 /// </summary>
-internal sealed class CidRequestSlot<TMessage> : IValueTaskSource<TMessage>, IOutboundCancellationSource, IDisposable
+internal sealed class CidRequestSlot<TMessage> : IValueTaskSource<TMessage>, IOutboundCancellationSource, IOutboundFailureSink, IDisposable
 {
     private const double MaxTimeoutMilliseconds = uint.MaxValue - 1;
 
@@ -25,6 +25,7 @@ internal sealed class CidRequestSlot<TMessage> : IValueTaskSource<TMessage>, IOu
     private TimeSpan _timeout;
     private long _startTimestamp;
     private long _generation;
+    private long _returnedGeneration = -1;
     private int _outcome;
     private int _sent;
     private bool _hasDeadline;
@@ -48,8 +49,23 @@ internal sealed class CidRequestSlot<TMessage> : IValueTaskSource<TMessage>, IOu
     public bool IsTimedOut => Outcome == FifoSlotOutcome.TimedOut;
     bool IOutboundCancellationSource.IsCanceled => Outcome is FifoSlotOutcome.CallerCanceled or FifoSlotOutcome.TimedOut;
     public bool IsSent => Volatile.Read(ref _sent) != 0;
+    public long Generation { get { lock (_lock) return _generation; } }
 
     public void MarkSent() => Volatile.Write(ref _sent, 1);
+
+    public bool TryEndAndClaimReturn(long expectedGeneration)
+    {
+        lock (_lock)
+        {
+            if (_generation != expectedGeneration || _returnedGeneration == expectedGeneration)
+            {
+                return false;
+            }
+
+            _returnedGeneration = expectedGeneration;
+            return true;
+        }
+    }
 
     public static void ValidateTimeout(TimeSpan timeout)
     {

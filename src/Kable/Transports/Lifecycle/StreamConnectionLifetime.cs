@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 /// <summary>Separates immediate transport abort from exactly-once asynchronous pipeline cleanup.</summary>
 internal sealed class StreamConnectionLifetime
 {
+    private static readonly OperationCanceledException s_abortedException = new("Transport connection aborted.");
     private readonly Stream _stream;
     private readonly Action _closeTransport;
     private readonly PipeReader _input;
@@ -55,7 +56,7 @@ internal sealed class StreamConnectionLifetime
         var errors = new List<Exception>();
         try { Abort(); } catch (Exception error) { errors.Add(error); }
         try { await _input.CompleteAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
-        try { await _output.CompleteAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
+        try { await _output.CompleteAsync(s_abortedException).ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
         try
         {
 #if NETSTANDARD2_0
