@@ -7,11 +7,11 @@
       "Trial": 1,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 2.4062,
+      "LatencyMs": 1.6626,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 11.6542,
+      "CleanupMs": 9.8597,
       "Passed": true
     },
     {
@@ -21,11 +21,11 @@
       "Trial": 2,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0936,
+      "LatencyMs": 0.0462,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.5425,
+      "CleanupMs": 0.4761,
       "Passed": true
     },
     {
@@ -35,11 +35,11 @@
       "Trial": 3,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0617,
+      "LatencyMs": 0.0292,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.4715,
+      "CleanupMs": 0.3229,
       "Passed": true
     },
     {
@@ -49,11 +49,11 @@
       "Trial": 4,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.042,
+      "LatencyMs": 0.0318,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.3897,
+      "CleanupMs": 0.3107,
       "Passed": true
     },
     {
@@ -63,11 +63,11 @@
       "Trial": 5,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0381,
+      "LatencyMs": 0.0278,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.4481,
+      "CleanupMs": 0.337,
       "Passed": true
     },
     {
@@ -77,11 +77,11 @@
       "Trial": 6,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0692,
+      "LatencyMs": 0.0292,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.6281,
+      "CleanupMs": 0.3754,
       "Passed": true
     },
     {
@@ -91,11 +91,11 @@
       "Trial": 7,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0441,
+      "LatencyMs": 0.0282,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.6189,
+      "CleanupMs": 0.3218,
       "Passed": true
     },
     {
@@ -105,11 +105,11 @@
       "Trial": 8,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0432,
+      "LatencyMs": 0.0319,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.5509,
+      "CleanupMs": 0.2731,
       "Passed": true
     },
     {
@@ -119,11 +119,11 @@
       "Trial": 9,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0648,
+      "LatencyMs": 0.0233,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.3725,
+      "CleanupMs": 0.3293,
       "Passed": true
     },
     {
@@ -133,11 +133,11 @@
       "Trial": 10,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.063,
+      "LatencyMs": 0.0268,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.603,
+      "CleanupMs": 1.8719,
       "Passed": true
     },
     {
@@ -147,11 +147,11 @@
       "Trial": 11,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0689,
+      "LatencyMs": 0.0291,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1.0397,
+      "CleanupMs": 0.6074,
       "Passed": true
     },
     {
@@ -161,11 +161,11 @@
       "Trial": 12,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0772,
+      "LatencyMs": 0.0597,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.6066,
+      "CleanupMs": 0.3415,
       "Passed": true
     },
     {
@@ -175,11 +175,11 @@
       "Trial": 13,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0529,
+      "LatencyMs": 0.0336,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.5978,
+      "CleanupMs": 0.3473,
       "Passed": true
     },
     {
@@ -189,11 +189,11 @@
       "Trial": 14,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0607,
+      "LatencyMs": 0.0273,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.5463,
+      "CleanupMs": 0.4612,
       "Passed": true
     },
     {
@@ -203,11 +203,11 @@
       "Trial": 15,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0656,
+      "LatencyMs": 0.0349,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.6397,
+      "CleanupMs": 0.5052,
       "Passed": true
     },
     {
@@ -217,11 +217,11 @@
       "Trial": 16,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0371,
+      "LatencyMs": 0.0365,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.5518,
+      "CleanupMs": 0.3716,
       "Passed": true
     },
     {
@@ -231,11 +231,11 @@
       "Trial": 17,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0519,
+      "LatencyMs": 0.0589,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.4106,
+      "CleanupMs": 0.2909,
       "Passed": true
     },
     {
@@ -245,11 +245,11 @@
       "Trial": 18,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0548,
+      "LatencyMs": 0.0766,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.663,
+      "CleanupMs": 0.3435,
       "Passed": true
     },
     {
@@ -259,11 +259,11 @@
       "Trial": 19,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0545,
+      "LatencyMs": 0.0275,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.365,
+      "CleanupMs": 0.2753,
       "Passed": true
     },
     {
@@ -273,11 +273,11 @@
       "Trial": 20,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0425,
+      "LatencyMs": 0.0312,
       "OvershootMs": 0,
       "SentCommands": 0,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 0.4543,
+      "CleanupMs": 0.3635,
       "Passed": true
     },
     {
@@ -287,11 +287,11 @@
       "Trial": 1,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 2.0564,
+      "LatencyMs": 2.5635,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1015.0256,
+      "CleanupMs": 1001.9206,
       "Passed": true
     },
     {
@@ -301,11 +301,11 @@
       "Trial": 2,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1034,
+      "LatencyMs": 0.0819,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1022.4174,
+      "CleanupMs": 1008.7697,
       "Passed": true
     },
     {
@@ -315,11 +315,11 @@
       "Trial": 3,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1123,
+      "LatencyMs": 0.0734,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1006.9945,
+      "CleanupMs": 1014.3322,
       "Passed": true
     },
     {
@@ -329,11 +329,11 @@
       "Trial": 4,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1675,
+      "LatencyMs": 0.1209,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1006.4637,
+      "CleanupMs": 1011.9849,
       "Passed": true
     },
     {
@@ -343,11 +343,11 @@
       "Trial": 5,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1223,
+      "LatencyMs": 0.0964,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1015.4288,
+      "CleanupMs": 1012.8797,
       "Passed": true
     },
     {
@@ -357,11 +357,11 @@
       "Trial": 6,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0977,
+      "LatencyMs": 0.1203,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1014.6786,
+      "CleanupMs": 1000.053,
       "Passed": true
     },
     {
@@ -371,11 +371,11 @@
       "Trial": 7,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0626,
+      "LatencyMs": 0.0811,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1006.5038,
+      "CleanupMs": 1013.9227,
       "Passed": true
     },
     {
@@ -385,11 +385,11 @@
       "Trial": 8,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1389,
+      "LatencyMs": 0.0743,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1000.3343,
+      "CleanupMs": 1007.167,
       "Passed": true
     },
     {
@@ -399,11 +399,11 @@
       "Trial": 9,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1017,
+      "LatencyMs": 0.0604,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1011.1299,
+      "CleanupMs": 1012.8172,
       "Passed": true
     },
     {
@@ -413,11 +413,11 @@
       "Trial": 10,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1819,
+      "LatencyMs": 0.0691,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1009.7541,
+      "CleanupMs": 1011.4769,
       "Passed": true
     },
     {
@@ -427,11 +427,11 @@
       "Trial": 11,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1688,
+      "LatencyMs": 0.0568,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1002.9211,
+      "CleanupMs": 1003.319,
       "Passed": true
     },
     {
@@ -441,11 +441,11 @@
       "Trial": 12,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0928,
+      "LatencyMs": 0.1016,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1008.5249,
+      "CleanupMs": 1010.1116,
       "Passed": true
     },
     {
@@ -455,11 +455,11 @@
       "Trial": 13,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0557,
+      "LatencyMs": 0.0496,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1007.1466,
+      "CleanupMs": 1012.482,
       "Passed": true
     },
     {
@@ -469,11 +469,11 @@
       "Trial": 14,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1146,
+      "LatencyMs": 0.0666,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1005.3258,
+      "CleanupMs": 1015.1505,
       "Passed": true
     },
     {
@@ -483,11 +483,11 @@
       "Trial": 15,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0613,
+      "LatencyMs": 0.0606,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1013.8322,
+      "CleanupMs": 1020.2155,
       "Passed": true
     },
     {
@@ -497,11 +497,11 @@
       "Trial": 16,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0876,
+      "LatencyMs": 0.0488,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1002.7114,
+      "CleanupMs": 1001.7432,
       "Passed": true
     },
     {
@@ -511,11 +511,11 @@
       "Trial": 17,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1303,
+      "LatencyMs": 0.0573,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1011.0208,
+      "CleanupMs": 1009.2912,
       "Passed": true
     },
     {
@@ -525,11 +525,11 @@
       "Trial": 18,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0475,
+      "LatencyMs": 0.0789,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1001.2974,
+      "CleanupMs": 1003.8536,
       "Passed": true
     },
     {
@@ -539,11 +539,11 @@
       "Trial": 19,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1088,
+      "LatencyMs": 0.1188,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1004.6001,
+      "CleanupMs": 1003.9613,
       "Passed": true
     },
     {
@@ -553,11 +553,11 @@
       "Trial": 20,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.084,
+      "LatencyMs": 0.0647,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1014.5669,
+      "CleanupMs": 1013.4286,
       "Passed": true
     },
     {
@@ -567,11 +567,11 @@
       "Trial": 1,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 109.2298,
-      "OvershootMs": 9.229799999999997,
+      "LatencyMs": 108.3934,
+      "OvershootMs": 8.3934,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1005.3565,
+      "CleanupMs": 1001.8492,
       "Passed": true
     },
     {
@@ -581,11 +581,11 @@
       "Trial": 2,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 107.617,
-      "OvershootMs": 7.617000000000004,
+      "LatencyMs": 109.0871,
+      "OvershootMs": 9.087100000000007,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1009.311,
+      "CleanupMs": 1002.5804,
       "Passed": true
     },
     {
@@ -595,11 +595,11 @@
       "Trial": 3,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 105.1233,
-      "OvershootMs": 5.1233,
+      "LatencyMs": 109.5632,
+      "OvershootMs": 9.563199999999995,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1013.3552,
+      "CleanupMs": 1013.8808,
       "Passed": true
     },
     {
@@ -609,11 +609,11 @@
       "Trial": 4,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 106.4591,
-      "OvershootMs": 6.4591000000000065,
+      "LatencyMs": 106.8846,
+      "OvershootMs": 6.884600000000006,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1012.181,
+      "CleanupMs": 1014.7418,
       "Passed": true
     },
     {
@@ -623,11 +623,11 @@
       "Trial": 5,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 108.5445,
-      "OvershootMs": 8.5445,
+      "LatencyMs": 108.2218,
+      "OvershootMs": 8.221800000000002,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1014.9139,
+      "CleanupMs": 1007.9748,
       "Passed": true
     },
     {
@@ -637,11 +637,11 @@
       "Trial": 6,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 105.4261,
-      "OvershootMs": 5.426100000000005,
+      "LatencyMs": 108.3363,
+      "OvershootMs": 8.336299999999994,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1015.2304,
+      "CleanupMs": 1013.1469,
       "Passed": true
     },
     {
@@ -651,11 +651,11 @@
       "Trial": 7,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 107.0135,
-      "OvershootMs": 7.013499999999993,
+      "LatencyMs": 108.5164,
+      "OvershootMs": 8.516400000000004,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1012.6529,
+      "CleanupMs": 1013.679,
       "Passed": true
     },
     {
@@ -665,11 +665,11 @@
       "Trial": 8,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 109.5415,
-      "OvershootMs": 9.5415,
+      "LatencyMs": 107.8604,
+      "OvershootMs": 7.8603999999999985,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1008.677,
+      "CleanupMs": 1013.2669,
       "Passed": true
     },
     {
@@ -679,11 +679,11 @@
       "Trial": 9,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 107.138,
-      "OvershootMs": 7.138000000000005,
+      "LatencyMs": 107.3003,
+      "OvershootMs": 7.300299999999993,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1009.0501,
+      "CleanupMs": 1008.6653,
       "Passed": true
     },
     {
@@ -693,11 +693,11 @@
       "Trial": 10,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 106.1447,
-      "OvershootMs": 6.1447,
+      "LatencyMs": 105.9279,
+      "OvershootMs": 5.927899999999994,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1007.2289,
+      "CleanupMs": 1008.5026,
       "Passed": true
     },
     {
@@ -707,11 +707,11 @@
       "Trial": 11,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 105.7819,
-      "OvershootMs": 5.781899999999993,
+      "LatencyMs": 108.4654,
+      "OvershootMs": 8.465400000000002,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1008.495,
+      "CleanupMs": 1011.1361,
       "Passed": true
     },
     {
@@ -721,11 +721,11 @@
       "Trial": 12,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 107.8653,
-      "OvershootMs": 7.865300000000005,
+      "LatencyMs": 108.908,
+      "OvershootMs": 8.908000000000001,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1000.6965,
+      "CleanupMs": 1004.865,
       "Passed": true
     },
     {
@@ -735,11 +735,11 @@
       "Trial": 13,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 106.9932,
-      "OvershootMs": 6.993200000000002,
+      "LatencyMs": 108.1429,
+      "OvershootMs": 8.142899999999997,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1014.4899,
+      "CleanupMs": 1008.0456,
       "Passed": true
     },
     {
@@ -749,11 +749,11 @@
       "Trial": 14,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 108.8906,
-      "OvershootMs": 8.890600000000006,
+      "LatencyMs": 105.7002,
+      "OvershootMs": 5.700199999999995,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1012.2169,
+      "CleanupMs": 1007.476,
       "Passed": true
     },
     {
@@ -763,11 +763,11 @@
       "Trial": 15,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 108.462,
-      "OvershootMs": 8.462000000000003,
+      "LatencyMs": 108.8228,
+      "OvershootMs": 8.8228,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1014.8084,
+      "CleanupMs": 1007.0951,
       "Passed": true
     },
     {
@@ -777,11 +777,11 @@
       "Trial": 16,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 107.3738,
-      "OvershootMs": 7.373800000000003,
+      "LatencyMs": 109.7458,
+      "OvershootMs": 9.745800000000003,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1010.2598,
+      "CleanupMs": 1006.7219,
       "Passed": true
     },
     {
@@ -791,11 +791,11 @@
       "Trial": 17,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 108.8309,
-      "OvershootMs": 8.8309,
+      "LatencyMs": 107.8752,
+      "OvershootMs": 7.875200000000007,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1013.1954,
+      "CleanupMs": 1005.8133,
       "Passed": true
     },
     {
@@ -805,11 +805,11 @@
       "Trial": 18,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 108.0848,
-      "OvershootMs": 8.084800000000001,
+      "LatencyMs": 107.3469,
+      "OvershootMs": 7.346900000000005,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1011.8795,
+      "CleanupMs": 1002.1834,
       "Passed": true
     },
     {
@@ -819,11 +819,11 @@
       "Trial": 19,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 105.8669,
-      "OvershootMs": 5.866900000000001,
+      "LatencyMs": 107.1808,
+      "OvershootMs": 7.180800000000005,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1008.2758,
+      "CleanupMs": 1014.1012,
       "Passed": true
     },
     {
@@ -833,11 +833,11 @@
       "Trial": 20,
       "Outcome": "Pass",
       "Detail": "100ms caller cancellation deadline; not native timeout semantics",
-      "LatencyMs": 108.8158,
-      "OvershootMs": 8.815799999999996,
+      "LatencyMs": 107.3649,
+      "OvershootMs": 7.364900000000006,
       "SentCommands": 1,
       "ErrorType": "System.OperationCanceledException",
-      "CleanupMs": 1012.7127,
+      "CleanupMs": 1007.8517,
       "Passed": true
     },
     {
@@ -847,11 +847,11 @@
       "Trial": 1,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 2.2687,
+      "LatencyMs": 1.7944,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.023,
+      "CleanupMs": 0.0152,
       "Passed": true
     },
     {
@@ -861,11 +861,11 @@
       "Trial": 2,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.3652,
+      "LatencyMs": 0.2106,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0114,
+      "CleanupMs": 0.0091,
       "Passed": true
     },
     {
@@ -875,11 +875,11 @@
       "Trial": 3,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1238,
+      "LatencyMs": 0.0822,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0081,
+      "CleanupMs": 0.0071,
       "Passed": true
     },
     {
@@ -889,11 +889,11 @@
       "Trial": 4,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0737,
+      "LatencyMs": 0.0574,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0068,
+      "CleanupMs": 0.0056,
       "Passed": true
     },
     {
@@ -903,11 +903,11 @@
       "Trial": 5,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1365,
+      "LatencyMs": 0.0583,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0248,
+      "CleanupMs": 0.004,
       "Passed": true
     },
     {
@@ -917,11 +917,11 @@
       "Trial": 6,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.2402,
+      "LatencyMs": 0.0516,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0073,
+      "CleanupMs": 0.0037,
       "Passed": true
     },
     {
@@ -931,11 +931,11 @@
       "Trial": 7,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.2212,
+      "LatencyMs": 0.0706,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0068,
+      "CleanupMs": 0.0042,
       "Passed": true
     },
     {
@@ -945,7 +945,7 @@
       "Trial": 8,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1764,
+      "LatencyMs": 0.1148,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
@@ -959,11 +959,11 @@
       "Trial": 9,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1231,
+      "LatencyMs": 0.0676,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0052,
+      "CleanupMs": 0.016,
       "Passed": true
     },
     {
@@ -973,11 +973,11 @@
       "Trial": 10,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1163,
+      "LatencyMs": 0.0746,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0064,
+      "CleanupMs": 0.0065,
       "Passed": true
     },
     {
@@ -987,21 +987,7 @@
       "Trial": 11,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.2166,
-      "OvershootMs": 0,
-      "SentCommands": 1,
-      "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0099,
-      "Passed": true
-    },
-    {
-      "Library": "TouchSocketWaiting",
-      "Mode": "guarded",
-      "Scenario": "disconnect",
-      "Trial": 12,
-      "Outcome": "Pass",
-      "Detail": "",
-      "LatencyMs": 0.2541,
+      "LatencyMs": 0.1331,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
@@ -1012,14 +998,28 @@
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Scenario": "disconnect",
-      "Trial": 13,
+      "Trial": 12,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.287,
+      "LatencyMs": 0.1223,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0048,
+      "CleanupMs": 0.008,
+      "Passed": true
+    },
+    {
+      "Library": "TouchSocketWaiting",
+      "Mode": "guarded",
+      "Scenario": "disconnect",
+      "Trial": 13,
+      "Outcome": "Pass",
+      "Detail": "",
+      "LatencyMs": 0.239,
+      "OvershootMs": 0,
+      "SentCommands": 1,
+      "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
+      "CleanupMs": 0.0347,
       "Passed": true
     },
     {
@@ -1029,11 +1029,11 @@
       "Trial": 14,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1379,
+      "LatencyMs": 0.1187,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0056,
+      "CleanupMs": 0.0136,
       "Passed": true
     },
     {
@@ -1043,11 +1043,11 @@
       "Trial": 15,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.2534,
+      "LatencyMs": 0.1074,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0112,
+      "CleanupMs": 0.0098,
       "Passed": true
     },
     {
@@ -1057,11 +1057,11 @@
       "Trial": 16,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1845,
+      "LatencyMs": 0.0893,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0051,
+      "CleanupMs": 0.0071,
       "Passed": true
     },
     {
@@ -1071,11 +1071,11 @@
       "Trial": 17,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1408,
+      "LatencyMs": 0.2074,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0078,
+      "CleanupMs": 0.0133,
       "Passed": true
     },
     {
@@ -1085,11 +1085,11 @@
       "Trial": 18,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0758,
+      "LatencyMs": 0.4373,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0048,
+      "CleanupMs": 0.0125,
       "Passed": true
     },
     {
@@ -1099,11 +1099,11 @@
       "Trial": 19,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.1594,
+      "LatencyMs": 0.4663,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0082,
+      "CleanupMs": 0.012,
       "Passed": true
     },
     {
@@ -1113,11 +1113,11 @@
       "Trial": 20,
       "Outcome": "Pass",
       "Detail": "",
-      "LatencyMs": 0.0914,
+      "LatencyMs": 0.3288,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "TouchSocket.Sockets.ClientNotConnectedException",
-      "CleanupMs": 0.0072,
+      "CleanupMs": 0.0109,
       "Passed": true
     },
     {
@@ -1127,11 +1127,11 @@
       "Trial": 1,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.1038,
+      "LatencyMs": 0.0972,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.3303,
+      "CleanupMs": 0.3809,
       "Passed": true
     },
     {
@@ -1141,11 +1141,11 @@
       "Trial": 2,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0639,
+      "LatencyMs": 0.0413,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1774,
+      "CleanupMs": 0.2504,
       "Passed": true
     },
     {
@@ -1155,11 +1155,11 @@
       "Trial": 3,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0324,
+      "LatencyMs": 0.0431,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1511,
+      "CleanupMs": 0.2429,
       "Passed": true
     },
     {
@@ -1169,11 +1169,11 @@
       "Trial": 4,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0281,
+      "LatencyMs": 0.0625,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.0925,
+      "CleanupMs": 0.2113,
       "Passed": true
     },
     {
@@ -1183,11 +1183,11 @@
       "Trial": 5,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0554,
+      "LatencyMs": 0.0439,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1275,
+      "CleanupMs": 0.2195,
       "Passed": true
     },
     {
@@ -1197,11 +1197,11 @@
       "Trial": 6,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0508,
+      "LatencyMs": 0.0447,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1493,
+      "CleanupMs": 0.2561,
       "Passed": true
     },
     {
@@ -1211,11 +1211,11 @@
       "Trial": 7,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0274,
+      "LatencyMs": 0.0975,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1498,
+      "CleanupMs": 0.4783,
       "Passed": true
     },
     {
@@ -1225,11 +1225,11 @@
       "Trial": 8,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0258,
+      "LatencyMs": 0.1048,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.2481,
+      "CleanupMs": 0.2343,
       "Passed": true
     },
     {
@@ -1239,11 +1239,11 @@
       "Trial": 9,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0569,
+      "LatencyMs": 0.055,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1306,
+      "CleanupMs": 0.416,
       "Passed": true
     },
     {
@@ -1253,11 +1253,11 @@
       "Trial": 10,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0554,
+      "LatencyMs": 0.0812,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1439,
+      "CleanupMs": 0.3419,
       "Passed": true
     },
     {
@@ -1267,11 +1267,11 @@
       "Trial": 11,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0258,
+      "LatencyMs": 0.0697,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.141,
+      "CleanupMs": 0.15,
       "Passed": true
     },
     {
@@ -1281,11 +1281,11 @@
       "Trial": 12,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0556,
+      "LatencyMs": 0.035,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.3065,
+      "CleanupMs": 0.1777,
       "Passed": true
     },
     {
@@ -1295,11 +1295,11 @@
       "Trial": 13,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.066,
+      "LatencyMs": 0.0547,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.3524,
+      "CleanupMs": 0.377,
       "Passed": true
     },
     {
@@ -1309,11 +1309,11 @@
       "Trial": 14,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0762,
+      "LatencyMs": 0.0573,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1095,
+      "CleanupMs": 0.2622,
       "Passed": true
     },
     {
@@ -1323,11 +1323,11 @@
       "Trial": 15,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0338,
+      "LatencyMs": 0.0641,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1706,
+      "CleanupMs": 0.1616,
       "Passed": true
     },
     {
@@ -1337,11 +1337,11 @@
       "Trial": 16,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0587,
+      "LatencyMs": 0.0327,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1416,
+      "CleanupMs": 0.1643,
       "Passed": true
     },
     {
@@ -1351,11 +1351,11 @@
       "Trial": 17,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0295,
+      "LatencyMs": 0.0263,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1915,
+      "CleanupMs": 0.1383,
       "Passed": true
     },
     {
@@ -1365,11 +1365,11 @@
       "Trial": 18,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0474,
+      "LatencyMs": 0.0471,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.394,
+      "CleanupMs": 0.1598,
       "Passed": true
     },
     {
@@ -1379,11 +1379,11 @@
       "Trial": 19,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0506,
+      "LatencyMs": 0.0542,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1661,
+      "CleanupMs": 0.1626,
       "Passed": true
     },
     {
@@ -1393,11 +1393,11 @@
       "Trial": 20,
       "Outcome": "SafeRejected",
       "Detail": "B rejected; availability not scored as correctness failure",
-      "LatencyMs": 0.0657,
+      "LatencyMs": 0.0298,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "System.IO.IOException",
-      "CleanupMs": 0.1728,
+      "CleanupMs": 0.1352,
       "Passed": true
     },
     {
@@ -1407,11 +1407,11 @@
       "Trial": 1,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.7359,
+      "LatencyMs": 0.5101,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0113,
+      "CleanupMs": 0.0097,
       "Passed": true
     },
     {
@@ -1421,11 +1421,11 @@
       "Trial": 2,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.2393,
+      "LatencyMs": 0.2214,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0071,
+      "CleanupMs": 0.0094,
       "Passed": true
     },
     {
@@ -1435,11 +1435,11 @@
       "Trial": 3,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.2152,
+      "LatencyMs": 0.1759,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.006,
+      "CleanupMs": 0.0074,
       "Passed": true
     },
     {
@@ -1449,11 +1449,11 @@
       "Trial": 4,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.1944,
+      "LatencyMs": 0.1813,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0092,
+      "CleanupMs": 0.0072,
       "Passed": true
     },
     {
@@ -1463,11 +1463,11 @@
       "Trial": 5,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.1966,
+      "LatencyMs": 0.2481,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0079,
+      "CleanupMs": 0.0082,
       "Passed": true
     },
     {
@@ -1477,7 +1477,49 @@
       "Trial": 6,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.1986,
+      "LatencyMs": 0.2095,
+      "OvershootMs": 0,
+      "SentCommands": 1,
+      "ErrorType": "ClientNotConnectedException;IOException",
+      "CleanupMs": 0.009,
+      "Passed": true
+    },
+    {
+      "Library": "TouchSocketWaiting",
+      "Mode": "guarded",
+      "Scenario": "queued-disconnect",
+      "Trial": 7,
+      "Outcome": "Pass",
+      "Detail": "completed=16/16; successes=0",
+      "LatencyMs": 0.2001,
+      "OvershootMs": 0,
+      "SentCommands": 1,
+      "ErrorType": "ClientNotConnectedException;IOException",
+      "CleanupMs": 0.008,
+      "Passed": true
+    },
+    {
+      "Library": "TouchSocketWaiting",
+      "Mode": "guarded",
+      "Scenario": "queued-disconnect",
+      "Trial": 8,
+      "Outcome": "Pass",
+      "Detail": "completed=16/16; successes=0",
+      "LatencyMs": 0.1674,
+      "OvershootMs": 0,
+      "SentCommands": 1,
+      "ErrorType": "ClientNotConnectedException;IOException",
+      "CleanupMs": 0.0054,
+      "Passed": true
+    },
+    {
+      "Library": "TouchSocketWaiting",
+      "Mode": "guarded",
+      "Scenario": "queued-disconnect",
+      "Trial": 9,
+      "Outcome": "Pass",
+      "Detail": "completed=16/16; successes=0",
+      "LatencyMs": 0.2073,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
@@ -1488,24 +1530,66 @@
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Scenario": "queued-disconnect",
-      "Trial": 7,
+      "Trial": 10,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.447,
+      "LatencyMs": 0.2456,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0058,
+      "CleanupMs": 0.0074,
       "Passed": true
     },
     {
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Scenario": "queued-disconnect",
-      "Trial": 8,
+      "Trial": 11,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.5079,
+      "LatencyMs": 0.4044,
+      "OvershootMs": 0,
+      "SentCommands": 1,
+      "ErrorType": "ClientNotConnectedException;IOException",
+      "CleanupMs": 0.0088,
+      "Passed": true
+    },
+    {
+      "Library": "TouchSocketWaiting",
+      "Mode": "guarded",
+      "Scenario": "queued-disconnect",
+      "Trial": 12,
+      "Outcome": "Pass",
+      "Detail": "completed=16/16; successes=0",
+      "LatencyMs": 0.5215,
+      "OvershootMs": 0,
+      "SentCommands": 1,
+      "ErrorType": "ClientNotConnectedException;IOException",
+      "CleanupMs": 0.0154,
+      "Passed": true
+    },
+    {
+      "Library": "TouchSocketWaiting",
+      "Mode": "guarded",
+      "Scenario": "queued-disconnect",
+      "Trial": 13,
+      "Outcome": "Pass",
+      "Detail": "completed=16/16; successes=0",
+      "LatencyMs": 0.2311,
+      "OvershootMs": 0,
+      "SentCommands": 1,
+      "ErrorType": "ClientNotConnectedException;IOException",
+      "CleanupMs": 0.0138,
+      "Passed": true
+    },
+    {
+      "Library": "TouchSocketWaiting",
+      "Mode": "guarded",
+      "Scenario": "queued-disconnect",
+      "Trial": 14,
+      "Outcome": "Pass",
+      "Detail": "completed=16/16; successes=0",
+      "LatencyMs": 0.2709,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
@@ -1516,98 +1600,14 @@
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Scenario": "queued-disconnect",
-      "Trial": 9,
-      "Outcome": "Pass",
-      "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.1839,
-      "OvershootMs": 0,
-      "SentCommands": 1,
-      "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0164,
-      "Passed": true
-    },
-    {
-      "Library": "TouchSocketWaiting",
-      "Mode": "guarded",
-      "Scenario": "queued-disconnect",
-      "Trial": 10,
-      "Outcome": "Pass",
-      "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.1944,
-      "OvershootMs": 0,
-      "SentCommands": 1,
-      "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0152,
-      "Passed": true
-    },
-    {
-      "Library": "TouchSocketWaiting",
-      "Mode": "guarded",
-      "Scenario": "queued-disconnect",
-      "Trial": 11,
-      "Outcome": "Pass",
-      "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.2093,
-      "OvershootMs": 0,
-      "SentCommands": 1,
-      "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0079,
-      "Passed": true
-    },
-    {
-      "Library": "TouchSocketWaiting",
-      "Mode": "guarded",
-      "Scenario": "queued-disconnect",
-      "Trial": 12,
-      "Outcome": "Pass",
-      "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.1781,
-      "OvershootMs": 0,
-      "SentCommands": 1,
-      "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0073,
-      "Passed": true
-    },
-    {
-      "Library": "TouchSocketWaiting",
-      "Mode": "guarded",
-      "Scenario": "queued-disconnect",
-      "Trial": 13,
-      "Outcome": "Pass",
-      "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.2293,
-      "OvershootMs": 0,
-      "SentCommands": 1,
-      "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0073,
-      "Passed": true
-    },
-    {
-      "Library": "TouchSocketWaiting",
-      "Mode": "guarded",
-      "Scenario": "queued-disconnect",
-      "Trial": 14,
-      "Outcome": "Pass",
-      "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.2114,
-      "OvershootMs": 0,
-      "SentCommands": 1,
-      "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.007,
-      "Passed": true
-    },
-    {
-      "Library": "TouchSocketWaiting",
-      "Mode": "guarded",
-      "Scenario": "queued-disconnect",
       "Trial": 15,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.201,
+      "LatencyMs": 0.4667,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.007,
+      "CleanupMs": 0.0118,
       "Passed": true
     },
     {
@@ -1617,11 +1617,11 @@
       "Trial": 16,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.3026,
+      "LatencyMs": 0.2583,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0102,
+      "CleanupMs": 0.015,
       "Passed": true
     },
     {
@@ -1631,11 +1631,11 @@
       "Trial": 17,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.3695,
+      "LatencyMs": 0.2901,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0142,
+      "CleanupMs": 0.015,
       "Passed": true
     },
     {
@@ -1645,11 +1645,11 @@
       "Trial": 18,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.2002,
+      "LatencyMs": 0.2825,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0083,
+      "CleanupMs": 0.0129,
       "Passed": true
     },
     {
@@ -1659,11 +1659,11 @@
       "Trial": 19,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.2019,
+      "LatencyMs": 0.3574,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.006,
+      "CleanupMs": 0.0136,
       "Passed": true
     },
     {
@@ -1673,11 +1673,11 @@
       "Trial": 20,
       "Outcome": "Pass",
       "Detail": "completed=16/16; successes=0",
-      "LatencyMs": 0.1906,
+      "LatencyMs": 0.2787,
       "OvershootMs": 0,
       "SentCommands": 1,
       "ErrorType": "ClientNotConnectedException;IOException",
-      "CleanupMs": 0.0052,
+      "CleanupMs": 0.0114,
       "Passed": true
     }
   ],
@@ -1686,46 +1686,46 @@
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Cycles": 0,
-      "ManagedBytes": 190152,
-      "PrivateBytes": 16871424,
-      "Handles": 279,
-      "Threads": 14
+      "ManagedBytes": 204056,
+      "PrivateBytes": 17502208,
+      "Handles": 290,
+      "Threads": 15
     },
     {
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Cycles": 25,
-      "ManagedBytes": 200384,
-      "PrivateBytes": 12423168,
-      "Handles": 274,
+      "ManagedBytes": 199240,
+      "PrivateBytes": 13074432,
+      "Handles": 280,
       "Threads": 13
     },
     {
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Cycles": 50,
-      "ManagedBytes": 203864,
-      "PrivateBytes": 15167488,
-      "Handles": 275,
-      "Threads": 15
+      "ManagedBytes": 196256,
+      "PrivateBytes": 15257600,
+      "Handles": 276,
+      "Threads": 14
     },
     {
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Cycles": 75,
-      "ManagedBytes": 192088,
-      "PrivateBytes": 14118912,
-      "Handles": 272,
+      "ManagedBytes": 196344,
+      "PrivateBytes": 14725120,
+      "Handles": 276,
       "Threads": 14
     },
     {
       "Library": "TouchSocketWaiting",
       "Mode": "guarded",
       "Cycles": 100,
-      "ManagedBytes": 189112,
-      "PrivateBytes": 13541376,
-      "Handles": 270,
-      "Threads": 14
+      "ManagedBytes": 198984,
+      "PrivateBytes": 13930496,
+      "Handles": 281,
+      "Threads": 15
     }
   ]
 }

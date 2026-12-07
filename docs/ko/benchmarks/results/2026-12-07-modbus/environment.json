@@ -1,5 +1,5 @@
 {
-  "Utc": "2026-12-07T07:47:27.777768+00:00",
+  "Utc": "2026-12-07T09:01:59.7049025+00:00",
   "OS": "Microsoft Windows 10.0.22631",
   "Runtime": ".NET 10.0.10",
   "Architecture": "X64",
@@ -10,8 +10,8 @@
   "WarmupPerConnection": 200,
   "Rounds": 3,
   "Versions": {
-    "Kable": "1.11.0\u002B8354f66648308bb351ae5a4d2350d5f16fb46a16",
-    "Kable.Modbus": "1.11.0\u002B8354f66648308bb351ae5a4d2350d5f16fb46a16",
+    "Kable": "1.11.0\u002B5d0dae8668b43861077d38f6df9dafd32af2c6cd",
+    "Kable.Modbus": "1.11.0\u002B5d0dae8668b43861077d38f6df9dafd32af2c6cd",
     "FluentModbus": "5.3.2\u002B5e44710bbea12d279fac78fb91eaf7081babb0de.5e44710bbea12d279fac78fb91eaf7081babb0de"
   }
 }

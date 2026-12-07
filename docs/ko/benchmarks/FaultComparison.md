@@ -196,12 +196,12 @@ Release / .NET 10.0.10 / Windows 10.0.22631 / 논리 프로세서 12개 / Workst
 
 | 구현 | 취소 반환 p95 | 상대방 종료 후 실패 반환 p95 | 16개 대기 종료 p95 | 100ms 제한 p95 (최대) |
 | --- | ---: | ---: | ---: | ---: |
-| DotNet + 공통 정책 | 0.198ms | 0.149ms | 0.634ms | 170.190ms (173.830ms) |
-| DotNetty + 공통 정책 | 0.665ms | 0.761ms | 0.620ms | 119.065ms (120.612ms) |
-| Kable + 공통 정책 | 14.724ms | 0.375ms | 0.524ms | 123.106ms (124.986ms) |
-| SuperSocket + 공통 정책 | 0.118ms | 0.868ms | 1.179ms | 138.501ms (140.289ms) |
-| TouchSocket + 공통 정책 | 0.281ms | 0.373ms | 0.340ms | 110.009ms (119.879ms) |
-| TouchSocketWaiting + 공통 정책 | 0.182ms | 0.365ms | 0.508ms | 109.230ms (109.541ms) |
+| DotNet + 공통 정책 | 0.839ms | 0.407ms | 0.548ms | 111.047ms (119.611ms) |
+| DotNetty + 공통 정책 | 0.731ms | 0.370ms | 0.564ms | 110.148ms (111.006ms) |
+| Kable + 공통 정책 | 0.237ms | 0.441ms | 0.568ms | 111.071ms (122.462ms) |
+| SuperSocket + 공통 정책 | 0.160ms | 0.714ms | 0.840ms | 139.941ms (166.261ms) |
+| TouchSocket + 공통 정책 | 0.294ms | 0.304ms | 0.675ms | 109.564ms (112.314ms) |
+| TouchSocketWaiting + 공통 정책 | 0.121ms | 0.466ms | 0.510ms | 109.563ms (109.746ms) |
 
 ### 기존 어댑터 결과 (`raw` `late-reply`, 20회)
 
@@ -216,20 +216,20 @@ Release / .NET 10.0.10 / Windows 10.0.22631 / 논리 프로세서 12개 / Workst
 
 ### 종료 지연 및 100회 자원 변화
 
-`TouchSocket`과 `TouchSocketWaiting`은 `cancel-inflight`·`deadline` 종료 정리에서 최대 약 1.015~1.033초(`TouchSocket` raw deadline `1030.313ms`, `TouchSocketWaiting` raw deadline `1032.914ms`)가 관측되었다.
-다른 4개 구현의 동일 시나리오 최대 정리 시간은 `1.247ms` 이하였다(`pre-cancel`에서는 Kable 최대 `14.698ms`, SuperSocket 최대 `12.624ms`, TouchSocketWaiting raw 최대 `86.390ms`).
+`TouchSocket`과 `TouchSocketWaiting`은 `cancel-inflight`·`deadline` 종료 정리에서 최대 약 1.013~1.056초(`TouchSocket` guarded cancel-inflight `1013.083ms`, raw deadline `1055.558ms`)가 관측되었다.
+다른 4개 구현의 `cancel-inflight`·`deadline` 최대 정리 시간은 `1.653ms` 이하였다(`Kable` guarded cancel-inflight `0.387ms`, raw cancel-inflight `0.084ms`; `pre-cancel`에서는 `Kable` raw 최대 `15.217ms`, `SuperSocket` guarded 최대 `49.866ms`).
 
 | 모드 | 구현 | 관리 힙 변화 (B) | Private Bytes 변화 (B) | 핸들 변화 | 스레드 변화 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| guarded | DotNet | +552 | -3,600,384 | +1 | 0 |
-| guarded | DotNetty | -5,624 | -1,355,776 | +1 | 0 |
-| guarded | Kable | +32,048 | -2,027,520 | +3 | 0 |
-| guarded | SuperSocket | +576 | +765,952 | 0 | 0 |
-| guarded | TouchSocket | -5,160 | -3,993,600 | -9 | -1 |
-| guarded | TouchSocketWaiting | -1,040 | -3,330,048 | -9 | 0 |
-| raw | DotNet | +8,800 | -3,244,032 | +2 | 0 |
-| raw | DotNetty | +17,968 | +1,544,192 | +7 | +1 |
-| raw | Kable | +21,472 | +1,769,472 | +1 | 0 |
-| raw | SuperSocket | +576 | +774,144 | 0 | 0 |
-| raw | TouchSocket | -2,560 | -4,239,360 | -14 | -1 |
-| raw | TouchSocketWaiting | -15,840 | -3,014,656 | -4 | 0 |
+| guarded | DotNet | +6,720 | -3,923,968 | +1 | 0 |
+| guarded | DotNetty | +3,328 | +147,456 | +1 | 0 |
+| guarded | Kable | +38,856 | +1,327,104 | +1 | 0 |
+| guarded | SuperSocket | +576 | +733,184 | 0 | 0 |
+| guarded | TouchSocket | +5,064 | +221,184 | -4 | +1 |
+| guarded | TouchSocketWaiting | -5,072 | -3,571,712 | -9 | 0 |
+| raw | DotNet | +8,800 | -3,141,632 | +1 | 0 |
+| raw | DotNetty | -5,856 | +372,736 | +1 | 0 |
+| raw | Kable | +26,216 | +1,204,224 | 0 | 0 |
+| raw | SuperSocket | +4,720 | +856,064 | 0 | 0 |
+| raw | TouchSocket | -10,640 | -4,067,328 | -24 | -3 |
+| raw | TouchSocketWaiting | -13,032 | -3,092,480 | -4 | +1 |
