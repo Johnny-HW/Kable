@@ -98,7 +98,7 @@ public sealed partial class KableSession<TMessage>
                 request,
                 isUrgent: false,
                 ct,
-                () => slot.IsCanceled || slot.IsTimedOut);
+                cancelSource: slot);
 
             try
             {

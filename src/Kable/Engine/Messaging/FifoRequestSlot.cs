@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Tasks.Sources;
+using Kable.Engine.Outbound;
 
 internal enum FifoSlotOutcome
 {
@@ -15,7 +16,7 @@ internal enum FifoSlotOutcome
 }
 
 /// <summary>Reusable zero-allocation single-flight FIFO request slot with generation-safe timeout and cancellation.</summary>
-internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IDisposable
+internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, IOutboundCancellationSource, IDisposable
 {
     private const double MaxTimeoutMilliseconds = uint.MaxValue - 1;
 
@@ -51,6 +52,7 @@ internal sealed class FifoRequestSlot<TMessage> : IValueTaskSource<TMessage>, ID
     public FifoSlotOutcome Outcome => (FifoSlotOutcome)Volatile.Read(ref _outcome);
     public bool IsCanceled => Outcome == FifoSlotOutcome.CallerCanceled;
     public bool IsTimedOut => Outcome == FifoSlotOutcome.TimedOut;
+    bool IOutboundCancellationSource.IsCanceled => IsCanceled || IsTimedOut;
 
     public static void ValidateTimeout(TimeSpan timeout)
     {

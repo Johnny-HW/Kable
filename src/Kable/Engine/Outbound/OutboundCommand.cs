@@ -6,6 +6,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Tasks.Sources;
 
+internal interface IOutboundCancellationSource
+{
+    bool IsCanceled { get; }
+}
+
 /// <summary>
 /// Pooled, zero-allocation outbound command completion primitive with atomic 2-owner lifetime tracking.
 /// Owner 1: producer/awaiter (releases on <see cref="IValueTaskSource{TResult}.GetResult"/>).
@@ -21,6 +26,7 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
     private readonly bool _isPooled;
     private ManualResetValueTaskSourceCore<bool> _core;
     private Task? _completionTask;
+    private IOutboundCancellationSource? _cancelSource;
     private int _refCount;
     private int _completed;
 
@@ -29,11 +35,12 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
         bool isUrgent,
         CancellationToken cancellationToken,
         Func<bool>? externalCancelCheck,
+        IOutboundCancellationSource? cancelSource,
         bool isPooled)
     {
         _isPooled = isPooled;
         _core.RunContinuationsAsynchronously = true;
-        Initialize(message, isUrgent, cancellationToken, externalCancelCheck);
+        Initialize(message, isUrgent, cancellationToken, externalCancelCheck, cancelSource);
     }
 
     public TMessage Message { get; private set; } = default!;
@@ -45,7 +52,9 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
     public Func<bool>? ExternalCancelCheck { get; private set; }
 
     public bool IsCanceled =>
-        CancellationToken.IsCancellationRequested || (ExternalCancelCheck?.Invoke() ?? false);
+        CancellationToken.IsCancellationRequested ||
+        (_cancelSource?.IsCanceled ?? false) ||
+        (ExternalCancelCheck?.Invoke() ?? false);
 
     public ValueTask<bool> CompletionValueTask => new(this, _core.Version);
 
@@ -57,27 +66,29 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
         TMessage message,
         bool isUrgent,
         CancellationToken cancellationToken = default,
-        Func<bool>? externalCancelCheck = null)
+        Func<bool>? externalCancelCheck = null,
+        IOutboundCancellationSource? cancelSource = null)
     {
         if (s_pool.TryPop(out var cmd))
         {
             Interlocked.Decrement(ref s_poolCount);
-            cmd.Initialize(message, isUrgent, cancellationToken, externalCancelCheck);
+            cmd.Initialize(message, isUrgent, cancellationToken, externalCancelCheck, cancelSource);
             return cmd;
         }
 
         return new OutboundCommand<TMessage>(
-            message, isUrgent, cancellationToken, externalCancelCheck, isPooled: true);
+            message, isUrgent, cancellationToken, externalCancelCheck, cancelSource, isPooled: true);
     }
 
     public static OutboundCommand<TMessage> CreateUnpooled(
         TMessage message,
         bool isUrgent,
         CancellationToken cancellationToken = default,
-        Func<bool>? externalCancelCheck = null)
+        Func<bool>? externalCancelCheck = null,
+        IOutboundCancellationSource? cancelSource = null)
     {
         return new OutboundCommand<TMessage>(
-            message, isUrgent, cancellationToken, externalCancelCheck, isPooled: false);
+            message, isUrgent, cancellationToken, externalCancelCheck, cancelSource, isPooled: false);
     }
 
     public bool TrySetResult(bool result)
@@ -161,12 +172,14 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
         TMessage message,
         bool isUrgent,
         CancellationToken cancellationToken,
-        Func<bool>? externalCancelCheck)
+        Func<bool>? externalCancelCheck,
+        IOutboundCancellationSource? cancelSource)
     {
         Message = message;
         IsUrgent = isUrgent;
         CancellationToken = cancellationToken;
         ExternalCancelCheck = externalCancelCheck;
+        _cancelSource = cancelSource;
         _completionTask = null;
         Volatile.Write(ref _completed, 0);
         Volatile.Write(ref _refCount, 2);
@@ -186,6 +199,7 @@ internal sealed class OutboundCommand<TMessage> : IValueTaskSource<bool>
         IsUrgent = false;
         CancellationToken = default;
         ExternalCancelCheck = null;
+        _cancelSource = null;
         _completionTask = null;
         _core.Reset();
 

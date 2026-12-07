@@ -22,6 +22,7 @@ public class ComparisonTests
     [InlineData("Kable")]
     [InlineData("DotNet")]
     [InlineData("TouchSocket")]
+    [InlineData("TouchSocketWaiting")]
     [InlineData("SuperSocket")]
     [InlineData("DotNetty")]
     public async Task Stalled_peer_respects_query_cancellation(string name)
@@ -41,6 +42,7 @@ public class ComparisonTests
     [InlineData("Kable")]
     [InlineData("DotNet")]
     [InlineData("TouchSocket")]
+    [InlineData("TouchSocketWaiting")]
     [InlineData("SuperSocket")]
     [InlineData("DotNetty")]
     public async Task Concurrent_connections_produce_valid_measurements(string name)
@@ -57,6 +59,7 @@ public class ComparisonTests
     [InlineData("Kable")]
     [InlineData("DotNet")]
     [InlineData("TouchSocket")]
+    [InlineData("TouchSocketWaiting")]
     [InlineData("SuperSocket")]
     [InlineData("DotNetty")]
     public async Task All_clients_decode_fragmented_frames(string name)
@@ -76,6 +79,7 @@ public class ComparisonTests
     [InlineData("Kable")]
     [InlineData("DotNet")]
     [InlineData("TouchSocket")]
+    [InlineData("TouchSocketWaiting")]
     [InlineData("SuperSocket")]
     [InlineData("DotNetty")]
     public async Task Closed_peer_fails_pending_query(string name)

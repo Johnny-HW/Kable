@@ -8,12 +8,13 @@ public interface IComparisonClient : IAsyncDisposable
 
 public static class Clients
 {
-    public static readonly string[] Names = ["DotNet", "Kable", "TouchSocket", "SuperSocket", "DotNetty"];
+    public static readonly string[] Names = ["DotNet", "Kable", "TouchSocket", "TouchSocketWaiting", "SuperSocket", "DotNetty"];
     public static IComparisonClient Create(string name) => name switch
     {
         "DotNet" => new DotNetClient(),
         "Kable" => new KableClient(),
         "TouchSocket" => new TouchSocketClient(),
+        "TouchSocketWaiting" => new TouchSocketWaitingClient(),
         "SuperSocket" => new SuperSocketClient(),
         "DotNetty" => new DotNettyClient(),
         _ => throw new ArgumentException("Unknown client", nameof(name))
