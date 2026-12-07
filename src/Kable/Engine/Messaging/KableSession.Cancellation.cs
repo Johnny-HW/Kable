@@ -5,11 +5,15 @@ using System.Threading.Tasks;
 
 public sealed partial class KableSession<TMessage>
 {
+#if NET6_0_OR_GREATER
+    private static Task<T> WaitWithCancellationAsync<T>(Task<T> task, CancellationToken ct) =>
+        task.WaitAsync(ct);
+
+    private static Task WaitWithCancellationAsync(Task task, CancellationToken ct) =>
+        task.WaitAsync(ct);
+#else
     private static async Task<T> WaitWithCancellationAsync<T>(Task<T> task, CancellationToken ct)
     {
-#if NET6_0_OR_GREATER
-        return await task.WaitAsync(ct).ConfigureAwait(false);
-#else
         if (task.IsCompleted)
         {
             return await task.ConfigureAwait(false);
@@ -25,14 +29,10 @@ public sealed partial class KableSession<TMessage>
             ct.ThrowIfCancellationRequested();
         }
         return await task.ConfigureAwait(false);
-#endif
     }
 
     private static async Task WaitWithCancellationAsync(Task task, CancellationToken ct)
     {
-#if NET6_0_OR_GREATER
-        await task.WaitAsync(ct).ConfigureAwait(false);
-#else
         if (task.IsCompleted)
         {
             await task.ConfigureAwait(false);
@@ -49,7 +49,7 @@ public sealed partial class KableSession<TMessage>
             ct.ThrowIfCancellationRequested();
         }
         await task.ConfigureAwait(false);
-#endif
     }
+#endif
 
 }

@@ -59,11 +59,11 @@ public static partial class KableSimple
             return _session.SendAsync(command, ct);
         }
 
-        public async ValueTask<string> QueryAsync(string command, TimeSpan? timeout = null, CancellationToken ct = default)
+        public ValueTask<string> QueryAsync(string command, TimeSpan? timeout = null, CancellationToken ct = default)
         {
             if (Volatile.Read(ref _disposed) != 0) throw new ObjectDisposedException(GetType().FullName);
             var effectiveTimeout = timeout ?? _defaultTimeout;
-            return await _session.RequestAsync<string>(command, effectiveTimeout, ct).ConfigureAwait(false);
+            return _session.RequestAsync<string>(command, effectiveTimeout, ct);
         }
 
         private async Task ConsumeStreamAsync(CancellationToken token)
