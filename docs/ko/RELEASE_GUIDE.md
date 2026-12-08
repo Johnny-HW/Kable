@@ -2,7 +2,7 @@
 
 # Kable 설치·보안·업그레이드·배포 안내
 
-상태: **1.12.0 배포 준비 (2026-12-07)**. [1.12.0 릴리즈 노트](../releases/1.12.0.ko.md)와 [1.11.0 릴리즈 노트](../releases/1.11.0.ko.md)를 참고한다.
+상태: **1.12.0 게시 완료 (2026-12-07)**. ([NuGet 게시](https://github.com/Johnny-HW/Kable/actions/runs/47804243538) · [CI 검증](https://github.com/Johnny-HW/Kable/actions/runs/47804236919)). [1.12.0 릴리즈 노트](../releases/1.12.0.ko.md)와 [1.11.0 릴리즈 노트](../releases/1.11.0.ko.md)를 참고한다.
 1.11.0의 보안 기본값 변경과 호환성 안내도 [릴리즈 노트](../releases/1.11.0.ko.md)에 기록한다.
 
 ## 환경과 패키지 선택
