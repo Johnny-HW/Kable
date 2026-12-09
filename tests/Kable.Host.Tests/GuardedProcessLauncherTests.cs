@@ -27,9 +27,9 @@ public sealed class GuardedProcessLauncherTests : IDisposable
             {
                 Directory.Delete(_tempDir, true);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Best-effort
+                System.Diagnostics.Debug.WriteLine($"[GuardedProcessLauncherTests] Cleanup skipped for '{_tempDir}': {ex.Message}");
             }
         }
     }

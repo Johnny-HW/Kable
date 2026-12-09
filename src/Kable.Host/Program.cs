@@ -11,7 +11,7 @@ public static class Program
     {
         if (Array.IndexOf(args, "--smoke-test") >= 0)
         {
-            await HostSmoke.RunAsync();
+            await HostSmoke.RunAsync().ConfigureAwait(false);
             return;
         }
         string pipeName = args.Length > 0 ? args[0] : "Kable_Default_Daemon";
@@ -26,7 +26,7 @@ public static class Program
         };
 
         var daemon = new DaemonService(pipeName);
-        await daemon.RunAsync(cts.Token);
+        await daemon.RunAsync(cts.Token).ConfigureAwait(false);
         Console.WriteLine("[Kable.Host] Daemon stopped cleanly.");
     }
 }
