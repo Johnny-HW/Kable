@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kable.Transport.Ipc\Kable.Transport.Ipc.csproj" />
-    <ProjectReference Include="..\Kable\Kable.csproj" />
+    <ProjectReference Include="..\Kable.Core\Kable.Core.csproj" />
   </ItemGroup>
 
 </Project>

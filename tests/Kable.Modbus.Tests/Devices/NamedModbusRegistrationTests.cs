@@ -1,4 +1,4 @@
-namespace Kable.Tests.Cases.Configuration;
+namespace Kable.Modbus.Tests.Devices;
 
 using Kable.Modbus.Devices;
 using Microsoft.Extensions.DependencyInjection;

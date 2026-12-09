@@ -17,9 +17,8 @@
     <PackageReference Include="Kable.Generators" Version="$(KableVersion)" PrivateAssets="all" />
     <PackageReference Include="Kable.Grpc" Version="$(KableVersion)" />
     <PackageReference Include="Kable.Transport.Ipc" Version="$(KableVersion)" />
-    <PackageReference Include="Kable.Engine.Disruptor" Version="$(KableVersion)" />
     <PackageReference Include="Kable.Observability.OpenTelemetry" Version="$(KableVersion)" />
-    <PackageReference Include="Kable.Melsec" Version="$(KableVersion)" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Kable.Melsec" Version="$(KableVersion)" />
     <AdditionalFiles Include="**/*.kable.yaml" />
   </ItemGroup>
 </Project>

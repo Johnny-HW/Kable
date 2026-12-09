@@ -3,9 +3,6 @@ namespace Kable.Tests.Cases.Engine.Decoding;
 using System.Buffers;
 using Kable.Codecs;
 using Kable.Engine;
-using Kable.Modbus;
-using Kable.Modbus.Codecs;
-using Kable.Modbus.Messages;
 using Kable.Tests.Fixtures;
 using Xunit;
 
@@ -20,27 +17,6 @@ public sealed class DecoderProgressTests
             var bytes = new ReadOnlySequence<byte>(new byte[] { 1 });
             decoder.TryRead(ref bytes, out _);
         });
-    }
-
-    [Fact]
-    public async Task GarbageAndCompleteReplyInSameReadNeedsNoAdditionalBytes()
-    {
-        var link = new DesignLink();
-        var codec = new ModbusTcpCodec();
-        await using var session = new KableSession<ModbusTcpMessage>(link, codec);
-        await using var master = new ModbusTcpMaster(session, new ModbusTcpOptions { Timeout = TimeSpan.FromSeconds(1) });
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        await master.StartAsync(deadline.Token);
-        var pending = master.ReadHoldingRegistersAsync(0, 1, ct: deadline.Token);
-        var read = await link.Peer.Input.ReadAsync(deadline.Token);
-        var input = read.Buffer;
-        Assert.True(codec.TryDecode(ref input, out var request));
-        link.Peer.Input.AdvanceTo(read.Buffer.End);
-        var output = new ArrayBufferWriter<byte>();
-        codec.Encode(new(request.TransactionId, request.UnitId, 3, new byte[] { 2, 0, 7 }), output);
-        byte[] combined = new byte[6 + output.WrittenCount]; output.WrittenSpan.CopyTo(combined.AsSpan(6));
-        await link.Peer.Output.WriteAsync(combined, deadline.Token);
-        Assert.Equal(new ushort[] { 7 }, await pending);
     }
 
     [Fact]

@@ -19,7 +19,7 @@ $version = (& dotnet msbuild (Join-Path $repo 'src/Kable/Kable.csproj') -getProp
 if ($LASTEXITCODE -ne 0 -or !$version) { throw 'Could not resolve package version.' }
 $projects = Get-ChildItem -LiteralPath (Join-Path $repo 'src') -Directory | ForEach-Object {
     $project = Join-Path $_.FullName ($_.Name + '.csproj')
-    if ((Test-Path -LiteralPath $project) -and $_.Name -ne 'Kable.Host') { $project }
+    if ((Test-Path -LiteralPath $project) -and $_.Name -notin @('Kable.Host', 'Kable.Engine.Disruptor')) { $project }
 }
 foreach ($project in $projects) {
     Invoke-DotNet @('pack', $project, '-c', $Configuration, '-o', $feed, '--nologo', '-v', 'minimal')
@@ -54,7 +54,7 @@ foreach ($package in Get-ChildItem -LiteralPath $feed -Filter '*.nupkg') {
                 throw "Missing symbol package (.snupkg): $($package.Name)"
             }
         }
-        if ($id -in @('Kable.Modbus', 'Kable.Mqtt', 'Kable.OpcUa', 'Kable.EtherNetIp', 'Kable.S7', 'Kable.Xgt', 'Kable.Hsms')) {
+        if ($id -in @('Kable.Modbus', 'Kable.Mqtt', 'Kable.OpcUa', 'Kable.EtherNetIp', 'Kable.S7', 'Kable.Xgt', 'Kable.Hsms', 'Kable.Melsec')) {
             foreach ($tfm in @('net8.0', 'net10.0')) {
                 if ("lib/$tfm/$id.dll" -notin $names) { throw "Missing $tfm asset: $id" }
             }

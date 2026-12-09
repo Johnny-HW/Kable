@@ -9,6 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
     <PackageId>Kable.Engine.Disruptor</PackageId>
+    <IsPackable>false</IsPackable>
     <Description>Ultra-low-latency Lock-Free SPSC RingBuffer and CPU Affinity execution engine for Kable.</Description>
     <PackageTags>industrial;hardware;disruptor;lockfree;spsc;zerogc;highperformance</PackageTags>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

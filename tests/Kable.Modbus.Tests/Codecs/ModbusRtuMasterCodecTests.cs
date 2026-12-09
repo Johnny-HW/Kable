@@ -1,4 +1,4 @@
-namespace Kable.Tests.Cases.Codecs;
+namespace Kable.Modbus.Tests.Codecs;
 
 using System.Buffers;
 using Kable.Core.Checksums;
