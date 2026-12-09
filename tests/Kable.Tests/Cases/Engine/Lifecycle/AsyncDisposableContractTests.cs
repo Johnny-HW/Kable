@@ -17,6 +17,10 @@ public sealed class AsyncDisposableContractTests
     [InlineData(typeof(IDeviceSession<string>))]
     [InlineData(typeof(KableSession<string>))]
     [InlineData(typeof(IKableSimpleClient))]
+    [InlineData(typeof(IKableProfileClient))]
+    [InlineData(typeof(IKableProfileClient<DayOfWeek, DayOfWeek>))]
+    [InlineData(typeof(StringKableProfileClientImpl))]
+    [InlineData(typeof(GenericKableProfileClientImpl<DayOfWeek, DayOfWeek>))]
     public void V2Contracts_ImplementAsyncDisposableOnly_WithoutSyncDispose(Type contractType)
     {
         typeof(IAsyncDisposable).IsAssignableFrom(contractType).Should().BeTrue();
@@ -25,12 +29,12 @@ public sealed class AsyncDisposableContractTests
     }
 
     [Fact]
-    public async Task ProfileClient_SyncDispose_TriggersAsyncClientDisposalWithoutBlocking()
+    public async Task ProfileClient_DisposeAsync_DisposesUnderlyingSimpleClient()
     {
         var simpleClient = new TrackingSimpleClient();
-        using var profileClient = new StringKableProfileClientImpl(simpleClient, new KableProfileConfig(), null);
+        await using var profileClient = new StringKableProfileClientImpl(simpleClient, new KableProfileConfig(), null);
 
-        profileClient.Dispose();
+        await profileClient.DisposeAsync();
 
         await simpleClient.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(2));
     }

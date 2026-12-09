@@ -14,7 +14,7 @@ public sealed partial class KableSession<TMessage>
     private async Task ReadLoopAsync()
     {
         var input = _context!.Input;
-        var token = _sessionCts.Token;
+        var token = _lifecycle.SessionToken;
 
         try
         {
@@ -93,15 +93,16 @@ public sealed partial class KableSession<TMessage>
         var checkInterval = TimeSpan.FromMilliseconds(Math.Max(10, _heartbeatOptions.Interval.TotalMilliseconds / 2));
         Task? pendingPing = null;
 
+        var sessionToken = _lifecycle.SessionToken;
         try
         {
-            while (!_sessionCts.Token.IsCancellationRequested)
+            while (!sessionToken.IsCancellationRequested)
             {
                 var timeProvider = _heartbeatOptions.TimeProvider;
 #if NET8_0_OR_GREATER
-                await Task.Delay(checkInterval, timeProvider, _sessionCts.Token).ConfigureAwait(false);
+                await Task.Delay(checkInterval, timeProvider, sessionToken).ConfigureAwait(false);
 #else
-                await Task.Delay(checkInterval, _sessionCts.Token).ConfigureAwait(false);
+                await Task.Delay(checkInterval, sessionToken).ConfigureAwait(false);
 #endif
 
                 var lastTicks = Volatile.Read(ref _lastInboundTicks);

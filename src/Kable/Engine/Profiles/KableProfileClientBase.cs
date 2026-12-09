@@ -11,7 +11,7 @@ using Kable.Simple;
 /// <summary>
 /// 상시/수시 통신 클라이언트의 공통 뼈대 (주기적 폴링, 0-드리프트 타이머, 캐시 타임스탬프, 안전한 약한 참조 구독, 수명 관리)
 /// </summary>
-internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable, IDisposable
+internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
     where TPeriodic : notnull
 {
     private readonly IKableSimpleClient _client;
@@ -214,33 +214,6 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable, ID
     protected void ThrowIfDisposed()
     {
         if (Volatile.Read(ref _disposed) != 0) throw new ObjectDisposedException(GetType().FullName);
-    }
-
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _client.Disconnected -= OnClientDisconnected;
-        try
-        {
-            _cts.Cancel();
-            _ = DisposeClientSafeAsync(_client);
-        }
-        finally
-        {
-            _cts.Dispose();
-        }
-    }
-
-    private static async Task DisposeClientSafeAsync(IKableSimpleClient client)
-    {
-        try
-        {
-            await client.DisposeAsync().ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            System.Diagnostics.Debug.WriteLine($"[KableProfileClientBase] Simple client dispose failed: {ex.Message}");
-        }
     }
 
     public async ValueTask DisposeAsync()

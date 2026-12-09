@@ -18,7 +18,7 @@ public sealed partial class KableSession<TMessage>
     private async Task OutboundPumpLoopAsync()
     {
         var output = _context!.Output;
-        var token = _sessionCts.Token;
+        var token = _lifecycle.SessionToken;
         var commandsToComplete = new List<Outbound.OutboundCommand<TMessage>>(32);
 
         try

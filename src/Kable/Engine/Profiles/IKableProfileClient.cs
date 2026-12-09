@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 /// <summary>
 /// 장비별 Enum 타입으로 Type-Safe하게 상시/수시 통신을 수행하는 클라이언트 인터페이스
 /// </summary>
-public interface IKableProfileClient<TPeriodic, TAperiodic> : IAsyncDisposable, IDisposable
+public interface IKableProfileClient<TPeriodic, TAperiodic> : IAsyncDisposable
     where TPeriodic : struct, Enum
     where TAperiodic : struct, Enum
 {
@@ -63,7 +63,7 @@ public interface IKableProfileClient<TPeriodic, TAperiodic> : IAsyncDisposable, 
 /// <summary>
 /// 문자열 기반 클라이언트 인터페이스
 /// </summary>
-public interface IKableProfileClient : IAsyncDisposable, IDisposable
+public interface IKableProfileClient : IAsyncDisposable
 {
     bool IsConnected { get; }
 

@@ -61,7 +61,7 @@ public partial class KableProfileClientTests
             .AddPeriodic("VOLT?", TimeSpan.FromMilliseconds(50))
             .AddCommand("RESET", "RESET!");
 
-        var client = new StringKableProfileClientImpl(dummySimple, config, null);
+        await using var client = new StringKableProfileClientImpl(dummySimple, config, null);
         client.Start();
         client.IsConnected.Should().BeTrue();
 
@@ -83,11 +83,11 @@ public partial class KableProfileClientTests
     }
 
     [Fact]
-    public void ProfileClient_WeakSubscriptionWithState_ZeroAllocation_DispatchesCorrectly()
+    public async Task ProfileClient_WeakSubscriptionWithState_ZeroAllocation_DispatchesCorrectly()
     {
         var dummySimple = new EchoDummySimpleClient();
         var config = new KableProfileConfig();
-        var client = new StringKableProfileClientImpl(dummySimple, config, null);
+        await using var client = new StringKableProfileClientImpl(dummySimple, config, null);
 
         var vm = new DummyViewModel();
         string customState = "CUSTOM_CONTEXT";

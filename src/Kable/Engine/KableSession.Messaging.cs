@@ -15,7 +15,7 @@ public sealed partial class KableSession<TMessage>
 
     private void EnsureConnected()
     {
-        if (State != SessionLifecycleState.Running || Volatile.Read(ref _isConnected) == 0 || _context == null)
+        if (State != SessionLifecycleState.Running || !_lifecycle.IsConnectedFlag || _context == null)
         {
             throw new DeviceDisconnectedException(State == SessionLifecycleState.Created
                 ? "Connection is not open. Call StartAsync() first."

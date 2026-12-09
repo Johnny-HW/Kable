@@ -1,9 +1,7 @@
 namespace Kable.Engine;
 
 using System;
-using System.IO.Pipelines;
 using System.Threading;
-using System.Threading.Channels;
 using System.Threading.Tasks;
 using Kable.Codecs;
 using Kable.Core;
@@ -18,24 +16,20 @@ public sealed partial class KableSession<TMessage> : IDeviceSession<TMessage>, I
     private readonly KableSessionOptions<TMessage> _sessionOptions;
     private readonly HeartbeatOptions<TMessage>? _heartbeatOptions;
     private readonly TimeProvider _timeProvider;
-
-    private readonly Streaming.InboundDelivery<TMessage> _delivery;
-
     private readonly Alarms.AlarmSpoolWorker<TMessage> _alarmSpool;
+    private readonly Lifecycle.SessionLifecycleCoordinator _lifecycle = new();
+    private readonly CommHealthTracker _healthTracker = new();
 
     private IConnectionContext? _context;
     private Task? _readLoopTask;
     private Task? _deliveryTask;
     private Task? _outboundPumpTask;
     private Task? _heartbeatTask;
-    private readonly CancellationTokenSource _sessionCts = new();
-    private int _isConnected;
     private long _lastInboundTicks;
-    private readonly CommHealthTracker _healthTracker = new();
 
     public string DeviceId { get; }
     public TimeSpan DefaultRequestTimeout { get; internal set; } = TimeSpan.FromSeconds(3);
-    public bool IsConnected => State == SessionLifecycleState.Running && Volatile.Read(ref _isConnected) == 1;
+    public bool IsConnected => State == SessionLifecycleState.Running && _lifecycle.IsConnectedFlag;
     public CommHealthMetrics HealthMetrics => _healthTracker.GetMetricsSnapshot();
 
     /// <summary>
@@ -69,22 +63,20 @@ public sealed partial class KableSession<TMessage> : IDeviceSession<TMessage>, I
         DeviceId = deviceId ?? "DEFAULT";
         _sessionOptions = (sessionOptions ?? new KableSessionOptions<TMessage>()).Snapshot();
 
-        // 알람 채널: 상한(AlarmQueueCapacity) 및 포화 정책 적용 (무제한 메모리 증가 방지)
-        var alarmOptions = new BoundedChannelOptions(_sessionOptions.AlarmQueueCapacity)
-        {
-            FullMode = BoundedChannelFullMode.Wait,
-            SingleWriter = false,
-            SingleReader = false
-        };
-        _alarmStream = Channel.CreateBounded<TMessage>(alarmOptions);
-
         _alarmSpool = new Alarms.AlarmSpoolWorker<TMessage>(_sessionOptions, _observer,
             error => QueueCleanup(error));
+
+        _alarmChannel = new Streaming.AlarmInboundChannel<TMessage>(
+            _sessionOptions, _alarmSpool, _observer, QueueCleanup);
 
         _delivery = new Streaming.InboundDelivery<TMessage>(_sessionOptions.InboundQueueCapacity,
             _sessionOptions.InboundDeliveryCapacity, _sessionOptions.TelemetryOverflowMode, message =>
                 _observer?.OnPacketTrace(new PacketTraceRecord(DateTime.UtcNow, PacketDirection.Rx,
                     TrafficKind.PeriodicTelemetry, "TELEMETRY_DROPPED", ReadOnlyMemory<byte>.Empty,
                     message?.ToString(), TimeSpan.Zero, LogLevel.Warning)));
+
+        _streamMultiplexer = new Streaming.SessionStreamMultiplexer<TMessage>(
+            _alarmChannel.Reader, _delivery.Stream.Reader, () => _lifecycle.DisconnectReason,
+            _lifecycle.SessionToken);
     }
 }
