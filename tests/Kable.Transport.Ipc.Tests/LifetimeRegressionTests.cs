@@ -37,8 +37,38 @@ public sealed class LifetimeRegressionTests
         context.Abort("test");
         await context.DisposeAsync();
         await context.DisposeAsync();
-        Assert.Throws<ObjectDisposedException>(() => context.ConnectionClosed);
+        Assert.True(context.ConnectionClosed.IsCancellationRequested);
         context.Abort("after dispose");
+    }
+
+    [Fact]
+    public async Task LeaveOpenKeepsStreamAliveOnPipeCompletionAndDisposesOnceOnContextDispose()
+    {
+        var stream = new TrackingDisposeStream();
+        var context = new IpcNamedPipeConnectionContext(stream, "test");
+
+        await context.Input.CompleteAsync();
+        await context.Output.CompleteAsync();
+        Assert.Equal(0, stream.AsyncDisposeCount);
+        Assert.True(stream.CanRead);
+
+        context.Abort("test");
+        await Task.WhenAll(context.DisposeAsync().AsTask(), context.DisposeAsync().AsTask());
+        Assert.Equal(1, stream.AsyncDisposeCount);
+        Assert.True(context.ConnectionClosed.IsCancellationRequested);
+        Assert.Throws<InvalidOperationException>(() => context.Output.GetMemory(1));
+        context.Abort("after dispose");
+    }
+
+    private sealed class TrackingDisposeStream : MemoryStream
+    {
+        public int AsyncDisposeCount { get; private set; }
+
+        public override ValueTask DisposeAsync()
+        {
+            AsyncDisposeCount++;
+            return base.DisposeAsync();
+        }
     }
 
     [Fact]

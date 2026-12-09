@@ -1,7 +1,7 @@
 namespace Kable.Tests.Cases.Transports.Lifecycle;
 
 using System.IO.Pipelines;
-using Kable.Transports.Lifecycle;
+using Kable.Core.Transports;
 using NSubstitute;
 using Xunit;
 

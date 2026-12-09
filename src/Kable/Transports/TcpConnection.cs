@@ -6,12 +6,13 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Core;
+using Kable.Core.Transports;
 
 public sealed class TcpConnectionContext : IConnectionContext
 {
     private readonly Socket _socket;
     private readonly NetworkStream _stream;
-    private readonly Lifecycle.StreamConnectionLifetime _lifetime;
+    private readonly StreamConnectionLifetime _lifetime;
 
     public string ConnectionId { get; }
     public string EndpointDescription { get; }
@@ -28,7 +29,7 @@ public sealed class TcpConnectionContext : IConnectionContext
         _stream = new NetworkStream(socket, ownsSocket: false);
         Input = PipeReader.Create(_stream, new StreamPipeReaderOptions(leaveOpen: true));
         Output = PipeWriter.Create(_stream, new StreamPipeWriterOptions(leaveOpen: true));
-        _lifetime = new Lifecycle.StreamConnectionLifetime(_stream, Input, Output, _socket.Dispose);
+        _lifetime = new StreamConnectionLifetime(_stream, Input, Output, _socket.Dispose);
     }
 
     public void Abort(string reason) => _lifetime.Abort();

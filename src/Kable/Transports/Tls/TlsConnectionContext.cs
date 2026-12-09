@@ -7,31 +7,25 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Core;
+using Kable.Core.Transports;
 
 /// <summary>Owns the accepted/connected TCP client and authenticated stream, but not certificates.</summary>
 public sealed class TlsConnectionContext : IConnectionContext
 {
-    private readonly TcpClient _client;
-    private readonly SslStream _stream;
-    private readonly CancellationTokenSource _closed = new();
-    private readonly object _sync = new();
-    private Task? _disposal;
-    private bool _aborted;
-    private bool _ctsDisposed;
+    private readonly StreamConnectionLifetime _lifetime;
+
     public string ConnectionId { get; } = Guid.NewGuid().ToString("N");
     public string EndpointDescription { get; }
     public PipeReader Input { get; }
     public PipeWriter Output { get; }
-    public CancellationToken ConnectionClosed { get; }
+    public CancellationToken ConnectionClosed => _lifetime.Closed;
 
     internal TlsConnectionContext(TcpClient client, SslStream stream)
     {
-        _client = client;
-        _stream = stream;
-        ConnectionClosed = _closed.Token;
         EndpointDescription = "TLS " + client.Client.RemoteEndPoint;
         Input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
         Output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
+        _lifetime = new StreamConnectionLifetime(stream, Input, Output, client.Dispose);
     }
 
     public static async Task<TlsConnectionContext> AcceptAsync(TcpClient client, TlsServerOptions options, CancellationToken ct = default)
@@ -82,45 +76,6 @@ public sealed class TlsConnectionContext : IConnectionContext
         }
     }
 
-    public void Abort(string reason)
-    {
-        lock (_sync)
-        {
-            if (_aborted) return;
-            _aborted = true;
-            if (!_ctsDisposed)
-            {
-                _closed.Cancel();
-            }
-        }
-        _client.Dispose();
-        Input.CancelPendingRead();
-        Output.CancelPendingFlush();
-    }
-    public ValueTask DisposeAsync()
-    {
-        lock (_sync) return new ValueTask(_disposal ??= DisposeCoreAsync());
-    }
-    private async Task DisposeCoreAsync()
-    {
-        Abort("Disposed");
-        try { await Input.CompleteAsync().ConfigureAwait(false); }
-        finally
-        {
-            try { await Output.CompleteAsync().ConfigureAwait(false); }
-            finally
-            {
-#if !NETSTANDARD2_0
-                await _stream.DisposeAsync().ConfigureAwait(false);
-#else
-                _stream.Dispose();
-#endif
-                lock (_sync)
-                {
-                    _ctsDisposed = true;
-                    _closed.Dispose();
-                }
-            }
-        }
-    }
+    public void Abort(string reason) => _lifetime.Abort();
+    public ValueTask DisposeAsync() => _lifetime.DisposeAsync();
 }

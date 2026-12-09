@@ -11,6 +11,7 @@
   <!-- 프로젝트 참조 (Kable.Core 계약 계층) -->
   <ItemGroup>
     <ProjectReference Include="..\Kable.Core\Kable.Core.csproj" />
+    <ProjectReference Include="..\Kable.Transport.Ipc\Kable.Transport.Ipc.csproj" />
   </ItemGroup>
 
   <!-- 공통 종속성 -->

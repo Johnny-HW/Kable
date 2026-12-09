@@ -10,6 +10,7 @@ using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Extensions;
+using Kable.Transport.Ipc;
 using Kable.Transports;
 using Xunit;
 
@@ -71,7 +72,7 @@ public sealed class NamedPipeFaultInjectionTests
     public async Task TC_TRN_02_NamedPipe_ConnectionTimeout_ThrowsCleanTimeoutException()
     {
         string nonExistentPipe = "non_existent_pipe_" + Guid.NewGuid().ToString("N");
-        var factory = new NamedPipeConnectionFactory(nonExistentPipe, timeoutMs: 100);
+        var factory = new IpcNamedPipeClientFactory(nonExistentPipe, timeoutMs: 100);
 
         Func<Task> act = async () => await factory.ConnectAsync();
         await act.Should().ThrowAsync<TimeoutException>();
@@ -121,7 +122,7 @@ public sealed class NamedPipeFaultInjectionTests
     public async Task TC_TRN_108_NamedPipe_NonExistentServer_ConnectAsyncTimesOutCleanly()
     {
         string nonExistentPipe = "non_existent_pipe_" + Guid.NewGuid().ToString("N");
-        var factory = new NamedPipeConnectionFactory(nonExistentPipe, timeoutMs: 300);
+        var factory = new IpcNamedPipeClientFactory(nonExistentPipe, timeoutMs: 300);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         Func<Task> act = async () => await factory.ConnectAsync(cts.Token);

@@ -4,6 +4,7 @@ using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
 using Kable.Core;
+using Kable.Transport.Ipc;
 using Kable.Transports;
 using Xunit;
 
@@ -29,7 +30,7 @@ public sealed class AbortDisposalTests
         var connected = server.WaitForConnectionAsync();
         var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
         await client.ConnectAsync(); await connected;
-        await AssertDisposedAsync(new NamedPipeConnectionContext(client, name));
+        await AssertDisposedAsync(new IpcNamedPipeConnectionContext(client, name));
     }
 
     private static async Task AssertDisposedAsync(IConnectionContext context)

@@ -1,4 +1,4 @@
-namespace Kable.Transports.Lifecycle;
+namespace Kable.Core.Transports;
 
 using System;
 using System.Collections.Generic;
@@ -8,7 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>Separates immediate transport abort from exactly-once asynchronous pipeline cleanup.</summary>
-internal sealed class StreamConnectionLifetime
+public sealed class StreamConnectionLifetime
 {
     private static readonly OperationCanceledException s_abortedException = new("Transport connection aborted.");
     private readonly Stream _stream;
@@ -19,15 +19,19 @@ internal sealed class StreamConnectionLifetime
     private readonly object _sync = new();
     private Task? _disposal;
     private int _aborted;
-    internal CancellationToken Closed { get; }
 
-    internal StreamConnectionLifetime(Stream stream, PipeReader input, PipeWriter output, Action closeTransport)
+    public CancellationToken Closed { get; }
+
+    public StreamConnectionLifetime(Stream stream, PipeReader input, PipeWriter output, Action closeTransport)
     {
-        _stream = stream; _input = input; _output = output; _closeTransport = closeTransport;
+        _stream = stream;
+        _input = input;
+        _output = output;
+        _closeTransport = closeTransport;
         Closed = _closed.Token;
     }
 
-    internal void Abort()
+    public void Abort()
     {
         lock (_sync)
         {
@@ -40,13 +44,18 @@ internal sealed class StreamConnectionLifetime
                 finally
                 {
                     try { _input.CancelPendingRead(); }
-                    finally { _output.CancelPendingFlush(); }
+                    catch (ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine($"[StreamConnectionLifetime] CancelPendingRead ignored after completion: {ex.Message}"); }
+                    finally
+                    {
+                        try { _output.CancelPendingFlush(); }
+                        catch (ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine($"[StreamConnectionLifetime] CancelPendingFlush ignored after completion: {ex.Message}"); }
+                    }
                 }
             }
         }
     }
 
-    internal ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         lock (_sync) return new ValueTask(_disposal ??= DisposeCoreAsync());
     }

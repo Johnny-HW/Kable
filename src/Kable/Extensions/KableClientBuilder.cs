@@ -9,6 +9,7 @@ using Kable.Configuration;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Observability;
+using Kable.Transport.Ipc;
 using Kable.Transports;
 using Kable.Transports.Simulators;
 
@@ -108,9 +109,9 @@ public sealed class KableClientBuilder<TMessage>
         return this;
     }
 
-    public KableClientBuilder<TMessage> UseNamedPipe(string pipeName, string serverName = ".", int timeoutMs = 5000)
+    public KableClientBuilder<TMessage> UseNamedPipe(string pipeName, string serverName = ".", int timeoutMs = 5000, bool currentUserOnly = true)
     {
-        _factory = new NamedPipeConnectionFactory(pipeName, serverName, timeoutMs);
+        _factory = new IpcNamedPipeClientFactory(pipeName, serverName, timeoutMs, currentUserOnly);
         return this;
     }
 
