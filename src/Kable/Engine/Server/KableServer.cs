@@ -45,7 +45,7 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
             if (_state == 3) throw new ObjectDisposedException(nameof(KableServer<TMessage>));
             if (_state != 0) throw new InvalidOperationException("Create a new server after stopping; server is already started or stopped.");
             Volatile.Write(ref _state, 1);
-            _acceptLoopTask = Task.Run(() => RunAcceptLoopAsync(_serverCts.Token));
+            _acceptLoopTask = Task.Run(() => RunAcceptLoopAsync(_serverCts.Token), CancellationToken.None);
         }
         return Task.CompletedTask;
     }
@@ -62,7 +62,7 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
             else
             {
                 Volatile.Write(ref _state, 2);
-                cleanup = _stopTask ??= Task.Run(() => StopCoreAsync(duration));
+                cleanup = _stopTask ??= Task.Run(() => StopCoreAsync(duration), CancellationToken.None);
             }
         }
         await WaitForCallerAsync(cleanup, ct).ConfigureAwait(false);

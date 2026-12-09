@@ -43,7 +43,7 @@ public static partial class KableSimple
             {
                 await _session.StartAsync(ct).ConfigureAwait(false);
                 var token = _cts.Token;
-                _readLoopTask = Task.Run(() => ConsumeStreamAsync(token));
+                _readLoopTask = Task.Run(() => ConsumeStreamAsync(token), CancellationToken.None);
             }
             catch (Exception ex)
             {

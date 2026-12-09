@@ -146,15 +146,15 @@ public sealed partial class KableSession<TMessage>
                     || context.EndpointDescription?.Contains("Simulat", StringComparison.OrdinalIgnoreCase) == true;
                 _healthTracker.SetState(isSimulated ? DeviceConnectionState.Simulated : DeviceConnectionState.Connected);
 
-                _outboundPumpTask = Task.Run(OutboundPumpLoopAsync);
+                _outboundPumpTask = Task.Run(OutboundPumpLoopAsync, CancellationToken.None);
                 _deliveryTask = _delivery.RunAsync(_sessionCts.Token);
-                _readLoopTask = Task.Run(ReadLoopAsync);
+                _readLoopTask = Task.Run(ReadLoopAsync, CancellationToken.None);
 
                 _alarmSpool.Start(_sessionCts.Token);
 
                 if (_heartbeatOptions != null)
                 {
-                    _heartbeatTask = Task.Run(HeartbeatLoopAsync);
+                    _heartbeatTask = Task.Run(HeartbeatLoopAsync, CancellationToken.None);
                 }
 
                 _startTcs.TrySetResult(true);

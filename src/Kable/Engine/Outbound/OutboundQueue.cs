@@ -154,7 +154,7 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
                 ? (linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _completeCts.Token)).Token
                 : _completeCts.Token;
 
-            await _slots.WaitAsync(waitToken);
+            await _slots.WaitAsync(waitToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

@@ -52,13 +52,13 @@ public sealed class PacketReplayer
                     var adjustedMs = delta.TotalMilliseconds / _speedMultiplier;
                     if (adjustedMs > 1)
                     {
-                        await Task.Delay((int)adjustedMs, ct);
+                        await Task.Delay((int)adjustedMs, ct).ConfigureAwait(false);
                     }
                 }
             }
 
             prevTime = record.TimestampUtc;
-            await onPacket(record);
+            await onPacket(record).ConfigureAwait(false);
         }
     }
 }

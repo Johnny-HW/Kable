@@ -19,7 +19,7 @@ public sealed partial class KableServer<TMessage>
             {
                 Trace.TraceError("KableServer listener failed: {0}", error);
                 // A failed listener cannot safely keep advertising a running server.
-                _ = StopAsync();
+                _ = StopAsync(ct: CancellationToken.None);
                 break;
             }
 

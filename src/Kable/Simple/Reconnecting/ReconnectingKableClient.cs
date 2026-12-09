@@ -49,7 +49,7 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
         {
             wrapper._client = await wrapper.CreateClientAsync(ct).ConfigureAwait(false);
             wrapper.Attach(wrapper._client);
-            wrapper.RecoveryTask = Task.Run(wrapper.RecoverAsync);
+            wrapper.RecoveryTask = Task.Run(wrapper.RecoverAsync, CancellationToken.None);
             return wrapper;
         }
         catch (Exception ex)
