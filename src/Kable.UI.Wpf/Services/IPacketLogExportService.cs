@@ -42,7 +42,7 @@ public sealed class WpfPacketLogExportService : IPacketLogExportService
         }
 
         var sb = new StringBuilder();
-        sb.AppendLine($"# {logHeaderTitle}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"# {logHeaderTitle}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"# Exported at: {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}");
         sb.AppendLine("# Seq | Time | Direction | Device | Kind | Length | Latency | Payload");
         sb.AppendLine(new string('-', 90));

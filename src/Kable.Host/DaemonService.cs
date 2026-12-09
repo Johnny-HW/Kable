@@ -23,60 +23,61 @@ public sealed class DaemonService
     public async Task RunAsync(CancellationToken ct)
     {
         var listener = new IpcNamedPipeServerListener(_pipeName);
-        await using (listener.ConfigureAwait(false))
+        try
         {
-            try
+            await using (listener.ConfigureAwait(false))
             {
-            while (!ct.IsCancellationRequested)
-            {
-                var context = await listener.AcceptAsync(ct).ConfigureAwait(false);
-                var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-                var sessionTask = Task.Run(async () =>
+                while (!ct.IsCancellationRequested)
                 {
-                    await registered.Task.ConfigureAwait(false);
-                    try
-                    {
-                        var reader = context.Input;
-                        var writer = context.Output;
+                    var context = await listener.AcceptAsync(ct).ConfigureAwait(false);
+                    var registered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-                        while (!ct.IsCancellationRequested && !context.ConnectionClosed.IsCancellationRequested)
-                        {
-                            var readResult = await reader.ReadAsync(ct).ConfigureAwait(false);
-                            var buffer = readResult.Buffer;
-
-                            if (buffer.Length > 0)
-                            {
-                                foreach (var segment in buffer)
-                                {
-                                    await writer.WriteAsync(segment, ct).ConfigureAwait(false);
-                                }
-                                await writer.FlushAsync(ct).ConfigureAwait(false);
-                            }
-
-                            reader.AdvanceTo(buffer.End);
-                            if (readResult.IsCompleted || readResult.IsCanceled) break;
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    var sessionTask = Task.Run(async () =>
                     {
-                        System.Diagnostics.Debug.WriteLine($"[DaemonService] Session {context.ConnectionId} disconnected: {ex.Message}");
-                    }
-                    finally
-                    {
+                        await registered.Task.ConfigureAwait(false);
                         try
                         {
-                            await context.DisposeAsync().ConfigureAwait(false);
+                            var reader = context.Input;
+                            var writer = context.Output;
+
+                            while (!ct.IsCancellationRequested && !context.ConnectionClosed.IsCancellationRequested)
+                            {
+                                var readResult = await reader.ReadAsync(ct).ConfigureAwait(false);
+                                var buffer = readResult.Buffer;
+
+                                if (buffer.Length > 0)
+                                {
+                                    foreach (var segment in buffer)
+                                    {
+                                        await writer.WriteAsync(segment, ct).ConfigureAwait(false);
+                                    }
+                                    await writer.FlushAsync(ct).ConfigureAwait(false);
+                                }
+
+                                reader.AdvanceTo(buffer.End);
+                                if (readResult.IsCompleted || readResult.IsCanceled) break;
+                            }
+                        }
+                        catch (Exception ex) when (ex is not OutOfMemoryException)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[DaemonService] Session {context.ConnectionId} disconnected: {ex.Message}");
                         }
                         finally
                         {
-                            _activeSessions.TryRemove(context.ConnectionId, out _);
+                            try
+                            {
+                                await context.DisposeAsync().ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                _activeSessions.TryRemove(context.ConnectionId, out _);
+                            }
                         }
-                    }
-                }, CancellationToken.None);
+                    }, CancellationToken.None);
 
-                _activeSessions[context.ConnectionId] = (context, sessionTask);
-                registered.TrySetResult(true);
+                    _activeSessions[context.ConnectionId] = (context, sessionTask);
+                    registered.TrySetResult(true);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -99,7 +100,6 @@ public sealed class DaemonService
                     await Task.WhenAny(waitAll, Task.Delay(1000, CancellationToken.None)).ConfigureAwait(false);
                 }
             }
-        }
         }
     }
 }

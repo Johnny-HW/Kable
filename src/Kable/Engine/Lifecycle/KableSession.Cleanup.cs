@@ -182,6 +182,7 @@ public sealed partial class KableSession<TMessage>
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD002:Avoid problematic synchronous waits", Justification = "v1.x sync compatibility wrapper required by downstream consumers (e.g., 10.CM); scheduled for removal in v2.0.")]
     public void Dispose()
     {
         DisposeAsync().AsTask().GetAwaiter().GetResult();

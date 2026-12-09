@@ -172,7 +172,7 @@ public partial class MainViewModel
         csSb.AppendLine(CultureInfo.InvariantCulture, $"/// Transport: {Profile.Transport} | Codec: {Profile.Codec}");
         csSb.AppendLine("/// </summary>");
         csSb.AppendLine("[StructLayout(LayoutKind.Sequential, Pack = 1)]");
-        csSb.AppendLine($"public readonly struct {safeStructPrefix}TelemetryPacket");
+        csSb.AppendLine(CultureInfo.InvariantCulture, $"public readonly struct {safeStructPrefix}TelemetryPacket");
         csSb.AppendLine("{");
         csSb.AppendLine("    public readonly ushort Preamble;    // 0xAA55");
         csSb.AppendLine("    public readonly byte   Sequence;    // 0..255");
@@ -182,14 +182,14 @@ public partial class MainViewModel
         csSb.AppendLine("    public readonly ushort Crc16;       // CCITT-16");
         csSb.AppendLine();
         csSb.AppendLine("    [MethodImpl(MethodImplOptions.AggressiveInlining)]");
-        csSb.AppendLine($"    public static bool TryDecode(ReadOnlySpan<byte> source, out {safeStructPrefix}TelemetryPacket packet)");
+        csSb.AppendLine(CultureInfo.InvariantCulture, $"    public static bool TryDecode(ReadOnlySpan<byte> source, out {safeStructPrefix}TelemetryPacket packet)");
         csSb.AppendLine("    {");
-        csSb.AppendLine($"        if (source.Length < Unsafe.SizeOf<{safeStructPrefix}TelemetryPacket>())");
+        csSb.AppendLine(CultureInfo.InvariantCulture, $"        if (source.Length < Unsafe.SizeOf<{safeStructPrefix}TelemetryPacket>())");
         csSb.AppendLine("        {");
         csSb.AppendLine("            packet = default;");
         csSb.AppendLine("            return false;");
         csSb.AppendLine("        }");
-        csSb.AppendLine($"        packet = MemoryMarshal.Read<{safeStructPrefix}TelemetryPacket>(source);");
+        csSb.AppendLine(CultureInfo.InvariantCulture, $"        packet = MemoryMarshal.Read<{safeStructPrefix}TelemetryPacket>(source);");
         csSb.AppendLine("        return packet.Preamble == 0xAA55;");
         csSb.AppendLine("    }");
         csSb.AppendLine("}");
