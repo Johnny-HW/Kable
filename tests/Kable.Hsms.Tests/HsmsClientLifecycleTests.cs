@@ -148,8 +148,6 @@ public sealed class HsmsClientLifecycleTests
             return ValueTask.CompletedTask;
         }
 
-        public void Dispose() => DisposeCount++;
-
         private static async IAsyncEnumerable<HsmsMessage> EmptyStreamAsync(
             [EnumeratorCancellation] CancellationToken ct = default)
         {

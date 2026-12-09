@@ -25,18 +25,6 @@ public interface IKableModbusChannel : IAsyncDisposable
     Task CloseAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// [호환성 유지용 동기 메서드 - 가급적 OpenAsync 사용 권장]
-    /// </summary>
-    [Obsolete("Use OpenAsync instead to avoid UI deadlocks.")]
-    void Open();
-
-    /// <summary>
-    /// [호환성 유지용 동기 메서드 - 가급적 CloseAsync 사용 권장]
-    /// </summary>
-    [Obsolete("Use CloseAsync instead to avoid UI deadlocks.")]
-    void Close();
-
-    /// <summary>
     /// Modbus PDU 프레임 송신 및 완성된 응답 프레임 수신 (CRC 검증 자동 수행)
     /// </summary>
     ValueTask<byte[]> SendAndReceiveFrameAsync(byte[] requestPdu, TimeSpan timeout, CancellationToken ct = default);

@@ -159,7 +159,6 @@ public partial class KableProfileClientTests
             => new($"ACK:{command}");
         public ValueTask SendLineAsync(string line, CancellationToken ct = default)
             => ValueTask.CompletedTask;
-        public void Dispose() { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
@@ -174,7 +173,6 @@ public partial class KableProfileClientTests
             => new("OK");
         public ValueTask SendLineAsync(string line, CancellationToken ct = default)
             => ValueTask.CompletedTask;
-        public void Dispose() { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

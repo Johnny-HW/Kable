@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 /// 비동기(async/await) 우선 원칙을 따르며 이벤트 구독과 Request-Response Query 패턴을 직관적으로 제공합니다.
 /// 세션 해제 시에는 비동기 스레드 블로킹 방지를 위해 <c>await using</c> 사용을 강력히 권장합니다.
 /// </summary>
-public interface IKableSimpleClient : IAsyncDisposable, IDisposable
+public interface IKableSimpleClient : IAsyncDisposable
 {
     /// <summary>
     /// 현재 통신 세션 연결 여부
@@ -46,10 +46,4 @@ public interface IKableSimpleClient : IAsyncDisposable, IDisposable
     /// 명령어를 전송하고 장비로부터 단일 응답 라인이 올 때까지 대기하여 수신합니다.
     /// </summary>
     ValueTask<string> QueryAsync(string command, TimeSpan? timeout = null, CancellationToken ct = default);
-
-    /// <summary>
-    /// 동기 리소스 해제 메서드입니다. Kable의 비차단 원칙에 따라 <see cref="IAsyncDisposable.DisposeAsync"/> 사용을 강력히 권장합니다.
-    /// </summary>
-    [Obsolete("동기 Dispose()는 Kable의 비차단 아키텍처에 위배될 수 있으므로 'await using' 또는 DisposeAsync()를 사용하십시오.")]
-    new void Dispose();
 }

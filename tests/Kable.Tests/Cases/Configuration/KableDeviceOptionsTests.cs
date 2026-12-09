@@ -108,7 +108,7 @@ public class KableDeviceOptionsTests
     }
 
     [Fact]
-    public void AddKableSession_WithOptions_RegistersInServiceCollection()
+    public async Task AddKableSession_WithOptions_RegistersInServiceCollection()
     {
         var services = new ServiceCollection();
         services.AddKable();
@@ -121,7 +121,7 @@ public class KableDeviceOptionsTests
 
         services.AddKableSession<string>(options, sp => new AsciiLineCodec());
 
-        using var sp = services.BuildServiceProvider();
+        await using var sp = services.BuildServiceProvider();
         var session = sp.GetService<Kable.Engine.IDeviceSession<string>>();
 
         Assert.NotNull(session);

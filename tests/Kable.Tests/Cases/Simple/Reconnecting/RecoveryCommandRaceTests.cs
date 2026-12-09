@@ -38,6 +38,5 @@ public sealed class RecoveryCommandRaceTests
         }
         public ValueTask SendLineAsync(string command, CancellationToken ct = default) => default;
         public ValueTask DisposeAsync() { IsConnected = false; _released.TrySetResult(); return default; }
-        public void Dispose() { IsConnected = false; _released.TrySetResult(); }
     }
 }

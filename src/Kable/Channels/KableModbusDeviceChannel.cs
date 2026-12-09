@@ -122,14 +122,6 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
         }
     }
 
-    [Obsolete("Use OpenAsync instead to avoid UI deadlocks.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD002:Avoid problematic synchronous waits", Justification = "v1.x sync compatibility wrapper required by downstream consumers (e.g., 10.CM); scheduled for removal in v2.0.")]
-    public void Open() => OpenAsync().GetAwaiter().GetResult();
-
-    [Obsolete("Use CloseAsync instead to avoid UI deadlocks.")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD002:Avoid problematic synchronous waits", Justification = "v1.x sync compatibility wrapper required by downstream consumers (e.g., 10.CM); scheduled for removal in v2.0.")]
-    public void Close() => CloseAsync().GetAwaiter().GetResult();
-
     public async ValueTask<byte[]> SendAndReceiveFrameAsync(byte[] requestPdu, TimeSpan timeout,
         CancellationToken ct = default)
     {

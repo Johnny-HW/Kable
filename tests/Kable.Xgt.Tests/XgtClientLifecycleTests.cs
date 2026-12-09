@@ -144,8 +144,6 @@ public sealed class XgtClientLifecycleTests
             return ValueTask.CompletedTask;
         }
 
-        public void Dispose() => DisposeCount++;
-
         private static async IAsyncEnumerable<XgtFrame> EmptyStreamAsync(
             [EnumeratorCancellation] CancellationToken ct = default)
         {

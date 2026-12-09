@@ -155,8 +155,6 @@ public sealed class EtherNetIpClientLifecycleTests
             return ValueTask.CompletedTask;
         }
 
-        public void Dispose() => DisposeCount++;
-
         private static async IAsyncEnumerable<EipFrame> EmptyStreamAsync(
             [EnumeratorCancellation] CancellationToken ct = default)
         {
