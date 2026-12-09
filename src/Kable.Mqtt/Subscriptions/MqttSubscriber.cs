@@ -127,7 +127,7 @@ public sealed class MqttSubscriber : IAsyncDisposable
     private async Task DisposeCoreAsync()
     {
         var errors = new List<Exception>();
-        try { _stop.Cancel(); } catch (Exception error) { errors.Add(error); }
+        try { await _stop.CancelAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
         try { if (_worker != null) await _worker.ConfigureAwait(false); }
         catch (Exception error) { errors.Add(error); }
         await _gate.WaitAsync().ConfigureAwait(false);

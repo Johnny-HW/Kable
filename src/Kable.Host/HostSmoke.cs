@@ -14,24 +14,27 @@ internal static class HostSmoke
         var running = daemon.RunAsync(stop.Token);
         try
         {
-            await using var client = await new IpcNamedPipeClientFactory(name).ConnectAsync(stop.Token);
-            byte[] expected = Encoding.ASCII.GetBytes("KABLE_HOST_SMOKE\n");
-            await client.Output.WriteAsync(expected, stop.Token);
-            while (true)
+            var client = await new IpcNamedPipeClientFactory(name).ConnectAsync(stop.Token).ConfigureAwait(false);
+            await using (client.ConfigureAwait(false))
             {
-                var received = await client.Input.ReadAsync(stop.Token);
-                if (received.Buffer.Length >= expected.Length)
+                byte[] expected = Encoding.ASCII.GetBytes("KABLE_HOST_SMOKE\n");
+                await client.Output.WriteAsync(expected, stop.Token).ConfigureAwait(false);
+                while (true)
                 {
-                    if (!received.Buffer.Slice(0, expected.Length).ToArray().AsSpan().SequenceEqual(expected))
-                        throw new InvalidOperationException("Host IPC echo mismatch.");
-                    client.Input.AdvanceTo(received.Buffer.End);
-                    break;
+                    var received = await client.Input.ReadAsync(stop.Token).ConfigureAwait(false);
+                    if (received.Buffer.Length >= expected.Length)
+                    {
+                        if (!received.Buffer.Slice(0, expected.Length).ToArray().AsSpan().SequenceEqual(expected))
+                            throw new InvalidOperationException("Host IPC echo mismatch.");
+                        client.Input.AdvanceTo(received.Buffer.End);
+                        break;
+                    }
+                    client.Input.AdvanceTo(received.Buffer.Start, received.Buffer.End);
+                    if (received.IsCompleted) throw new IOException("Host IPC closed before its reply.");
                 }
-                client.Input.AdvanceTo(received.Buffer.Start, received.Buffer.End);
-                if (received.IsCompleted) throw new IOException("Host IPC closed before its reply.");
             }
         }
-        finally { stop.Cancel(); await running; }
+        finally { await stop.CancelAsync().ConfigureAwait(false); await running.ConfigureAwait(false); }
         if (daemon.ActiveSessionCount != 0) throw new InvalidOperationException("Host retained sessions after shutdown.");
         Console.WriteLine("Host IPC smoke OK.");
     }

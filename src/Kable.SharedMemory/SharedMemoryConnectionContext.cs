@@ -81,12 +81,12 @@ public sealed partial class SharedMemoryConnectionContext : IConnectionContext
         catch (Exception ex)
         {
             StopPumps();
-            writer.Complete(ex);
+            await writer.CompleteAsync(ex).ConfigureAwait(false);
             return;
         }
 
         StopPumps();
-        writer.Complete();
+        await writer.CompleteAsync().ConfigureAwait(false);
     }
 
     private async Task PumpOutboundAsync(PipeReader reader, CancellationToken ct)
@@ -137,11 +137,11 @@ public sealed partial class SharedMemoryConnectionContext : IConnectionContext
         catch (Exception ex)
         {
             StopPumps();
-            reader.Complete(ex);
+            await reader.CompleteAsync(ex).ConfigureAwait(false);
             return;
         }
 
         StopPumps();
-        reader.Complete();
+        await reader.CompleteAsync().ConfigureAwait(false);
     }
 }

@@ -116,7 +116,11 @@ public sealed partial class SharedMemoryServerListener : IConnectionListener
             {
                 if (!published)
                 {
+#if !NETSTANDARD2_0
+                    if (pipe != null) await pipe.DisposeAsync().ConfigureAwait(false);
+#else
                     pipe?.Dispose();
+#endif
                     if (context != null) await context.DisposeAsync().ConfigureAwait(false);
                 }
             }

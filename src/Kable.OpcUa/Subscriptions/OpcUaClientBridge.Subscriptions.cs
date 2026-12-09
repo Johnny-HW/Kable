@@ -18,29 +18,45 @@ public sealed partial class OpcUaClientBridge
     public async Task<OpcUaValueSubscription> SubscribeAsync(IEnumerable<string> nodes, OpcUaSubscriptionOptions? options = null, CancellationToken ct = default)
     {
         using var linked = LinkShutdownToken(ct);
-        var handle = new OpcUaValueSubscription(nodes.ToArray(), options ?? new(), RemoveSubscriptionAsync);
-        await _sessionGate.WaitAsync(linked.Token).ConfigureAwait(false);
+        OpcUaValueSubscription? handle = new(nodes.ToArray(), options ?? new(), RemoveSubscriptionAsync);
+        bool gateEntered = false;
         try
         {
+            await _sessionGate.WaitAsync(linked.Token).ConfigureAwait(false);
+            gateEntered = true;
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _isDisposed) != 0, this);
             await ConnectAndRestoreAsync(linked.Token).ConfigureAwait(false);
             await handle.AttachAsync(_session!, linked.Token).ConfigureAwait(false);
             _subscriptions.Add(handle);
             _recovery ??= RecoveryLoopAsync(_shutdown.Token);
-            return handle;
+            var result = handle;
+            handle = null;
+            return result;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[OpcUaClientBridge] Subscribe failed: {ex.Message}");
-            try
+            if (handle != null)
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                await handle.CloseAsync(timeout.Token).ConfigureAwait(false);
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    await handle.CloseAsync(timeout.Token).ConfigureAwait(false);
+                }
+                finally { handle.Complete(); }
             }
-            finally { handle.Complete(); }
             throw;
         }
-        finally { _sessionGate.Release(); }
+        finally
+        {
+            if (handle != null)
+            {
+                // Complete() sets _disposed=1 first so DisposeAsync() completes without re-entering _sessionGate.
+                handle.Complete();
+                await handle.DisposeAsync().ConfigureAwait(false);
+            }
+            if (gateEntered) _sessionGate.Release();
+        }
     }
 
     private async Task RemoveSubscriptionAsync(OpcUaValueSubscription handle)
@@ -146,7 +162,7 @@ public sealed partial class OpcUaClientBridge
     private async Task DisposeCoreAsync()
     {
         var errors = new List<Exception>();
-        try { _shutdown.Cancel(); } catch (Exception error) { errors.Add(error); }
+        try { await _shutdown.CancelAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
         try { if (_recovery != null) await _recovery.ConfigureAwait(false); }
         catch (Exception error) { errors.Add(error); }
         await _sessionGate.WaitAsync().ConfigureAwait(false);

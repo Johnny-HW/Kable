@@ -22,10 +22,11 @@ public sealed class DaemonService
 
     public async Task RunAsync(CancellationToken ct)
     {
-        await using var listener = new IpcNamedPipeServerListener(_pipeName);
-
-        try
+        var listener = new IpcNamedPipeServerListener(_pipeName);
+        await using (listener.ConfigureAwait(false))
         {
+            try
+            {
             while (!ct.IsCancellationRequested)
             {
                 var context = await listener.AcceptAsync(ct).ConfigureAwait(false);
@@ -98,6 +99,7 @@ public sealed class DaemonService
                     await Task.WhenAny(waitAll, Task.Delay(1000, CancellationToken.None)).ConfigureAwait(false);
                 }
             }
+        }
         }
     }
 }

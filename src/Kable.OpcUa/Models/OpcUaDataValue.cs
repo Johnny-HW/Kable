@@ -1,6 +1,7 @@
 namespace Kable.OpcUa.Models;
 
 using System;
+using System.Globalization;
 
 /// <summary>
 /// OPC UA 노드 값 및 품질 상태 불변 모델
@@ -25,6 +26,6 @@ public sealed class OpcUaDataValue
     {
         if (Value is null) return default;
         if (Value is T typedVal) return typedVal;
-        return (T)Convert.ChangeType(Value, typeof(T));
+        return (T)Convert.ChangeType(Value, typeof(T), CultureInfo.InvariantCulture);
     }
 }

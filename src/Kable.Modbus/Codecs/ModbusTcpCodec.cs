@@ -3,6 +3,7 @@ namespace Kable.Modbus.Codecs;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Globalization;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Modbus.Messages;
@@ -123,7 +124,7 @@ public sealed class ModbusTcpCodec : IProtocolCodec<ModbusTcpMessage>
     /// </summary>
     public string? ExtractCorrelationId(ModbusTcpMessage message)
     {
-        return message.TransactionId.ToString();
+        return message.TransactionId.ToString(CultureInfo.InvariantCulture);
     }
 
     public bool IsAutonomousMessage(ModbusTcpMessage message) => false;
