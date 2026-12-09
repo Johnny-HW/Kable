@@ -97,11 +97,10 @@ public sealed partial class S7Client : IS7Client
 
                 _negotiatedPduSize = negotiated.PduSize;
                 _handshakeComplete = true;
-                _logger?.LogDebug(
-                    "S7 session connected (LocalTSAP=0x{LocalTsap:X4}, RemoteTSAP=0x{RemoteTsap:X4}, PduSize={PduSize}).",
-                    localTsap,
-                    remoteTsap,
-                    _negotiatedPduSize);
+                if (_logger is not null)
+                {
+                    LogSessionConnected(_logger, localTsap, remoteTsap, _negotiatedPduSize);
+                }
             }
         }
         finally
@@ -156,7 +155,10 @@ public sealed partial class S7Client : IS7Client
             }
             catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
             {
-                _logger?.LogDebug(ex, "Ignoring disconnect failure during S7Client disposal.");
+                if (_logger is not null)
+                {
+                    LogDisposalDisconnectIgnored(_logger, ex);
+                }
             }
             finally
             {
@@ -204,4 +206,10 @@ public sealed partial class S7Client : IS7Client
     }
 
     private ushort NextPduReference() => unchecked((ushort)Interlocked.Increment(ref _nextPduRef));
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "S7 session connected (LocalTSAP=0x{LocalTsap:X4}, RemoteTSAP=0x{RemoteTsap:X4}, PduSize={PduSize}).")]
+    private static partial void LogSessionConnected(ILogger logger, ushort localTsap, ushort remoteTsap, ushort pduSize);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring disconnect failure during S7Client disposal.")]
+    private static partial void LogDisposalDisconnectIgnored(ILogger logger, Exception ex);
 }

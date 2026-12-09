@@ -77,7 +77,10 @@ public sealed partial class XgtClient
             }
             catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
             {
-                _logger?.LogDebug(ex, "Ignoring disconnect failure during XgtClient disposal.");
+                if (_logger is not null)
+                {
+                    LogDisposalDisconnectIgnored(_logger, ex);
+                }
             }
             finally
             {
@@ -117,4 +120,7 @@ public sealed partial class XgtClient
     }
 
     private ushort NextInvokeId() => unchecked((ushort)Interlocked.Increment(ref _nextInvokeId));
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring disconnect failure during XgtClient disposal.")]
+    private static partial void LogDisposalDisconnectIgnored(ILogger logger, Exception ex);
 }

@@ -229,7 +229,10 @@ public sealed partial class HsmsClient : IHsmsClient
             }
             catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
             {
-                _logger?.LogDebug(ex, "Ignoring disconnect failure during HsmsClient disposal.");
+                if (_logger is not null)
+                {
+                    LogDisposalDisconnectIgnored(_logger, ex);
+                }
             }
             finally
             {

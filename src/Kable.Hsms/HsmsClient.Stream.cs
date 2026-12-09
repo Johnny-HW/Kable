@@ -67,11 +67,17 @@ public sealed partial class HsmsClient
         }
         catch (DeviceDisconnectedException ex)
         {
-            _logger?.LogDebug(ex, "HSMS inbound stream ended due to disconnect.");
+            if (_logger is not null)
+            {
+                LogInboundStreamDisconnected(_logger, ex);
+            }
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "HSMS inbound stream faulted.");
+            if (_logger is not null)
+            {
+                LogInboundStreamFaulted(_logger, ex);
+            }
         }
         finally
         {
@@ -90,7 +96,10 @@ public sealed partial class HsmsClient
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning(ex, "Unhandled exception in PrimaryMessageReceived subscriber for {Message}.", message);
+                    if (_logger is not null)
+                    {
+                        LogSubscriberException(_logger, ex, message);
+                    }
                 }
                 break;
 
@@ -139,7 +148,10 @@ public sealed partial class HsmsClient
             }
             catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
             {
-                _logger?.LogDebug(ex, "Connection closed before Separate.req could be sent.");
+                if (_logger is not null)
+                {
+                    LogSeparateSkipped(_logger, ex);
+                }
             }
         }
 
@@ -168,7 +180,10 @@ public sealed partial class HsmsClient
             }
             catch (Exception ex) when (ex is OperationCanceledException or DeviceDisconnectedException)
             {
-                _logger?.LogDebug(ex, "HSMS stream consumer stopped.");
+                if (_logger is not null)
+                {
+                    LogStreamConsumerStopped(_logger, ex);
+                }
             }
             _streamTask = null;
         }
@@ -184,4 +199,22 @@ public sealed partial class HsmsClient
     }
 
     private uint NextSystemBytes() => unchecked((uint)Interlocked.Increment(ref _nextSystemBytes));
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring disconnect failure during HsmsClient disposal.")]
+    private static partial void LogDisposalDisconnectIgnored(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "HSMS inbound stream ended due to disconnect.")]
+    private static partial void LogInboundStreamDisconnected(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "HSMS inbound stream faulted.")]
+    private static partial void LogInboundStreamFaulted(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Unhandled exception in PrimaryMessageReceived subscriber for {Message}.")]
+    private static partial void LogSubscriberException(ILogger logger, Exception ex, HsmsMessage message);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Connection closed before Separate.req could be sent.")]
+    private static partial void LogSeparateSkipped(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "HSMS stream consumer stopped.")]
+    private static partial void LogStreamConsumerStopped(ILogger logger, Exception ex);
 }
