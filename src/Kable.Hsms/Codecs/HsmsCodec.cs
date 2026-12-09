@@ -12,7 +12,7 @@ using Kable.Hsms.Protocol;
 /// System.IO.Pipelines codec for SEMI E37 HSMS 4-byte length-prefixed framing.
 /// Uses the 4-byte SystemBytes field as a full-duplex correlation identifier.
 /// </summary>
-public sealed class HsmsCodec : IProtocolCodec<HsmsMessage>
+public sealed class HsmsCodec : INumericCorrelationCodec<HsmsMessage>
 {
     public const int LengthPrefixSize = 4;
     public const int DefaultMaxMessageSize = 16 * 1024 * 1024;
@@ -92,6 +92,13 @@ public sealed class HsmsCodec : IProtocolCodec<HsmsMessage>
 
         message = new HsmsMessage(header, body);
         buffer = buffer.Slice(buffer.GetPosition(totalFrameLength));
+        return true;
+    }
+
+    public bool TryExtractCorrelationKey(HsmsMessage message, out ulong key)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        key = message.Header.SystemBytes;
         return true;
     }
 

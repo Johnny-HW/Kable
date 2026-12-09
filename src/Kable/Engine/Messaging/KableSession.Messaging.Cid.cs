@@ -9,10 +9,22 @@ using Kable.Observability;
 
 public sealed partial class KableSession<TMessage>
 {
+    private ValueTask<TResponse> RequestCidAsync<TResponse>(TMessage request, string cid, TimeSpan timeout, CancellationToken ct) =>
+        RequestCidCoreAsync<TResponse>(request, cid, numericCid: 0, isNumeric: false, timeout, ct);
+
+    private ValueTask<TResponse> RequestNumericCidAsync<TResponse>(TMessage request, ulong numericCid, TimeSpan timeout, CancellationToken ct) =>
+        RequestCidCoreAsync<TResponse>(request, cid: null, numericCid, isNumeric: true, timeout, ct);
+
 #if NET6_0_OR_GREATER
     [System.Runtime.CompilerServices.AsyncMethodBuilder(typeof(System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder<>))]
 #endif
-    private async ValueTask<TResponse> RequestCidAsync<TResponse>(TMessage request, string cid, TimeSpan timeout, CancellationToken ct)
+    private async ValueTask<TResponse> RequestCidCoreAsync<TResponse>(
+        TMessage request,
+        string? cid,
+        ulong numericCid,
+        bool isNumeric,
+        TimeSpan timeout,
+        CancellationToken ct)
     {
         EnsureConnected();
         Messaging.FifoRequestSlot<TMessage>.ValidateTimeout(timeout);
@@ -21,7 +33,9 @@ public sealed partial class KableSession<TMessage>
         long startTimestamp = _timeProvider.GetTimestamp();
         long startStopwatch = System.Diagnostics.Stopwatch.GetTimestamp();
 
-        var reservation = _responses.ReserveCid(cid, timeout, ct);
+        var reservation = isNumeric
+            ? _responses.ReserveNumericCid(numericCid, timeout, ct)
+            : _responses.ReserveCid(cid!, timeout, ct);
         var slot = reservation.Slot;
         bool trackSend = _observer != null;
         CancellationTokenSource? timeoutCts = null;
@@ -113,7 +127,14 @@ public sealed partial class KableSession<TMessage>
         {
             linkedCts?.Dispose();
             timeoutCts?.Dispose();
-            _responses.ReleaseCid(cid, reservation);
+            if (isNumeric)
+            {
+                _responses.ReleaseNumericCid(numericCid, reservation);
+            }
+            else
+            {
+                _responses.ReleaseCid(cid!, reservation);
+            }
         }
     }
 }

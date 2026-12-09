@@ -109,4 +109,22 @@ public sealed class XgtCodecTests
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
         Assert.Throws<ProtocolViolationException>(() => limitedCodec.TryDecode(ref seq, out _));
     }
+
+    [Fact]
+    public void TryExtractCorrelationKey_ReturnsInvokeIdWithoutAllocating()
+    {
+        var codec = new XgtCodec();
+        var frame = XgtFrame.CreateClientFrame(invokeId: 0xABCD, new byte[] { 0x01 });
+
+        Assert.IsAssignableFrom<Kable.Codecs.INumericCorrelationCodec<XgtFrame>>(codec);
+        Assert.True(codec.TryExtractCorrelationKey(frame, out ulong key));
+        Assert.Equal(0xABCDUL, key);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            Assert.True(codec.TryExtractCorrelationKey(frame, out _));
+        }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
 }

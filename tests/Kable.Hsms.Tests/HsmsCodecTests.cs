@@ -52,6 +52,9 @@ public sealed class HsmsCodecTests
 
         var msg = HsmsMessage.CreateData(0, 6, 11, true, 0x00AB_12EF);
         Assert.Equal("00AB12EF", codec.ExtractCorrelationId(msg));
+        Assert.IsAssignableFrom<Kable.Codecs.INumericCorrelationCodec<HsmsMessage>>(codec);
+        Assert.True(codec.TryExtractCorrelationKey(msg, out ulong key));
+        Assert.Equal(0x00AB_12EFUL, key);
     }
 
     [Theory]

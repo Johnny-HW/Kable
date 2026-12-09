@@ -52,10 +52,21 @@ public sealed partial class KableSession<TMessage>
 
     public ValueTask<TResponse> RequestAsync<TResponse>(TMessage request, TimeSpan timeout, CancellationToken ct = default)
     {
-        string? cid = IsConnected && _codec.SupportsCorrelationId ? _codec.ExtractCorrelationId(request) : null;
-        return string.IsNullOrEmpty(cid)
-            ? RequestFifoAsync<TResponse>(request, timeout, ct)
-            : RequestCidAsync<TResponse>(request, cid!, timeout, ct);
+        if (IsConnected && _codec.SupportsCorrelationId)
+        {
+            if (_responses.TryExtractNumericKey(request, out ulong numericCid))
+            {
+                return RequestNumericCidAsync<TResponse>(request, numericCid, timeout, ct);
+            }
+
+            string? cid = _codec.ExtractCorrelationId(request);
+            if (!string.IsNullOrEmpty(cid))
+            {
+                return RequestCidAsync<TResponse>(request, cid!, timeout, ct);
+            }
+        }
+
+        return RequestFifoAsync<TResponse>(request, timeout, ct);
     }
 
 #if NET6_0_OR_GREATER

@@ -72,4 +72,16 @@ public sealed class ModbusTcpCodecDualRoleTests
         Assert.Equal(2, BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(2, 2)));
         Assert.Equal(4, parsed.Payload.Span[4]);
     }
+
+    [Fact]
+    public void TryExtractCorrelationKey_ReturnsTransactionIdAndPreservesExtractCorrelationId()
+    {
+        var codec = new ModbusTcpCodec();
+        var msg = new ModbusTcpMessage(0x1234, 0x01, 0x03, ReadOnlyMemory<byte>.Empty);
+
+        Assert.IsAssignableFrom<Kable.Codecs.INumericCorrelationCodec<ModbusTcpMessage>>(codec);
+        Assert.True(codec.TryExtractCorrelationKey(msg, out ulong key));
+        Assert.Equal(0x1234UL, key);
+        Assert.Equal("4660", codec.ExtractCorrelationId(msg));
+    }
 }

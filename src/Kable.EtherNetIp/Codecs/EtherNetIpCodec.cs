@@ -11,7 +11,7 @@ using Kable.Exceptions;
 /// System.IO.Pipelines codec for ODVA EtherNet/IP 24-byte Encapsulation framing.
 /// Uses the 8-byte SenderContext field as a full-duplex correlation identifier.
 /// </summary>
-public sealed class EtherNetIpCodec : IProtocolCodec<EipFrame>
+public sealed class EtherNetIpCodec : INumericCorrelationCodec<EipFrame>
 {
     public const int DefaultMaxFrameSize = EipEncapsulationHeader.HeaderSize + ushort.MaxValue;
 
@@ -91,6 +91,13 @@ public sealed class EtherNetIpCodec : IProtocolCodec<EipFrame>
 
         message = new EipFrame(header, payload);
         buffer = buffer.Slice(buffer.GetPosition(totalFrameSize));
+        return true;
+    }
+
+    public bool TryExtractCorrelationKey(EipFrame message, out ulong key)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        key = message.Header.SenderContext;
         return true;
     }
 

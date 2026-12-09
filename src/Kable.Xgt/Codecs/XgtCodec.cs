@@ -12,7 +12,7 @@ using Kable.Xgt.Protocol;
 /// System.IO.Pipelines codec for LS ELECTRIC XGT FEnet 20-byte framing.
 /// Uses the 2-byte InvokeId field as a full-duplex correlation identifier.
 /// </summary>
-public sealed class XgtCodec : IProtocolCodec<XgtFrame>
+public sealed class XgtCodec : INumericCorrelationCodec<XgtFrame>
 {
     public const int DefaultMaxFrameSize = XgtProtocolConstants.HeaderSize + ushort.MaxValue;
 
@@ -92,6 +92,13 @@ public sealed class XgtCodec : IProtocolCodec<XgtFrame>
 
         message = new XgtFrame(header, payload);
         buffer = buffer.Slice(buffer.GetPosition(totalFrameSize));
+        return true;
+    }
+
+    public bool TryExtractCorrelationKey(XgtFrame message, out ulong key)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        key = message.InvokeId;
         return true;
     }
 

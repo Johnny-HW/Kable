@@ -27,6 +27,9 @@ public sealed class EtherNetIpCodecTests
         Assert.Equal(0x01020304_05060708UL, decoded.Header.SenderContext);
         Assert.Equal(new byte[] { 0x01, 0x00, 0x00, 0x00 }, decoded.Payload.ToArray());
         Assert.Equal("0102030405060708", codec.ExtractCorrelationId(decoded));
+        Assert.IsAssignableFrom<Kable.Codecs.INumericCorrelationCodec<EipFrame>>(codec);
+        Assert.True(codec.TryExtractCorrelationKey(decoded, out ulong key));
+        Assert.Equal(0x01020304_05060708UL, key);
     }
 
     [Fact]

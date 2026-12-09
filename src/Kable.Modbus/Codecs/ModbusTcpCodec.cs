@@ -12,7 +12,7 @@ using Kable.Modbus.Messages;
 /// System.IO.Pipelines 기반 Modbus-TCP 코덱. 반환 페이로드는 호출자 소유 메모리로 복사합니다.
 /// MBAP 헤더(7바이트)를 파싱 및 생성하며, Transaction ID를 통한 동시 다중 요청 파이프라이닝을 지원합니다.
 /// </summary>
-public sealed class ModbusTcpCodec : IProtocolCodec<ModbusTcpMessage>
+public sealed class ModbusTcpCodec : INumericCorrelationCodec<ModbusTcpMessage>
 {
     private readonly int _maxFrameSize;
 
@@ -116,6 +116,13 @@ public sealed class ModbusTcpCodec : IProtocolCodec<ModbusTcpMessage>
 
         message = new ModbusTcpMessage(transId, unitId, functionCode, payloadMemory, protoId);
         buffer = buffer.Slice(buffer.GetPosition(totalFrameSize));
+        return true;
+    }
+
+    public bool TryExtractCorrelationKey(ModbusTcpMessage message, out ulong key)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        key = message.TransactionId;
         return true;
     }
 
