@@ -492,3 +492,6 @@ $RECYCLE.BIN/
 
 # UI Design Prototypes & Assets
 DESIGN/
+
+# Local Agent Index Cache
+.agents/cache/
