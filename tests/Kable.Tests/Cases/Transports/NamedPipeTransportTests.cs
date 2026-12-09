@@ -56,7 +56,11 @@ public class NamedPipeTransportTests
         finally
         {
             cts.Cancel();
-            try { await serverTask; } catch { }
+            try { await serverTask; }
+            catch (Exception ex) when (ex is OperationCanceledException or System.IO.IOException or ObjectDisposedException)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
         }
     }
 }

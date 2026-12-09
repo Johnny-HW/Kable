@@ -198,7 +198,11 @@ public sealed class MultiplexedSoakTests
 
         if (pumpTask != null)
         {
-            try { await pumpTask.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None); } catch { }
+            try { await pumpTask.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None); }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
         }
 
         var drainSw = Stopwatch.StartNew();
@@ -209,8 +213,16 @@ public sealed class MultiplexedSoakTests
 
         cts.Cancel();
         await session.StopAsync();
-        try { await hardwareTask; } catch { }
-        try { await consumerTask; } catch { }
+        try { await hardwareTask; }
+        catch (Exception ex) when (ex is OperationCanceledException or System.IO.IOException or ObjectDisposedException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex.Message);
+        }
+        try { await consumerTask; }
+        catch (Exception ex) when (ex is OperationCanceledException or System.IO.IOException or ObjectDisposedException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex.Message);
+        }
 
         // 6. Memory after load
         GC.Collect(2, GCCollectionMode.Forced, true);

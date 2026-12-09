@@ -52,7 +52,11 @@ public class TransportAndBuilderTests
         finally
         {
             cts.Cancel();
-            try { await serverTask; } catch { }
+            try { await serverTask; }
+            catch (Exception ex) when (ex is OperationCanceledException or System.IO.IOException or ObjectDisposedException or System.Net.Sockets.SocketException)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
             listener.Stop();
         }
     }
