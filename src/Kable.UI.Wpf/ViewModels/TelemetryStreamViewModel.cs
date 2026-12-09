@@ -51,7 +51,7 @@ public sealed class TelemetryItemModel : ObservableObject
     internal DateTime LastReceivedUtc;
 }
 
-public partial class TelemetryStreamViewModel : ObservableObject, ICommObserver, IDisposable
+public sealed partial class TelemetryStreamViewModel : ObservableObject, ICommObserver, IDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly ConcurrentDictionary<string, TelemetryItemModel> _itemsMap = new(StringComparer.OrdinalIgnoreCase);

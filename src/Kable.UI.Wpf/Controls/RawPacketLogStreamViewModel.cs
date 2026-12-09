@@ -18,7 +18,7 @@ using Kable.Observability;
 using Kable.UI.Wpf.Services;
 using Kable.UI.Wpf.ViewModels;
 
-public partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserver, IDisposable
+public sealed partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserver, IDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly int _maxLogCount;

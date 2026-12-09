@@ -17,7 +17,7 @@ using Kable.UI.Wpf.Models;
 using Kable.UI.Wpf.Services;
 using Kable.UI.Wpf.ViewModels;
 
-public partial class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly IConfigStudioFileService _fileService;
     private VirtualDeviceSimulator? _simulator;
