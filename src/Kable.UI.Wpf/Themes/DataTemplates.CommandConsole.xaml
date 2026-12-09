@@ -1,19 +1,22 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.Colors.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
 
     <DataTemplate x:Key="KableCommandPresetCardTemplate">
-        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+        <Border Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.04" Color="#000000"/>
+                <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.04" Color="{StaticResource KableShadowColor}"/>
             </Border.Effect>
             <StackPanel>
                 <!-- Card Header: Name & Command Prefix Badge -->
                 <DockPanel LastChildFill="True" Margin="0,0,0,8">
-                    <Border Background="#EFF6FF" CornerRadius="5" Padding="5,2" Margin="0,0,6,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding CommandPrefix}" Foreground="#1D4ED8" FontFamily="Consolas, Courier New" FontSize="10" FontWeight="Bold"/>
+                    <Border Background="{StaticResource KableAccentBlueSoft}" CornerRadius="5" Padding="5,2" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding CommandPrefix}" Foreground="{StaticResource KableAccentBlueDeep}" FontFamily="Consolas, Courier New" FontSize="10" FontWeight="Bold"/>
                     </Border>
-                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="11" Foreground="#1E293B" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="11" Foreground="{StaticResource KableTextBody}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
 
                 <!-- Slider + Numeric Value Box -->
@@ -30,8 +33,8 @@
                             VerticalAlignment="Center" Margin="0,0,8,0"/>
 
                     <TextBox Grid.Column="1" Text="{Binding Value, StringFormat='{}{0:F1}', UpdateSourceTrigger=PropertyChanged}"
-                             Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" Padding="4,2"
-                             FontWeight="Bold" Foreground="#0071E3" TextAlignment="Right" VerticalAlignment="Center" FontSize="11">
+                             Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderHighlight}" BorderThickness="1" Padding="4,2"
+                             FontWeight="Bold" Foreground="{StaticResource KableAccentBlue}" TextAlignment="Right" VerticalAlignment="Center" FontSize="11">
                         <TextBox.Resources>
                             <Style TargetType="Border">
                                 <Setter Property="CornerRadius" Value="4"/>
@@ -39,14 +42,14 @@
                         </TextBox.Resources>
                     </TextBox>
 
-                    <TextBlock Grid.Column="2" Text="{Binding Unit}" Foreground="#64748B" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Unit}" Foreground="{StaticResource KableTextSecondary}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center"/>
                 </Grid>
 
                 <!-- Converted Hex Protocol Preview Box -->
-                <Border Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="6,4" Margin="0,0,0,8">
+                <Border Background="{StaticResource KableBgInput}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" CornerRadius="6" Padding="6,4" Margin="0,0,0,8">
                     <DockPanel LastChildFill="True">
-                        <TextBlock Text="{loc:Loc Lbl_ConvertedPreview}" Foreground="#475569" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                        <TextBlock Text="{Binding ConvertedPayloadPreview}" Foreground="#0F172A"
+                        <TextBlock Text="{loc:Loc Lbl_ConvertedPreview}" Foreground="{StaticResource KableTextMuted}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBlock Text="{Binding ConvertedPayloadPreview}" Foreground="{StaticResource KableTextPrimary}"
                                    FontFamily="Consolas, Courier New" FontSize="10" FontWeight="SemiBold"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
@@ -57,7 +60,7 @@
                     <Button Content="{loc:Loc Btn_InjectSend}"
                             Command="{Binding DataContext.ApplySettingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}"
-                            DockPanel.Dock="Right" Padding="12,5" Background="#0071E3" Foreground="White"
+                            DockPanel.Dock="Right" Padding="12,5" Background="{StaticResource KableAccentBlue}" Foreground="{StaticResource KableWhite}"
                             FontWeight="SemiBold" FontSize="11" BorderThickness="0" Cursor="Hand">
                         <Button.Resources>
                             <Style TargetType="Border">
@@ -66,7 +69,7 @@
                         </Button.Resources>
                     </Button>
 
-                    <TextBlock Text="{Binding LastAckMessage}" Foreground="#94A3B8" FontSize="10"
+                    <TextBlock Text="{Binding LastAckMessage}" Foreground="{StaticResource KableTextDim}" FontSize="10"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
                 </DockPanel>
             </StackPanel>

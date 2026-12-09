@@ -40,8 +40,8 @@
                         <Button Click="CloseButton_Click" Width="13" Height="13" Margin="0,0,8,0" Cursor="Hand" ToolTip="Close">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="circle" Background="#FF5F56" CornerRadius="7" BorderBrush="#E0443E" BorderThickness="0.5">
-                                        <TextBlock Text="✕" FontSize="8" Foreground="#4D0000" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
+                                    <Border x:Name="circle" Background="{StaticResource KableTrafficCloseBg}" CornerRadius="7" BorderBrush="{StaticResource KableTrafficCloseBorder}" BorderThickness="0.5">
+                                        <TextBlock Text="✕" FontSize="8" Foreground="{StaticResource KableTrafficCloseGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
@@ -56,8 +56,8 @@
                         <Button Click="MinimizeButton_Click" Width="13" Height="13" Margin="0,0,8,0" Cursor="Hand" ToolTip="Minimize">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="circle" Background="#FFBD2E" CornerRadius="7" BorderBrush="#DEA123" BorderThickness="0.5">
-                                        <TextBlock Text="–" FontSize="9" FontWeight="Bold" Foreground="#664400" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
+                                    <Border x:Name="circle" Background="{StaticResource KableTrafficMinBg}" CornerRadius="7" BorderBrush="{StaticResource KableTrafficMinBorder}" BorderThickness="0.5">
+                                        <TextBlock Text="–" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableTrafficMinGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
@@ -72,8 +72,8 @@
                         <Button Click="MaximizeButton_Click" Width="13" Height="13" Margin="0,0,14,0" Cursor="Hand" ToolTip="Maximize">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="circle" Background="#27C93F" CornerRadius="7" BorderBrush="#1AAB29" BorderThickness="0.5">
-                                        <TextBlock Text="+" FontSize="9" FontWeight="Bold" Foreground="#004D00" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
+                                    <Border x:Name="circle" Background="{StaticResource KableTrafficMaxBg}" CornerRadius="7" BorderBrush="{StaticResource KableTrafficMaxBorder}" BorderThickness="0.5">
+                                        <TextBlock Text="+" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableTrafficMaxGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
@@ -150,13 +150,13 @@
                                 Padding="12,6" Margin="0,0,8,0" FontWeight="Bold" FontSize="11" Cursor="Hand" BorderThickness="0">
                             <Button.Style>
                                 <Style TargetType="Button">
-                                    <Setter Property="Background" Value="#F1F5F9"/>
-                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Setter Property="Background" Value="{StaticResource KableBgInput}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource KableTextDark}"/>
                                     <Setter Property="Content" Value="{loc:Loc Btn_StartSim}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSimulatorRunning}" Value="True">
-                                            <Setter Property="Background" Value="#34C759"/>
-                                            <Setter Property="Foreground" Value="#FFFFFF"/>
+                                            <Setter Property="Background" Value="{StaticResource KableAccentGreen}"/>
+                                            <Setter Property="Foreground" Value="{StaticResource KableWhite}"/>
                                             <Setter Property="Content" Value="{loc:Loc Btn_StreamingActive}"/>
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -172,16 +172,12 @@
                         <!-- Simulation Speed Multiplier Pill -->
                         <Button Command="{Binding CycleSimulationSpeedCommand}"
                                 ToolTip="시뮬레이터 딜레이 배율 전환 (1.0x -> 2.0x -> 0.5x)"
-                                Background="#F1F5F9" Foreground="#0071E3"
-                                Padding="10,6" Margin="0,0,8,0" FontWeight="Bold" FontSize="11" Cursor="Hand" BorderThickness="0">
-                            <Button.Resources>
-                                <Style TargetType="Border">
-                                    <Setter Property="CornerRadius" Value="8"/>
-                                </Style>
-                            </Button.Resources>
+                                Style="{StaticResource KableCompactPillButtonStyle}"
+                                Foreground="{StaticResource KableAccentBlue}"
+                                Padding="10,6" Margin="0,0,8,0" FontWeight="Bold">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⏱️ Speed: " Foreground="#64748B"/>
-                                <TextBlock Text="{Binding SimulationSpeedLabel}" Foreground="#0071E3" FontWeight="Bold"/>
+                                <TextBlock Text="⏱️ Speed: " Foreground="{StaticResource KableTextSecondary}"/>
+                                <TextBlock Text="{Binding SimulationSpeedLabel}" Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold"/>
                             </StackPanel>
                         </Button>
 
@@ -189,8 +185,8 @@
                         <controls:LanguageSelectorControl Margin="0,0,8,0"/>
 
                         <!-- Engine Badges -->
-                        <Border Background="#F1F5F9" CornerRadius="8" Padding="8,4">
-                            <TextBlock Text="0-GC Hotpath" Foreground="#34C759" FontWeight="Bold" FontSize="10"/>
+                        <Border Background="{StaticResource KableBgInput}" CornerRadius="8" Padding="8,4">
+                            <TextBlock Text="0-GC Hotpath" Foreground="{StaticResource KableAccentGreen}" FontWeight="Bold" FontSize="10"/>
                         </Border>
                     </StackPanel>
                 </DockPanel>

@@ -15,13 +15,13 @@
 
     <Border Style="{StaticResource IosCardBorderStyle}">
         <StackPanel>
-            <TextBlock Text="{loc:Loc Header_DeviceInfo}" FontWeight="Bold" FontSize="15" Foreground="{StaticResource KableAccentBlue}" Margin="0,0,0,14"/>
+            <TextBlock Text="{loc:Loc Header_DeviceInfo}" Style="{StaticResource KableSectionTitleStyle}"/>
             <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="140"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{loc:Loc Lbl_DeviceId}" Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" FontWeight="Medium"/>
+                <TextBlock Text="{loc:Loc Lbl_DeviceId}" Style="{StaticResource KableFormLabelStyle}"/>
                 <TextBox Grid.Column="1" Text="{Binding Profile.DeviceName, UpdateSourceTrigger=PropertyChanged}" 
                          Style="{StaticResource IosTextBoxStyle}"/>
             </Grid>
@@ -30,7 +30,7 @@
                     <ColumnDefinition Width="140"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{loc:Loc Lbl_Description}" Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" FontWeight="Medium"/>
+                <TextBlock Text="{loc:Loc Lbl_Description}" Style="{StaticResource KableFormLabelStyle}"/>
                 <TextBox Grid.Column="1" Text="{Binding Profile.Description, UpdateSourceTrigger=PropertyChanged}" 
                          Style="{StaticResource IosTextBoxStyle}"/>
             </Grid>
