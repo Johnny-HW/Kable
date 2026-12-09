@@ -6,6 +6,8 @@ using Opc.Ua;
 public sealed partial class OpcUaClientBridge
 {
     private UserIdentity? _identity;
+    private System.Security.Cryptography.X509Certificates.X509Certificate2? _identityCertificate;
+    private AnonymousIdentityToken? _anonymousToken;
     private byte[]? _credentialBytes;
     private static async Task<ApplicationConfiguration> CreateSecurityConfigurationAsync(OpcUaOptions options)
     {
@@ -55,8 +57,39 @@ public sealed partial class OpcUaClientBridge
 
     private UserIdentity CreateUserIdentity()
     {
-        if (_security.UserCertificate != null) return new UserIdentity(new System.Security.Cryptography.X509Certificates.X509Certificate2(_security.UserCertificate));
-        if (_security.UserName == null) return new UserIdentity(new AnonymousIdentityToken());
+        DisposeIdentity();
+        if (_security.UserCertificate != null)
+        {
+            var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(_security.UserCertificate);
+            try
+            {
+                var identity = new UserIdentity(cert);
+                _identityCertificate = cert;
+                return identity;
+            }
+            catch
+            {
+                cert.Dispose();
+                throw;
+            }
+        }
+
+        if (_security.UserName == null)
+        {
+            var token = new AnonymousIdentityToken();
+            try
+            {
+                var identity = new UserIdentity(token);
+                _anonymousToken = token;
+                return identity;
+            }
+            catch
+            {
+                token.Dispose();
+                throw;
+            }
+        }
+
         // The identity retains the password buffer through activation and possible SDK session reconnects.
         _credentialBytes = Encoding.UTF8.GetBytes(_security.Password ?? string.Empty);
         return new UserIdentity(_security.UserName, _credentialBytes);
@@ -64,12 +97,31 @@ public sealed partial class OpcUaClientBridge
 
     private void DisposeIdentity()
     {
-        try { _identity?.Dispose(); }
-        finally
+        var identityError = DisposeAndNull(ref _identity);
+        var certError = DisposeAndNull(ref _identityCertificate);
+        var tokenError = DisposeAndNull(ref _anonymousToken);
+        if (_credentialBytes != null)
         {
-            _identity = null;
-            if (_credentialBytes != null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(_credentialBytes);
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(_credentialBytes);
             _credentialBytes = null;
+        }
+        var firstError = identityError ?? certError ?? tokenError;
+        if (firstError != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstError).Throw();
+    }
+
+    private static Exception? DisposeAndNull<T>(ref T? resource) where T : class, IDisposable
+    {
+        var instance = resource;
+        resource = null;
+        if (instance == null) return null;
+        try
+        {
+            instance.Dispose();
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return ex;
         }
     }
 }
