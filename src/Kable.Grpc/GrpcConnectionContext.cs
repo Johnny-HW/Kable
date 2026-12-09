@@ -127,7 +127,11 @@ public sealed class GrpcConnectionContext : IConnectionContext
                         Payload = ByteString.CopyFrom(System.Buffers.BuffersExtensions.ToArray(buffer))
                     };
 
+#if !NETSTANDARD2_0
+                    await stream.WriteAsync(packet, ct).ConfigureAwait(false);
+#else
                     await stream.WriteAsync(packet).ConfigureAwait(false);
+#endif
                     reader.AdvanceTo(buffer.End);
                 }
 
@@ -236,13 +240,20 @@ public sealed class GrpcConnectionContext : IConnectionContext
         {
             if (_isDisposed != 0) return;
             _isDisposed = 1;
-            try { _cts.Cancel(); }
-            catch (Exception error) { cancellationError = error; }
-            try { Interlocked.Exchange(ref _callScope, null)?.Dispose(); }
-            catch (Exception error) { cancellationError = cancellationError == null ? error : new AggregateException(cancellationError, error); }
         }
         try
         {
+            try
+            {
+#if !NETSTANDARD2_0
+                await _cts.CancelAsync().ConfigureAwait(false);
+#else
+                _cts.Cancel();
+#endif
+            }
+            catch (Exception error) { cancellationError = error; }
+            try { Interlocked.Exchange(ref _callScope, null)?.Dispose(); }
+            catch (Exception error) { cancellationError = cancellationError == null ? error : new AggregateException(cancellationError, error); }
 
             try { await _inboundPipe.Reader.CompleteAsync().ConfigureAwait(false); }
             catch (Exception pipeEx) when (pipeEx is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine($"[GrpcConnectionContext] Inbound pipe complete error: {pipeEx.Message}"); }

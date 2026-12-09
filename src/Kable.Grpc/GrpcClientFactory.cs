@@ -24,7 +24,11 @@ public sealed class GrpcClientFactory : IConnectionFactory
     public ValueTask<IConnectionContext> ConnectAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        return new ValueTask<IConnectionContext>(CreateConnectionContext());
+    }
 
+    private IConnectionContext CreateConnectionContext()
+    {
         var channel = _channelOptions != null
             ? GrpcChannel.ForAddress(_serverAddress, _channelOptions)
             : GrpcChannel.ForAddress(_serverAddress);
@@ -37,13 +41,11 @@ public sealed class GrpcClientFactory : IConnectionFactory
             var call = client.StreamTunnel(cancellationToken: CancellationToken.None);
             callDisposable = call;
 
-            var ctx = new GrpcConnectionContext(
+            return new GrpcConnectionContext(
                 call.ResponseStream,
                 call.RequestStream,
                 $"grpc://{_serverAddress}",
                 new ChannelCallScope(channel, call));
-
-            return new ValueTask<IConnectionContext>(ctx);
         }
         catch
         {
