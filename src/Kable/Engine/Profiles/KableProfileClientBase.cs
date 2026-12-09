@@ -223,13 +223,23 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable, ID
         try
         {
             _cts.Cancel();
-#pragma warning disable CS0618
-            _client.Dispose();
-#pragma warning restore CS0618
+            _ = DisposeClientSafeAsync(_client);
         }
         finally
         {
             _cts.Dispose();
+        }
+    }
+
+    private static async Task DisposeClientSafeAsync(IKableSimpleClient client)
+    {
+        try
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[KableProfileClientBase] Simple client dispose failed: {ex.Message}");
         }
     }
 

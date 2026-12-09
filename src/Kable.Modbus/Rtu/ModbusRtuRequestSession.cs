@@ -84,5 +84,4 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
         _shutdown.Dispose();
         // Asynchronous waiters may still be releasing the gate; it has no allocated OS wait handle.
     }
-    public void Dispose() => throw new NotSupportedException("Use DisposeAsync for RTU sessions.");
 }

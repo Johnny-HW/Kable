@@ -128,21 +128,6 @@ public static partial class KableSimple
             }
         }
 
-        [Obsolete("동기 Dispose()는 Kable의 비차단 아키텍처에 위배될 수 있으므로 'await using' 또는 DisposeAsync()를 사용하십시오.")]
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            try
-            {
-                _cts.Cancel();
-                _session.Dispose();
-            }
-            finally
-            {
-                _cts.Dispose();
-            }
-        }
-
         public async ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
