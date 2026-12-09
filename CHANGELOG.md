@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-09
+
+### Breaking Changes
+- Enforced `IAsyncDisposable`-only lifecycle across `IDeviceSession<TMessage>`, `IKableSimpleClient`, `KableSession<TMessage>`, and `ModbusRtuRequestSession` by removing synchronous `Dispose()`.
+- Removed `[Obsolete]` synchronous `Open()` and `Close()` methods from `IKableModbusChannel` and `KableModbusDeviceChannel` (use `OpenAsync` / `CloseAsync`), eliminating all `VSTHRD002` sync-over-async paths.
+
+### Fixed
+- Serialized `DisposeAsync()` via `_lifecycleGate` across `Kable.S7`, `Kable.Xgt`, `Kable.Hsms`, and `Kable.EtherNetIp` clients to prevent concurrent connect/dispose `ObjectDisposedException` races.
+- Tracked and disposed owned `X509Certificate2` and `AnonymousIdentityToken` instances in `OpcUaClientBridge` (`DisposeIdentity()`).
+- Forwarded `CancellationToken` in `GrpcConnectionContext.PumpOutboundClientAsync` (`CA2016`), closed listener before draining sessions in `DaemonService` (`IDISP013`), and migrated `Stream.DisposeAsync`, `PipeReader`/`PipeWriter.CompleteAsync`, and `CancellationTokenSource.CancelAsync` under `#if !NETSTANDARD2_0` (`CA1849`).
+- Resolved `CA2007`, `CA2208`, `CA1508`, `CA1823`, `CA1305`, `CA1307`, `CA1870`, `CA2250`, WPF ViewModel `sealed`/`IDisposable` (`CA1063`/`CA1816`), and test empty-catch violations.
+
+### Changed
+- Converted direct `ILogger` calls across `Kable.EtherNetIp`, `Kable.S7`, `Kable.Hsms`, `Kable.Xgt`, and `Kable.Mqtt` to zero-GC `[LoggerMessage]` helpers (`CA1848`/`CA1873`).
+- Extracted internal `RequestSlotBase<TMessage>` and `CipCpfReader` to eliminate structural duplication between `CidRequestSlot`/`FifoRequestSlot` and `CipIdentityParser`/`CipProtocol`.
+- Tokenized hardcoded colors (`po:Freeze="True"`) and promoted shared card/typography/grid styles across `Kable.UI.Wpf` and `Kable.ConfigStudio`.
+- Added root `.editorconfig`, `FastBuild` toggle, SARIF v2.1 `ErrorLog` output, and Roslyn analyzers (`IDisposableAnalyzers`, `Microsoft.VisualStudio.Threading.Analyzers`, `Meziantou.Analyzer`).
+
+---
+
 ## [1.12.0] - 2026-12-07
 
 [Release notes](docs/releases/1.12.0.md) / [한국어](docs/releases/1.12.0.ko.md).
