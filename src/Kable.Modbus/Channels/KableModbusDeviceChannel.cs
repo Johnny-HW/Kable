@@ -177,7 +177,7 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
         {
             if (started) await ReleaseContextAsync(true).ConfigureAwait(false);
             if (ct.IsCancellationRequested) throw new OperationCanceledException(ex.Message, ex, ct);
-            if (deadline.IsCancellationRequested) throw new TimeoutException("Modbus request timed out.", ex);
+            if (deadline.IsCancellationRequested) throw new DeviceTimeoutException($"Modbus:{_unitId}", timeout, ex);
             throw new DeviceDisconnectedException("Modbus connection was closed.", ex);
         }
         catch (Exception ex)

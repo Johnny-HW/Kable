@@ -4,7 +4,7 @@ using System;
 
 using Kable.Localization;
 
-public class KableException : Exception
+public class KableException : Exception, IKableError
 {
     public KableErrorCode ErrorCode { get; }
 
@@ -33,7 +33,7 @@ public class DeviceDisconnectedException : KableException
         : base(KableErrorCode.DeviceDisconnected, message, innerException) { }
 }
 
-public class DeviceTimeoutException : TimeoutException
+public class DeviceTimeoutException : TimeoutException, IKableError
 {
     public KableErrorCode ErrorCode => KableErrorCode.DeviceTimeout;
     public string Command { get; }
@@ -41,6 +41,13 @@ public class DeviceTimeoutException : TimeoutException
 
     public DeviceTimeoutException(string command, TimeSpan timeout)
         : base($"Device command '{command}' timed out after {timeout.TotalSeconds:F1}s.")
+    {
+        Command = command;
+        Timeout = timeout;
+    }
+
+    public DeviceTimeoutException(string command, TimeSpan timeout, Exception? innerException)
+        : base($"Device command '{command}' timed out after {timeout.TotalSeconds:F1}s.", innerException)
     {
         Command = command;
         Timeout = timeout;

@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Kable.Core.Security;
-using Kable.Core.Security.Guards;
+using Kable.Security.Guards;
 using Kable.Host.Execution;
 using Xunit;
 

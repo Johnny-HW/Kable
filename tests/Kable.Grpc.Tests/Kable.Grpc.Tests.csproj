@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kable.Core\Kable.Core.csproj" />
+    <ProjectReference Include="..\..\src\Kable.Security\Kable.Security.csproj" />
     <ProjectReference Include="..\..\src\Kable.Grpc\Kable.Grpc.csproj" />
     <ProjectReference Include="..\..\src\Kable\Kable.csproj" />
   </ItemGroup>

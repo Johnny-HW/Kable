@@ -1,4 +1,4 @@
-namespace Kable.Core.Security.Guards;
+namespace Kable.Security.Guards;
 
 using System;
 #if NET8_0_OR_GREATER

@@ -1,11 +1,11 @@
-namespace Kable.Tests.Cases.Security;
+namespace Kable.Security.Tests.Guards;
 
 using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Kable.Core.Security;
-using Kable.Core.Security.Guards;
+using Kable.Security.Guards;
 using Xunit;
 
 public sealed class LaunchGuardTests : IDisposable

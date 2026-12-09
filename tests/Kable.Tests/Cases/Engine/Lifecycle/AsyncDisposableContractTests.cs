@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Kable.Channels;
 using Kable.Engine;
 using Kable.Engine.Profiles;
 using Kable.Observability;
@@ -18,22 +17,11 @@ public sealed class AsyncDisposableContractTests
     [InlineData(typeof(IDeviceSession<string>))]
     [InlineData(typeof(KableSession<string>))]
     [InlineData(typeof(IKableSimpleClient))]
-    [InlineData(typeof(IKableModbusChannel))]
-    [InlineData(typeof(KableModbusDeviceChannel))]
     public void V2Contracts_ImplementAsyncDisposableOnly_WithoutSyncDispose(Type contractType)
     {
         typeof(IAsyncDisposable).IsAssignableFrom(contractType).Should().BeTrue();
         typeof(IDisposable).IsAssignableFrom(contractType).Should().BeFalse();
         contractType.GetMethod("Dispose", BindingFlags.Public | BindingFlags.Instance).Should().BeNull();
-    }
-
-    [Theory]
-    [InlineData(typeof(IKableModbusChannel))]
-    [InlineData(typeof(KableModbusDeviceChannel))]
-    public void ModbusChannelContracts_DoNotExposeSyncOpenOrClose(Type channelType)
-    {
-        channelType.GetMethod("Open", BindingFlags.Public | BindingFlags.Instance).Should().BeNull();
-        channelType.GetMethod("Close", BindingFlags.Public | BindingFlags.Instance).Should().BeNull();
     }
 
     [Fact]

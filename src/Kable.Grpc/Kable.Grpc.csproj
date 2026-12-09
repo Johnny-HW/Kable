@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kable.Core\Kable.Core.csproj" />
+    <ProjectReference Include="..\Kable.Security\Kable.Security.csproj" />
   </ItemGroup>
 
   <ItemGroup>

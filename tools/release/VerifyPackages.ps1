@@ -54,6 +54,11 @@ foreach ($package in Get-ChildItem -LiteralPath $feed -Filter '*.nupkg') {
                 throw "Missing symbol package (.snupkg): $($package.Name)"
             }
         }
+        if ($id -eq 'Kable.Security') {
+            foreach ($tfm in @('netstandard2.0', 'net8.0', 'net10.0')) {
+                if ("lib/$tfm/$id.dll" -notin $names) { throw "Missing $tfm asset: $id" }
+            }
+        }
         if ($id -in @('Kable.Modbus', 'Kable.Mqtt', 'Kable.OpcUa', 'Kable.EtherNetIp', 'Kable.S7', 'Kable.Xgt', 'Kable.Hsms', 'Kable.Melsec')) {
             foreach ($tfm in @('net8.0', 'net10.0')) {
                 if ("lib/$tfm/$id.dll" -notin $names) { throw "Missing $tfm asset: $id" }

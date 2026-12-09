@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Kable" Version="$(KableVersion)" />
+    <PackageReference Include="Kable.Security" Version="$(KableVersion)" />
     <PackageReference Include="Kable.Modbus" Version="$(KableVersion)" />
     <PackageReference Include="Kable.Mqtt" Version="$(KableVersion)" />
     <PackageReference Include="Kable.OpcUa" Version="$(KableVersion)" />

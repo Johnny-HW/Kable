@@ -10,7 +10,7 @@ using global::Grpc.Core;
 using global::Grpc.Core.Interceptors;
 using global::Grpc.Net.Client;
 using Kable.Core.Security;
-using Kable.Core.Security.Guards;
+using Kable.Security.Guards;
 using Kable.Grpc;
 using Kable.Grpc.Protos;
 using Kable.Grpc.Security;

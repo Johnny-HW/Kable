@@ -17,8 +17,10 @@ public sealed class ModbusChannelFailureTests
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
-        await Assert.ThrowsAsync<TimeoutException>(() =>
+        var ex = await Assert.ThrowsAsync<DeviceTimeoutException>(() =>
             channel.SendAndReceiveFrameAsync(Request, TimeSpan.FromMilliseconds(50)).AsTask());
+        Assert.Equal("Modbus:ModbusDevice", ex.Command);
+        Assert.Equal(Kable.Localization.KableErrorCode.DeviceTimeout, ((IKableError)ex).ErrorCode);
         Assert.False(channel.IsOpen);
         Assert.True(factory.Context.IsDisposed);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -66,7 +68,7 @@ public sealed class ModbusChannelFailureTests
         try
         {
             var waiting = channel.SendAndReceiveFrameAsync(Request, TimeSpan.FromMilliseconds(50)).AsTask();
-            await Assert.ThrowsAsync<TimeoutException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(2)));
+            await Assert.ThrowsAsync<DeviceTimeoutException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(2)));
             Assert.True(waiting.IsCompleted);
             Assert.True(channel.IsOpen);
         }

@@ -97,6 +97,7 @@ jobs:
       - name: Restore Linux Projects
         run: |
           dotnet restore src/Kable.Core/Kable.Core.csproj
+          dotnet restore src/Kable.Security/Kable.Security.csproj
           dotnet restore src/Kable/Kable.csproj
           dotnet restore src/Kable.Generators/Kable.Generators.csproj
           dotnet restore src/Kable.Engine.Disruptor/Kable.Engine.Disruptor.csproj
@@ -114,6 +115,7 @@ jobs:
           dotnet restore src/Kable.Observability.OpenTelemetry/Kable.Observability.OpenTelemetry.csproj
           dotnet restore src/Kable.Host/Kable.Host.csproj
           dotnet restore tests/Kable.Tests/Kable.Tests.csproj
+          dotnet restore tests/Kable.Security.Tests/Kable.Security.Tests.csproj
           dotnet restore tests/Kable.Generators.Tests/Kable.Generators.Tests.csproj
           dotnet restore tests/Kable.Engine.Disruptor.Tests/Kable.Engine.Disruptor.Tests.csproj
           dotnet restore tests/Kable.Transport.Ipc.Tests/Kable.Transport.Ipc.Tests.csproj
@@ -133,6 +135,7 @@ jobs:
       - name: Run Core & Protocol Tests (Linux)
         run: |
           dotnet test tests/Kable.Tests/Kable.Tests.csproj --configuration Release --no-restore --verbosity normal
+          dotnet test tests/Kable.Security.Tests/Kable.Security.Tests.csproj --configuration Release --no-restore --verbosity normal
           dotnet test tests/Kable.Generators.Tests/Kable.Generators.Tests.csproj --configuration Release --no-restore --verbosity normal
           dotnet test tests/Kable.Engine.Disruptor.Tests/Kable.Engine.Disruptor.Tests.csproj --configuration Release --no-restore --verbosity normal
           dotnet test tests/Kable.Transport.Ipc.Tests/Kable.Transport.Ipc.Tests.csproj --configuration Release --no-restore --verbosity normal

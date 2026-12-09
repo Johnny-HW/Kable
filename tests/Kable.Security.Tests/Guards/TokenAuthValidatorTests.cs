@@ -1,7 +1,7 @@
-namespace Kable.Tests.Cases.Security;
+namespace Kable.Security.Tests.Guards;
 
 using Kable.Core.Security;
-using Kable.Core.Security.Guards;
+using Kable.Security.Guards;
 using Xunit;
 
 public sealed class TokenAuthValidatorTests

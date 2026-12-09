@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using global::Grpc.Core;
 using global::Grpc.Core.Interceptors;
 using Kable.Core.Security;
-using Kable.Core.Security.Guards;
+using Kable.Security.Guards;
 
 /// <summary>
 /// gRPC 서버로 들어오는 모든 RPC 호출에 대해 토큰 기반 인증을 강제하는 서버 인터셉터입니다.

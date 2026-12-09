@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Kable.Channels;
 using Kable.Core;
 using Kable.Core.Checksums;
+using Kable.Exceptions;
 using Xunit;
 
 public sealed class ModbusChannelLifecycleTests
@@ -19,7 +20,7 @@ public sealed class ModbusChannelLifecycleTests
         await using var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
         var old = factory.Last!;
-        await Assert.ThrowsAsync<TimeoutException>(() => channel.SendAndReceiveFrameAsync(
+        await Assert.ThrowsAsync<DeviceTimeoutException>(() => channel.SendAndReceiveFrameAsync(
             Request, TimeSpan.FromMilliseconds(100)).AsTask());
         await channel.OpenAsync();
         Assert.NotSame(old, factory.Last);
@@ -41,7 +42,7 @@ public sealed class ModbusChannelLifecycleTests
         await using var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
         factory.Context.FailCleanup = true;
-        await Assert.ThrowsAsync<TimeoutException>(() => channel.SendAndReceiveFrameAsync(
+        await Assert.ThrowsAsync<DeviceTimeoutException>(() => channel.SendAndReceiveFrameAsync(
             Request, TimeSpan.FromMilliseconds(100)).AsTask());
         Assert.False(channel.IsOpen);
         Assert.Equal(1, factory.Context.DisposeCount);

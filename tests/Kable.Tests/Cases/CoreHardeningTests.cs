@@ -1,11 +1,8 @@
-namespace Kable.Tests.Cases.Security;
+namespace Kable.Tests.Cases;
 
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using FluentAssertions;
-using Kable.Core.Security;
-using Kable.Core.Security.Guards;
 using Kable.Localization;
 using Kable.Observability;
 using Xunit;
@@ -37,21 +34,6 @@ public sealed class CoreHardeningTests
         });
 
         await Task.WhenAll(writer, reader).WaitAsync(cts.Token);
-    }
-
-    [Fact]
-    public async Task SingleFlightConcurrencyGuard_DisposeWhileLockHeld_ReleaserDoesNotThrow()
-    {
-        var guard = new SingleFlightConcurrencyGuard(new ConcurrencyOptions
-        {
-            Mode = BusyHandlingMode.EnqueueFifo
-        });
-
-        var lease = await guard.AcquireAsync("dynamic-key-1");
-        await guard.DisposeAsync();
-
-        // Releasing after guard disposal must cleanly dispose the deferred semaphore without throwing.
-        await lease.DisposeAsync();
     }
 
     [Fact]
