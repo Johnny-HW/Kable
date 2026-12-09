@@ -168,8 +168,6 @@ public sealed class S7ClientLifecycleTests
             return ValueTask.CompletedTask;
         }
 
-        public void Dispose() => DisposeCount++;
-
         private static async IAsyncEnumerable<S7Frame> EmptyStreamAsync(
             [EnumeratorCancellation] CancellationToken ct = default)
         {

@@ -124,7 +124,6 @@ public class ReconnectingClientTests
             }
             return new("OK");
         }
-        public void Dispose() { Disposed = true; IsConnected = false; }
-        public ValueTask DisposeAsync() { Dispose(); return default; }
+        public ValueTask DisposeAsync() { Disposed = true; IsConnected = false; return default; }
     }
 }

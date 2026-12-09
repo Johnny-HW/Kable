@@ -83,7 +83,7 @@ public class TcpListenerAndDiTests
     }
 
     [Fact]
-    public void ServiceCollection_AddKableAndSession_ResolvesCorrectly()
+    public async Task ServiceCollection_AddKableAndSession_ResolvesCorrectly()
     {
         var services = new ServiceCollection();
         services.AddKable();
@@ -93,7 +93,7 @@ public class TcpListenerAndDiTests
                    .UseCodec(new AsciiLineCodec());
         });
 
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
 
         var observer = provider.GetService<ICommObserver>();
         observer.Should().NotBeNull();
@@ -117,7 +117,7 @@ public class TcpListenerAndDiTests
     }
 
     [Fact]
-    public void TC_GEN_104_ServiceCollection_AddKableSession_ResolvesCorrectSingletonOrScoped()
+    public async Task TC_GEN_104_ServiceCollection_AddKableSession_ResolvesCorrectSingletonOrScoped()
     {
         var services = new ServiceCollection();
         services.AddKable();
@@ -127,7 +127,7 @@ public class TcpListenerAndDiTests
                    .UseCodec(new AsciiLineCodec());
         });
 
-        using var provider = services.BuildServiceProvider();
+        await using var provider = services.BuildServiceProvider();
 
         var session1 = provider.GetRequiredService<IDeviceSession<string>>();
         var session2 = provider.GetRequiredService<IDeviceSession<string>>();

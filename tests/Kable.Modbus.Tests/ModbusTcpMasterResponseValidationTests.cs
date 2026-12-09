@@ -111,7 +111,6 @@ public sealed class ModbusTcpMasterResponseValidationTests
         public ValueTask StartAsync(CancellationToken ct = default) => default;
         public ValueTask StopAsync() => default;
         public ValueTask DisposeAsync() => default;
-        public void Dispose() { }
         public ValueTask SendAsync(ModbusTcpMessage message, CancellationToken ct = default) => throw new NotSupportedException();
         public ValueTask SendUrgentAsync(ModbusTcpMessage message) => throw new NotSupportedException();
     }
