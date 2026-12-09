@@ -72,7 +72,7 @@ public sealed class MockHardwareSimulator : IAsyncDisposable
         {
             while (!token.IsCancellationRequested && !_serverContext.ConnectionClosed.IsCancellationRequested)
             {
-                var result = await reader.ReadAsync(token);
+                var result = await reader.ReadAsync(token).ConfigureAwait(false);
                 var buffer = result.Buffer;
 
                 while (TryReadLine(ref buffer, out var lineBytes))
@@ -84,11 +84,11 @@ public sealed class MockHardwareSimulator : IAsyncDisposable
                     {
                         if (_simulatedLatency > TimeSpan.Zero)
                         {
-                            await Task.Delay(_simulatedLatency, token);
+                            await Task.Delay(_simulatedLatency, token).ConfigureAwait(false);
                         }
 
                         byte[] respBytes = Encoding.ASCII.GetBytes(response + "\r\n");
-                        await writer.WriteAsync(respBytes, token);
+                        await writer.WriteAsync(respBytes, token).ConfigureAwait(false);
                     }
                 }
 
@@ -143,19 +143,23 @@ public sealed class MockHardwareSimulator : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+#if !NETSTANDARD2_0
+        await _cts.CancelAsync().ConfigureAwait(false);
+#else
         _cts.Cancel();
+#endif
         if (_processingLoopTask != null)
         {
             try
             {
-                await _processingLoopTask;
+                await _processingLoopTask.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 System.Diagnostics.Debug.WriteLine($"[MockHardwareSimulator] Dispose loop await error: {ex.Message}");
             }
         }
-        await _serverContext.DisposeAsync();
+        await _serverContext.DisposeAsync().ConfigureAwait(false);
         _cts.Dispose();
     }
 }

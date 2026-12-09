@@ -74,7 +74,11 @@ public sealed class KableSimpleRoutingTests
         {
             cts.Cancel();
             listener.Stop();
-            try { await serverTask; } catch { }
+            try { await serverTask; }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or System.Net.Sockets.SocketException)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
         }
     }
 
@@ -117,7 +121,11 @@ public sealed class KableSimpleRoutingTests
         {
             cts.Cancel();
             listener.Stop();
-            try { await serverTask; } catch { }
+            try { await serverTask; }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or System.Net.Sockets.SocketException)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
         }
     }
 }

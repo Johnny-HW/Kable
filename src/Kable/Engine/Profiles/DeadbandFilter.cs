@@ -1,6 +1,7 @@
 namespace Kable.Engine.Profiles;
 
 using System;
+using System.Globalization;
 
 /// <summary>
 /// 미세한 아날로그 센서/파라미터 변동으로 인한 불필요한 상위 리포팅을 억제하는 데드밴드(Deadband) 필터
@@ -29,7 +30,7 @@ public sealed class DeadbandFilter<T> where T : struct, IComparable<T>
     /// <returns>임계치 초과 시 true, 억제 시 false</returns>
     public bool Evaluate(T currentValue, out double valAsDouble)
     {
-        valAsDouble = Convert.ToDouble(currentValue);
+        valAsDouble = Convert.ToDouble(currentValue, CultureInfo.InvariantCulture);
 
         lock (_lock)
         {

@@ -31,7 +31,7 @@ internal sealed class AlarmSpoolWorker<TMessage>
     }
     internal bool TryEnqueue(TMessage message) => _queue?.Writer.TryWrite(message) == true;
     internal void Complete() => _queue?.Writer.TryComplete();
-    internal void Start(CancellationToken token) => Completion = Task.Run(() => RunAsync(token));
+    internal void Start(CancellationToken token) => Completion = Task.Run(() => RunAsync(token), CancellationToken.None);
 
     /// <summary>
     /// Background worker loop for persisting overflowed alarms to external storage.

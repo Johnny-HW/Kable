@@ -49,7 +49,7 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
         {
             wrapper._client = await wrapper.CreateClientAsync(ct).ConfigureAwait(false);
             wrapper.Attach(wrapper._client);
-            wrapper.RecoveryTask = Task.Run(wrapper.RecoverAsync);
+            wrapper.RecoveryTask = Task.Run(wrapper.RecoverAsync, CancellationToken.None);
             return wrapper;
         }
         catch (Exception ex)
@@ -198,7 +198,11 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
     private async Task DisposeCoreAsync()
     {
         Interlocked.Exchange(ref _disposed, 1);
+#if !NETSTANDARD2_0
+        await _lifetime.CancelAsync().ConfigureAwait(false);
+#else
         _lifetime.Cancel();
+#endif
         try
         {
             await RecoveryTask.ConfigureAwait(false);

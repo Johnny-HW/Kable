@@ -43,7 +43,7 @@ public static partial class KableSimple
             {
                 await _session.StartAsync(ct).ConfigureAwait(false);
                 var token = _cts.Token;
-                _readLoopTask = Task.Run(() => ConsumeStreamAsync(token));
+                _readLoopTask = Task.Run(() => ConsumeStreamAsync(token), CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -148,7 +148,11 @@ public static partial class KableSimple
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             try
             {
+#if !NETSTANDARD2_0
+                await _cts.CancelAsync().ConfigureAwait(false);
+#else
                 _cts.Cancel();
+#endif
                 try
                 {
                     await _session.DisposeAsync().ConfigureAwait(false);

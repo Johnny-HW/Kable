@@ -62,12 +62,21 @@ public sealed class TlsConnectionContext : IConnectionContext
         }
         catch (Exception) when (ct.IsCancellationRequested)
         {
-            stream?.Dispose(); client.Dispose(); throw new OperationCanceledException(ct);
+#if !NETSTANDARD2_0
+            if (stream != null) await stream.DisposeAsync().ConfigureAwait(false);
+#else
+            stream?.Dispose();
+#endif
+            client.Dispose(); throw new OperationCanceledException(ct);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[TlsConnectionContext] Handshake failed: {ex.Message}");
+#if !NETSTANDARD2_0
+            if (stream != null) await stream.DisposeAsync().ConfigureAwait(false);
+#else
             stream?.Dispose();
+#endif
             client.Dispose();
             throw;
         }
@@ -101,7 +110,11 @@ public sealed class TlsConnectionContext : IConnectionContext
             try { await Output.CompleteAsync().ConfigureAwait(false); }
             finally
             {
+#if !NETSTANDARD2_0
+                await _stream.DisposeAsync().ConfigureAwait(false);
+#else
                 _stream.Dispose();
+#endif
                 lock (_sync)
                 {
                     _ctsDisposed = true;

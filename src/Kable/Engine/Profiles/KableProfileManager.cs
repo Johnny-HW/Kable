@@ -51,7 +51,7 @@ public static class KableProfileManager
         CancellationToken ct)
     {
         var endpoint = config.Endpoint;
-        if (!string.IsNullOrEmpty(endpoint) && endpoint != null)
+        if (endpoint is { Length: > 0 })
         {
             if (endpoint.StartsWith("pipe://", StringComparison.OrdinalIgnoreCase))
             {

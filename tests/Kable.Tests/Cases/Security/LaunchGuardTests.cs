@@ -26,9 +26,9 @@ public sealed class LaunchGuardTests : IDisposable
             {
                 Directory.Delete(_tempDirectory, true);
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Best-effort cleanup
+                System.Diagnostics.Debug.WriteLine($"[LaunchGuardTests] Best-effort cleanup failed: {ex.Message}");
             }
         }
     }

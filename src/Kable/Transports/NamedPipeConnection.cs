@@ -70,7 +70,11 @@ public sealed class NamedPipeConnectionFactory : IConnectionFactory
         }
         catch
         {
+#if !NETSTANDARD2_0
+            await pipeStream.DisposeAsync().ConfigureAwait(false);
+#else
             pipeStream.Dispose();
+#endif
             throw;
         }
     }

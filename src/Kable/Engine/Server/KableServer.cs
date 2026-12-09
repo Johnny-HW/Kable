@@ -45,7 +45,7 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
             if (_state == 3) throw new ObjectDisposedException(nameof(KableServer<TMessage>));
             if (_state != 0) throw new InvalidOperationException("Create a new server after stopping; server is already started or stopped.");
             Volatile.Write(ref _state, 1);
-            _acceptLoopTask = Task.Run(() => RunAcceptLoopAsync(_serverCts.Token));
+            _acceptLoopTask = Task.Run(() => RunAcceptLoopAsync(_serverCts.Token), CancellationToken.None);
         }
         return Task.CompletedTask;
     }
@@ -62,7 +62,7 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
             else
             {
                 Volatile.Write(ref _state, 2);
-                cleanup = _stopTask ??= Task.Run(() => StopCoreAsync(duration));
+                cleanup = _stopTask ??= Task.Run(() => StopCoreAsync(duration), CancellationToken.None);
             }
         }
         await WaitForCallerAsync(cleanup, ct).ConfigureAwait(false);
@@ -70,7 +70,11 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
 
     private async Task StopCoreAsync(TimeSpan timeout)
     {
+#if !NETSTANDARD2_0
+        await _serverCts.CancelAsync().ConfigureAwait(false);
+#else
         _serverCts.Cancel();
+#endif
         _listener.Stop();
         if (_acceptLoopTask != null) await _acceptLoopTask.ConfigureAwait(false);
         var sessions = _registry.Sessions;
@@ -87,7 +91,11 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
             var delay = Task.Delay(timeout, deadline.Token);
             if (await Task.WhenAny(all, delay).ConfigureAwait(false) == delay)
                 foreach (var session in sessions) session.Disconnect("Shutdown drain deadline elapsed");
+#if !NETSTANDARD2_0
+            await deadline.CancelAsync().ConfigureAwait(false);
+#else
             deadline.Cancel();
+#endif
         }
         await all.ConfigureAwait(false);
     }

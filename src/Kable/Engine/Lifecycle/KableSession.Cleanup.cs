@@ -44,8 +44,6 @@ public sealed partial class KableSession<TMessage>
                 // 최초 호출자!
                 isFirstStopper = true;
                 Volatile.Write(ref _lifecycleState, (int)SessionLifecycleState.Stopping);
-                try { _sessionCts.Cancel(); }
-                catch (ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine($"[KableSession] Session CTS already disposed: {ex.Message}"); }
             }
         }
         finally
@@ -63,6 +61,16 @@ public sealed partial class KableSession<TMessage>
         // 1. 최초 호출자만 실제 정리를 수행합니다.
         try
         {
+            try
+            {
+#if !NETSTANDARD2_0
+                await _sessionCts.CancelAsync().ConfigureAwait(false);
+#else
+                _sessionCts.Cancel();
+#endif
+            }
+            catch (ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine($"[KableSession] Session CTS already disposed: {ex.Message}"); }
+
             // If StartAsync was in flight, wait for it to exit
             if (!_startTcs.Task.IsCompleted)
             {

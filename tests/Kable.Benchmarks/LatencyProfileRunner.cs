@@ -63,7 +63,8 @@ public static class LatencyProfileRunner
         }
 
         stopCts.Cancel();
-        try { await echoTask; } catch { }
+        try { await echoTask; }
+        catch (OperationCanceledException) { System.Diagnostics.Debug.WriteLine("[LatencyProfileRunner] Echo loop canceled."); }
 
         await session.DisposeAsync();
         await server.DisposeAsync();

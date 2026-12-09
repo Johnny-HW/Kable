@@ -154,11 +154,11 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
                 ? (linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _completeCts.Token)).Token
                 : _completeCts.Token;
 
-            await _slots.WaitAsync(waitToken);
+            await _slots.WaitAsync(waitToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+            ct.ThrowIfCancellationRequested();
             if (IsCompleted) throw CreateClosedException();
             throw;
         }
@@ -198,7 +198,11 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
             }
         }
 
+#if !NETSTANDARD2_0
+        if (disposeRegOutsideLock) reg.Unregister();
+#else
         if (disposeRegOutsideLock) reg.Dispose();
+#endif
         return new ValueTask<bool>(this, version);
     }
 
