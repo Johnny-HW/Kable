@@ -43,7 +43,7 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
 {
     private readonly IProtocolCodec<TMessage> _codec;
     private readonly INumericCorrelationCodec<TMessage>? _numericCodec;
-    private readonly SemaphoreSlim _fifo = new(1, 1);
+    private readonly FifoGate _fifo = new();
     private readonly ConcurrentDictionary<string, CidReservation<TMessage>> _pending = new();
     private readonly ConcurrentDictionary<ulong, CidReservation<TMessage>> _pendingNumeric = new();
     private readonly FifoRequestSlot<TMessage> _fifoSlot;
@@ -70,19 +70,9 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
         return false;
     }
 
-    internal bool TryAcquireFifoFast()
-    {
-        if (Volatile.Read(ref _disposed) != 0) throw new DeviceDisconnectedException("Session has been disposed.");
-        try { return _fifo.Wait(0); }
-        catch (ObjectDisposedException ex) { throw new DeviceDisconnectedException("Session has been disposed.", ex); }
-    }
+    internal bool TryAcquireFifoFast() => _fifo.TryAcquireFast();
 
-    internal async Task WaitForFifoAsync(CancellationToken ct)
-    {
-        if (Volatile.Read(ref _disposed) != 0) throw new DeviceDisconnectedException("Session has been disposed.");
-        try { await _fifo.WaitAsync(ct).ConfigureAwait(false); }
-        catch (ObjectDisposedException ex) { throw new DeviceDisconnectedException("Session has been disposed.", ex); }
-    }
+    internal Task WaitForFifoAsync(CancellationToken ct) => _fifo.WaitAsync(ct);
 
     internal FifoRequestSlot<TMessage> BeginFifo(TimeSpan timeout, CancellationToken callerCt, bool abortAsyncOnCancel = false)
     {
@@ -103,11 +93,7 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
     internal FifoSlotOutcome EndFifo()
     {
         var outcome = _fifoSlot.End();
-        if (Volatile.Read(ref _disposed) == 0)
-        {
-            try { _fifo.Release(); }
-            catch (ObjectDisposedException) { /* Concurrent DisposeAsync tore down the router while unwinding. */ }
-        }
+        _fifo.Release();
         return outcome;
     }
 
@@ -191,6 +177,7 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
     {
         Interlocked.CompareExchange(ref _terminalReason, reason, null);
         _fifoSlot.TryFail(reason);
+        _fifo.FailAll(reason);
         foreach (var kv in _pending) kv.Value.Slot.TryFail(reason);
         _pending.Clear();
         foreach (var kv in _pendingNumeric) kv.Value.Slot.TryFail(reason);
@@ -200,8 +187,8 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _fifo.Dispose();
         _fifoSlot.Dispose();
         _cidPool.Dispose();
-        _fifo.Dispose();
     }
 }

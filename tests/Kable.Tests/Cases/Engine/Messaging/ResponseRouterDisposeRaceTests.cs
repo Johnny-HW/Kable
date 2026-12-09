@@ -1,6 +1,7 @@
 namespace Kable.Tests.Cases.Engine.Messaging;
 
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -39,6 +40,33 @@ public sealed class ResponseRouterDisposeRaceTests
         acquireFast.Should().Throw<DeviceDisconnectedException>();
         await waitAsync.Should().ThrowAsync<DeviceDisconnectedException>();
         beginFifo.Should().Throw<DeviceDisconnectedException>();
+    }
+
+    [Fact]
+    public async Task WaitForFifoAsync_FailAllAndDispose_ImmediatelyFaultQueuedWaiters()
+    {
+        using var router1 = new ResponseRouter<string>(new AsciiLineCodec());
+        router1.TryAcquireFifoFast().Should().BeTrue();
+
+        using var cts = new CancellationTokenSource();
+        var canceledWaiter = router1.WaitForFifoAsync(cts.Token);
+        var failedWaiter = router1.WaitForFifoAsync(CancellationToken.None);
+
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceledWaiter.WaitAsync(TimeSpan.FromSeconds(2)));
+        router1.TryAcquireFifoFast().Should().BeFalse("canceling a queued waiter must not release the active permit");
+
+        var expected = new IOException("transport dropped");
+        router1.FailAll(expected);
+        var thrown = await Assert.ThrowsAsync<IOException>(() => failedWaiter.WaitAsync(TimeSpan.FromSeconds(2)));
+        thrown.Should().BeSameAs(expected);
+        router1.EndFifo();
+
+        var router2 = new ResponseRouter<string>(new AsciiLineCodec());
+        router2.TryAcquireFifoFast().Should().BeTrue();
+        var disposedWaiter = router2.WaitForFifoAsync(CancellationToken.None);
+        router2.Dispose();
+        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => disposedWaiter.WaitAsync(TimeSpan.FromSeconds(2)));
     }
 
     [Fact]

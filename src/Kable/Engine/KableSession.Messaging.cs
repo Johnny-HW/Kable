@@ -84,33 +84,26 @@ public sealed partial class KableSession<TMessage>
         if (!_responses.TryAcquireFifoFast())
         {
             using var timeoutCts = CreateRequestDeadline(timeout);
-            CancellationTokenSource linkedCts;
+            CancellationTokenSource? linkedCts = ct.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token)
+                : null;
             try
             {
-                linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token, _lifecycle.SessionToken);
+                await _responses.WaitForFifoAsync(linkedCts?.Token ?? timeoutCts.Token).ConfigureAwait(false);
             }
-            catch (ObjectDisposedException ex)
+            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
             {
                 _healthTracker.RecordError(1);
-                throw new DeviceDisconnectedException("Hardware connection has been disconnected.", ex);
+                throw CreateTimeoutError(request, timeout);
             }
-
-            using (linkedCts)
+            catch (DeviceDisconnectedException)
             {
-                try
-                {
-                    await _responses.WaitForFifoAsync(linkedCts.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
-                {
-                    _healthTracker.RecordError(1);
-                    throw CreateTimeoutError(request, timeout);
-                }
-                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-                {
-                    _healthTracker.RecordError(1);
-                    throw new DeviceDisconnectedException("Hardware connection has been disconnected.");
-                }
+                _healthTracker.RecordError(1);
+                throw;
+            }
+            finally
+            {
+                linkedCts?.Dispose();
             }
         }
 

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.0.2] - 2026-12-09
+
+### Fixed
+- **Deterministic FIFO queue teardown (`FifoGate`)**: Replaced `ResponseRouter<TMessage>`'s internal `SemaphoreSlim` with `FifoGate` so `FailAll(Exception)` and `Dispose()` deterministically fault all queued FIFO waiters without relying on `_lifecycle.SessionToken` cancellation links or `.NET 10` `SemaphoreSlim.WaitAsync` dispose/cancellation races.
+
+---
+
 ## [3.0.1] - 2026-12-09
 
 ### Fixed
