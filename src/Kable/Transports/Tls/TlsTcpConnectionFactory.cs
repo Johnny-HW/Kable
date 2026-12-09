@@ -63,7 +63,7 @@ public sealed class TlsTcpConnectionFactory : IConnectionFactory
             stream?.Dispose();
 #endif
             client.Dispose();
-            if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+            ct.ThrowIfCancellationRequested();
             throw new TimeoutException("TCP/TLS connection or handshake timed out.");
         }
         catch (Exception ex)

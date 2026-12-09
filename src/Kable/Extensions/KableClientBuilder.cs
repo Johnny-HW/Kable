@@ -33,13 +33,16 @@ public sealed class KableClientBuilder<TMessage>
         if (options == null) throw new ArgumentNullException(nameof(options));
 #endif
         if (options.DefaultRequestTimeoutMs <= 0)
-            throw new ArgumentOutOfRangeException(nameof(options.DefaultRequestTimeoutMs));
+            throw new ArgumentOutOfRangeException(nameof(options), options.DefaultRequestTimeoutMs,
+                $"{nameof(KableDeviceOptions.DefaultRequestTimeoutMs)} must be positive.");
         _defaultRequestTimeout = TimeSpan.FromMilliseconds(options.DefaultRequestTimeoutMs);
 
         _deviceId = options.DeviceId ?? "DEFAULT";
 
         int connectTimeout = options.ConnectTimeoutMs;
-        if (connectTimeout <= 0) throw new ArgumentOutOfRangeException(nameof(options.ConnectTimeoutMs));
+        if (connectTimeout <= 0)
+            throw new ArgumentOutOfRangeException(nameof(options), connectTimeout,
+                $"{nameof(KableDeviceOptions.ConnectTimeoutMs)} must be positive.");
 
         switch (options.GetTransportKind())
         {

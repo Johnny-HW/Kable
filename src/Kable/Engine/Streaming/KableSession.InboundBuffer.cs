@@ -55,29 +55,25 @@ public sealed partial class KableSession<TMessage>
         switch (_sessionOptions.AlarmOverflowMode)
         {
             case AlarmOverflowMode.SpoolToStorage:
-                if (_sessionOptions.AlarmOverflowMode == AlarmOverflowMode.SpoolToStorage)
+                if (_alarmSpool.TryEnqueue(message))
                 {
-                    if (_alarmSpool.TryEnqueue(message))
-                    {
-                        _observer?.OnPacketTrace(new PacketTraceRecord(
-                            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
-                            "ALARM_ENQUEUED_TO_SPOOL", ReadOnlyMemory<byte>.Empty,
-                            $"Enqueued overflowed alarm ({message}) to background spool queue.",
-                            TimeSpan.Zero, LogLevel.Warning));
-                        return;
-                    }
-
-                    // 스풀 큐마저 포화되면 명시적으로 세션 중단 (데이터 무유실 및 페일패스트 계약)
-                    var spoolOverflowEx = new AlarmBufferOverflowException(
-                        $"Alarm spool queue capacity ({_sessionOptions.AlarmSpoolQueueCapacity}) saturated. Aborting session to prevent data loss.");
                     _observer?.OnPacketTrace(new PacketTraceRecord(
                         DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
-                        "ALARM_SPOOL_OVERFLOW_FAILFAST", ReadOnlyMemory<byte>.Empty, spoolOverflowEx.Message, TimeSpan.Zero, LogLevel.Critical));
-
-                    QueueCleanup(spoolOverflowEx);
-                    throw spoolOverflowEx;
+                        "ALARM_ENQUEUED_TO_SPOOL", ReadOnlyMemory<byte>.Empty,
+                        $"Enqueued overflowed alarm ({message}) to background spool queue.",
+                        TimeSpan.Zero, LogLevel.Warning));
+                    return;
                 }
-                goto default;
+
+                // 스풀 큐마저 포화되면 명시적으로 세션 중단 (데이터 무유실 및 페일패스트 계약)
+                var spoolOverflowEx = new AlarmBufferOverflowException(
+                    $"Alarm spool queue capacity ({_sessionOptions.AlarmSpoolQueueCapacity}) saturated. Aborting session to prevent data loss.");
+                _observer?.OnPacketTrace(new PacketTraceRecord(
+                    DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
+                    "ALARM_SPOOL_OVERFLOW_FAILFAST", ReadOnlyMemory<byte>.Empty, spoolOverflowEx.Message, TimeSpan.Zero, LogLevel.Critical));
+
+                QueueCleanup(spoolOverflowEx);
+                throw spoolOverflowEx;
 
             case AlarmOverflowMode.DropOldestWithWarning:
                 if (_alarmStream.Reader.TryRead(out var droppedOldAlarm))

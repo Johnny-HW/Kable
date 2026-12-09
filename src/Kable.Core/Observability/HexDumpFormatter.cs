@@ -1,6 +1,7 @@
 namespace Kable.Observability;
 
 using System;
+using System.Globalization;
 using System.Text;
 
 /// <summary>
@@ -19,7 +20,7 @@ public static class HexDumpFormatter
         for (int i = 0; i < length; i += bytesPerLine)
         {
             // Offset
-            sb.AppendFormat("{0:X4}: ", i);
+            sb.AppendFormat(CultureInfo.InvariantCulture, "{0:X4}: ", i);
 
             int chunk = Math.Min(bytesPerLine, length - i);
 
@@ -28,7 +29,7 @@ public static class HexDumpFormatter
             {
                 if (j < chunk)
                 {
-                    sb.AppendFormat("{0:X2} ", bytes[i + j]);
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "{0:X2} ", bytes[i + j]);
                 }
                 else
                 {

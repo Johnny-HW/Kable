@@ -16,7 +16,7 @@ public sealed partial class KableSession<TMessage>
     {
         EnsureConnected();
         Messaging.FifoRequestSlot<TMessage>.ValidateTimeout(timeout);
-        if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+        ct.ThrowIfCancellationRequested();
 
         long startTimestamp = _timeProvider.GetTimestamp();
         long startStopwatch = System.Diagnostics.Stopwatch.GetTimestamp();

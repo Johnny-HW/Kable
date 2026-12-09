@@ -47,9 +47,11 @@ public sealed partial class KableLocalizer : IKableLocalizer
     public string GetErrorMessage(KableErrorCode code, params object[] args)
     {
         string? template = null;
+        CultureInfo formatCulture;
         lock (_sync)
         {
-            string cultureKey = GetMatchingCultureKey(_currentCulture);
+            formatCulture = _currentCulture;
+            string cultureKey = GetMatchingCultureKey(formatCulture);
             if (_errorDictionary.TryGetValue(cultureKey, out var langDict) && langDict.TryGetValue(code, out var found))
             {
                 template = found;
@@ -62,7 +64,7 @@ public sealed partial class KableLocalizer : IKableLocalizer
 
         if (template != null)
         {
-            return args.Length > 0 ? string.Format(template, args) : template;
+            return args.Length > 0 ? string.Format(formatCulture, template, args) : template;
         }
 
         return $"[Error {code}]";
@@ -71,9 +73,11 @@ public sealed partial class KableLocalizer : IKableLocalizer
     public string GetString(string key, params object[] args)
     {
         string? template = null;
+        CultureInfo formatCulture;
         lock (_sync)
         {
-            string cultureKey = GetMatchingCultureKey(_currentCulture);
+            formatCulture = _currentCulture;
+            string cultureKey = GetMatchingCultureKey(formatCulture);
             if (_stringDictionary.TryGetValue(cultureKey, out var langDict) && langDict.TryGetValue(key, out var found))
             {
                 template = found;
@@ -86,7 +90,7 @@ public sealed partial class KableLocalizer : IKableLocalizer
 
         if (template != null)
         {
-            return args.Length > 0 ? string.Format(template, args) : template;
+            return args.Length > 0 ? string.Format(formatCulture, template, args) : template;
         }
 
         return key;

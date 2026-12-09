@@ -158,7 +158,7 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
         }
         catch (OperationCanceledException)
         {
-            if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+            ct.ThrowIfCancellationRequested();
             if (IsCompleted) throw CreateClosedException();
             throw;
         }

@@ -10,7 +10,9 @@ using System.Runtime.CompilerServices;
 /// </summary>
 public readonly struct ValueStopwatch
 {
+#if !NET8_0_OR_GREATER
     private static readonly double TimestampToTicks = (double)TimeSpan.TicksPerSecond / Stopwatch.Frequency;
+#endif
 
     private readonly long _startTimestamp;
 

@@ -1,6 +1,9 @@
 namespace Kable.Core.Security.Guards;
 
 using System;
+#if NET8_0_OR_GREATER
+using System.Buffers;
+#endif
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -13,7 +16,12 @@ using Kable.Core.Security;
 /// </summary>
 public sealed class PathAndHashLaunchGuard : ILaunchGuard
 {
+#if NET8_0_OR_GREATER
+    private static readonly SearchValues<char> ShellInjectionChars =
+        SearchValues.Create(['&', '|', ';', '`', '$', '>', '<', '\n', '\r']);
+#else
     private static readonly char[] ShellInjectionChars = ['&', '|', ';', '`', '$', '>', '<', '\n', '\r'];
+#endif
     private readonly LaunchGuardOptions _options;
 
     public PathAndHashLaunchGuard(LaunchGuardOptions? options = null)
@@ -31,7 +39,11 @@ public sealed class PathAndHashLaunchGuard : ILaunchGuard
         // 1. 인자(Arguments) 쉘 인젝션 메타문자 검사
         if (_options.RestrictShellCharacters && !string.IsNullOrEmpty(arguments))
         {
+#if NET8_0_OR_GREATER
+            if (arguments!.AsSpan().ContainsAny(ShellInjectionChars))
+#else
             if (arguments!.IndexOfAny(ShellInjectionChars) >= 0)
+#endif
             {
                 throw new SecurityValidationException(arguments, "Command arguments contain prohibited shell injection characters.");
             }
