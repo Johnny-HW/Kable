@@ -17,7 +17,7 @@ using MQTTnet.Protocol;
 /// <summary>
 /// MQTTnet 기반 초고속 설비 텔레메트리 발행기.
 /// </summary>
-public sealed class MqttTelemetryPublisher : IMqttTelemetryPublisher
+public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
 {
     private readonly IMqttClient _client;
     private readonly MqttClientOptions _options;
@@ -238,7 +238,7 @@ public sealed class MqttTelemetryPublisher : IMqttTelemetryPublisher
         }
 
         Interlocked.Increment(ref _droppedWhileDisconnected);
-        _logger?.LogWarning("Dropping QoS 0 MQTT message to '{Topic}' because MQTT client is disconnected.", topic);
+        if (_logger != null) LogDroppedWhileDisconnected(_logger, topic);
     }
 
     private static void ValidatePublishTopicSegment(string segment, string paramName)
@@ -279,11 +279,17 @@ public sealed class MqttTelemetryPublisher : IMqttTelemetryPublisher
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                _logger?.LogWarning(ex, "MQTT disconnect error during publisher shutdown.");
+                if (_logger != null) LogDisconnectError(_logger, ex);
                 System.Diagnostics.Debug.WriteLine($"[MqttTelemetryPublisher] Disconnect error on shutdown: {ex.Message}");
             }
         }
 
         _client.Dispose();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Dropping QoS 0 MQTT message to '{Topic}' because MQTT client is disconnected.")]
+    private static partial void LogDroppedWhileDisconnected(ILogger logger, string topic);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT disconnect error during publisher shutdown.")]
+    private static partial void LogDisconnectError(ILogger logger, Exception exception);
 }

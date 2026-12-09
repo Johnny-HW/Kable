@@ -79,7 +79,7 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _shutdown.Cancel();
+        await _shutdown.CancelAsync().ConfigureAwait(false);
         await _inner.DisposeAsync().ConfigureAwait(false);
         _shutdown.Dispose();
         // Asynchronous waiters may still be releasing the gate; it has no allocated OS wait handle.
