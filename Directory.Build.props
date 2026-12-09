@@ -3,9 +3,9 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.12.0</Version>
+    <Version>2.0.0</Version>
     <PackageVersion>$(Version)</PackageVersion>
-    <PackageReleaseNotes>$(Version): Add Kable.EtherNetIp, Kable.S7, Kable.Xgt, and Kable.Hsms protocol packages; replace outbound channels and per-request CTS/TCS with pooled ValueTaskSource queues/slots and 1-hop fire-and-forget send; restore cross-platform Linux CI.</PackageReleaseNotes>
+    <PackageReleaseNotes>$(Version): Breaking change — enforce IAsyncDisposable-only lifecycle by removing synchronous IDeviceSession.Dispose(), IKableSimpleClient.Dispose(), and IKableModbusChannel.Open()/Close() compatibility wrappers (eliminating all VSTHRD002 sync-over-async paths).</PackageReleaseNotes>
     <Authors>Johnny</Authors>
     <Company>Smart LIMS</Company>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
