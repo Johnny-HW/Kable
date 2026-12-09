@@ -15,14 +15,32 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Recommended</AnalysisMode>
+    <FastBuild Condition="'$(FastBuild)' == ''">false</FastBuild>
   </PropertyGroup>
-  <!-- 라이브러리(src/) XML 문서 및 심볼 패키지 기본 활성화 -->
+  <PropertyGroup Condition="'$(FastBuild)' == 'true'">
+    <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
+    <RunAnalyzers>false</RunAnalyzers>
+  </PropertyGroup>
+  <Target Name="ConfigureSarifErrorLog" BeforeTargets="CoreCompile" Condition="'$(FastBuild)' != 'true'">
+    <PropertyGroup>
+      <_SarifDirectory>$(MSBuildThisFileDirectory)Build/sarif/$(Configuration)</_SarifDirectory>
+      <ErrorLog>$(_SarifDirectory)/$(MSBuildProjectName)_$(TargetFramework).sarif,version=2.1</ErrorLog>
+    </PropertyGroup>
+    <MakeDir Directories="$(_SarifDirectory)" />
+  </Target>
+  <!-- 라이브러리(src/) XML 문서, 심볼 패키지 및 Roslyn 분석기 기본 활성화 -->
   <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectDirectory)').StartsWith('$(MSBuildThisFileDirectory)src'))">
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+  <ItemGroup Condition="$([System.String]::Copy('$(MSBuildProjectDirectory)').StartsWith('$(MSBuildThisFileDirectory)src')) And '$(MSBuildProjectName)' != 'Kable.Generators'">
+    <PackageReference Include="IDisposableAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
+  </ItemGroup>
   <!-- Release 빌드 최적화, Portable PDB / 내장 SourceLink 설정 -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <Optimize>true</Optimize>

@@ -23,6 +23,13 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
   </ItemGroup>
 
+  <!-- Static Analysis & Roslyn Analyzers -->
+  <ItemGroup>
+    <PackageVersion Include="IDisposableAnalyzers" Version="4.0.8" />
+    <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.12.1" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.324" />
+  </ItemGroup>
+
   <!-- TFM-Aligned Microsoft.Extensions.* and System.IO.Ports -->
   <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0' Or '$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net8.0-windows'">
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
