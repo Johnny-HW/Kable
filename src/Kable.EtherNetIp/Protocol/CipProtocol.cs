@@ -114,31 +114,13 @@ public static class CipProtocol
             throw new EtherNetIpException("SendRRData reply is shorter than the 8-byte CPF header.");
         }
 
-        ushort itemCount = BinaryPrimitives.ReadUInt16LittleEndian(encapsulationData.Slice(6, 2));
-        int offset = 8;
-
-        for (int i = 0; i < itemCount; i++)
+        var reader = new CipCpfReader(encapsulationData, itemCountOffset: 6, "SendRRData");
+        while (reader.TryReadNext(out var itemType, out var item))
         {
-            if (offset + 4 > encapsulationData.Length)
-            {
-                throw new EtherNetIpException("Truncated CPF item header in SendRRData reply.");
-            }
-
-            var itemType = (CipCpfItemType)BinaryPrimitives.ReadUInt16LittleEndian(encapsulationData.Slice(offset, 2));
-            ushort itemLength = BinaryPrimitives.ReadUInt16LittleEndian(encapsulationData.Slice(offset + 2, 2));
-            offset += 4;
-
-            if (offset + itemLength > encapsulationData.Length)
-            {
-                throw new EtherNetIpException("Truncated CPF item payload in SendRRData reply.");
-            }
-
             if (itemType == CipCpfItemType.UnconnectedData || itemType == CipCpfItemType.ConnectedData)
             {
-                return ParseCipReply(encapsulationData.Slice(offset, itemLength));
+                return ParseCipReply(item);
             }
-
-            offset += itemLength;
         }
 
         throw new EtherNetIpException("SendRRData reply did not contain a CIP data item (0x00B2/0x00B1).");

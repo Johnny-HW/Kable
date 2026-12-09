@@ -87,4 +87,20 @@ public sealed class EtherNetIpCodecTests
             0x31, 0x00, 0x06, 0x05
         }, epath16);
     }
+
+    [Fact]
+    public void CipCpfReader_TruncatedOrMissingItems_ThrowEtherNetIpException()
+    {
+        // Truncated CPF item header in ListIdentity (itemCount=1, only 2 header bytes follow)
+        byte[] truncatedListHeader = [0x01, 0x00, 0x0C, 0x00];
+        Assert.Throws<EtherNetIpException>(() => CipIdentityParser.ParseListIdentityPayload(truncatedListHeader));
+
+        // Truncated CPF item payload in SendRRData (itemCount=1, length=10, only 2 bytes follow)
+        byte[] truncatedSendPayload = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0xB2, 0x00, 0x0A, 0x00, 0x01, 0x02];
+        Assert.Throws<EtherNetIpException>(() => CipProtocol.ParseSendRRDataReply(truncatedSendPayload));
+
+        // Valid NullAddress item only, missing UnconnectedData/ConnectedData item
+        byte[] missingDataItem = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00];
+        Assert.Throws<EtherNetIpException>(() => CipProtocol.ParseSendRRDataReply(missingDataItem));
+    }
 }
