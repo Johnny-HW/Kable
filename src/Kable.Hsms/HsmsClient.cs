@@ -20,8 +20,10 @@ public sealed partial class HsmsClient : IHsmsClient
     private readonly HsmsOptions _options;
     private readonly ILogger<HsmsClient>? _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _disposeSync = new();
 
     private IDeviceSession<HsmsMessage>? _session;
+    private Task? _disposeTask;
     private CancellationTokenSource? _streamCts;
     private Task? _streamTask;
     private int _nextSystemBytes;
@@ -108,6 +110,11 @@ public sealed partial class HsmsClient : IHsmsClient
         await _lifecycleGate.WaitAsync(ct);
         try
         {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
             await DisconnectCoreAsync(ct);
         }
         finally
@@ -199,29 +206,43 @@ public sealed partial class HsmsClient : IHsmsClient
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Task disposeTask;
+        lock (_disposeSync)
         {
-            return;
+            Interlocked.Exchange(ref _disposed, 1);
+            disposeTask = _disposeTask ??= DisposeCoreAsync();
         }
 
+        return new ValueTask(disposeTask);
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync(CancellationToken.None);
-        }
-        catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
-        {
-            _logger?.LogDebug(ex, "Ignoring disconnect failure during HsmsClient disposal.");
+            try
+            {
+                await DisconnectCoreAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
+            {
+                _logger?.LogDebug(ex, "Ignoring disconnect failure during HsmsClient disposal.");
+            }
+            finally
+            {
+                if (_session != null)
+                {
+                    await _session.DisposeAsync().ConfigureAwait(false);
+                    _session = null;
+                }
+            }
         }
         finally
         {
-            if (_session != null)
-            {
-                await _session.DisposeAsync();
-                _session = null;
-            }
-            _lifecycleGate.Dispose();
+            _lifecycleGate.Release();
         }
     }
 }

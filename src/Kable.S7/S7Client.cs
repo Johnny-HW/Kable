@@ -19,8 +19,10 @@ public sealed partial class S7Client : IS7Client
     private readonly S7Options _options;
     private readonly ILogger<S7Client>? _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _disposeSync = new();
 
     private IDeviceSession<S7Frame>? _session;
+    private Task? _disposeTask;
     private bool _handshakeComplete;
     private ushort _negotiatedPduSize;
     private int _nextPduRef;
@@ -118,6 +120,11 @@ public sealed partial class S7Client : IS7Client
         await _lifecycleGate.WaitAsync(ct);
         try
         {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
             await DisconnectCoreAsync();
         }
         finally
@@ -126,30 +133,43 @@ public sealed partial class S7Client : IS7Client
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Task disposeTask;
+        lock (_disposeSync)
         {
-            return;
+            Interlocked.Exchange(ref _disposed, 1);
+            disposeTask = _disposeTask ??= DisposeCoreAsync();
         }
 
+        return new ValueTask(disposeTask);
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync();
-        }
-        catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
-        {
-            _logger?.LogDebug(ex, "Ignoring disconnect failure during S7Client disposal.");
+            try
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
+            {
+                _logger?.LogDebug(ex, "Ignoring disconnect failure during S7Client disposal.");
+            }
+            finally
+            {
+                if (_session != null)
+                {
+                    await _session.DisposeAsync().ConfigureAwait(false);
+                    _session = null;
+                }
+            }
         }
         finally
         {
-            if (_session != null)
-            {
-                await _session.DisposeAsync();
-                _session = null;
-            }
-
-            _lifecycleGate.Dispose();
+            _lifecycleGate.Release();
         }
     }
 

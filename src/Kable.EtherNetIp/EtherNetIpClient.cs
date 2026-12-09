@@ -13,14 +13,16 @@ using Microsoft.Extensions.Options;
 /// <summary>
 /// KableSession-backed asynchronous ODVA EtherNet/IP Explicit Messaging client (TCP 44818).
 /// </summary>
-public sealed class EtherNetIpClient : IEtherNetIpClient
+public sealed partial class EtherNetIpClient : IEtherNetIpClient
 {
     private readonly Func<IDeviceSession<EipFrame>>? _sessionFactory;
     private readonly EtherNetIpOptions _options;
     private readonly ILogger<EtherNetIpClient>? _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _disposeSync = new();
 
     private IDeviceSession<EipFrame>? _session;
+    private Task? _disposeTask;
     private uint _sessionHandle;
     private long _nextSenderContext;
     private int _disposed;
@@ -102,6 +104,11 @@ public sealed class EtherNetIpClient : IEtherNetIpClient
         await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
             await DisconnectCoreAsync(ct).ConfigureAwait(false);
         }
         finally
@@ -162,29 +169,43 @@ public sealed class EtherNetIpClient : IEtherNetIpClient
     public Task WriteAssemblyAsync(ushort instanceId, ReadOnlyMemory<byte> data, CancellationToken ct = default)
         => SetAttributeSingleAsync(CipProtocol.AssemblyClassId, instanceId, CipProtocol.AssemblyDataAttributeId, data, ct);
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Task disposeTask;
+        lock (_disposeSync)
         {
-            return;
+            Interlocked.Exchange(ref _disposed, 1);
+            disposeTask = _disposeTask ??= DisposeCoreAsync();
         }
 
+        return new ValueTask(disposeTask);
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
-        {
-            _logger?.LogDebug(ex, "Ignoring disconnect failure during EtherNetIpClient disposal.");
+            try
+            {
+                await DisconnectCoreAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
+            {
+                _logger?.LogDebug(ex, "Ignoring disconnect failure during EtherNetIpClient disposal.");
+            }
+            finally
+            {
+                if (_session != null)
+                {
+                    await _session.DisposeAsync().ConfigureAwait(false);
+                    _session = null;
+                }
+            }
         }
         finally
         {
-            if (_session != null)
-            {
-                await _session.DisposeAsync().ConfigureAwait(false);
-                _session = null;
-            }
-            _lifecycleGate.Dispose();
+            _lifecycleGate.Release();
         }
     }
 

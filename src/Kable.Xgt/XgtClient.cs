@@ -20,8 +20,10 @@ public sealed partial class XgtClient : IXgtClient
     private readonly XgtOptions _options;
     private readonly ILogger<XgtClient>? _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _disposeSync = new();
 
     private IDeviceSession<XgtFrame>? _session;
+    private Task? _disposeTask;
     private int _nextInvokeId;
     private int _disposed;
 
