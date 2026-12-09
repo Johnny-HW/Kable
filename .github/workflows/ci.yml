@@ -36,6 +36,11 @@ jobs:
             8.0.x
             10.0.x
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Restore Dependencies
         run: dotnet restore Kable.sln
 
@@ -46,8 +51,7 @@ jobs:
         run: dotnet test Kable.sln --configuration Release --no-build -m:1 --verbosity normal
 
       - name: Verify Concurrent Start Failure Propagation
-        shell: pwsh
-        run: ./tests/Kable.Tests/Cases/Engine/Lifecycle/VerifyConcurrentStart.ps1
+        run: python tests/Kable.Tests/Cases/Engine/Lifecycle/verify_concurrent_start.py --configuration Release
 
       - name: Validate NuGet Packaging
         shell: pwsh
@@ -84,6 +88,11 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Restore Linux Projects
         run: |

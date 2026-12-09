@@ -1,23 +1,17 @@
-param([string]$Configuration = 'Release')
+"""Verifies concurrent StartAsync failure propagation under thread-pool starvation."""
 
-$ErrorActionPreference = 'Stop'
-$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../../..'))
-$probeRoot = Join-Path ([IO.Path]::GetTempPath()) ('kable-start-race-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $probeRoot | Out-Null
-$runtimeProject = [Security.SecurityElement]::Escape((Join-Path $repoRoot 'src/Kable/Kable.csproj'))
-@"
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-  </PropertyGroup>
-  <ItemGroup><ProjectReference Include="$runtimeProject" /></ItemGroup>
-</Project>
-"@ | Set-Content -LiteralPath (Join-Path $probeRoot 'Probe.csproj') -Encoding utf8
+from __future__ import annotations
 
-# Run thread-pool scheduling controls in a child process, never in the test runner.
-@'
-using Kable.Codecs;
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+import xml.sax.saxutils
+
+PROBE_PROGRAM_CS = """using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 
@@ -89,13 +83,75 @@ sealed class FailureFactory : IConnectionFactory
         throw Failure;
     }
 }
-'@ | Set-Content -LiteralPath (Join-Path $probeRoot 'Program.cs') -Encoding utf8
+"""
 
-& dotnet build (Join-Path $probeRoot 'Probe.csproj') -c $Configuration --verbosity quiet
-if ($LASTEXITCODE -ne 0) { throw 'Failed to build startup regression probe.' }
-$probeDll = Join-Path $probeRoot "bin/$Configuration/net10.0/Probe.dll"
-1..3 | ForEach-Object {
-    & dotnet $probeDll
-    if ($LASTEXITCODE -ne 0) { throw "Startup regression probe failed on execution $_." }
-}
-Write-Host "Concurrent-start regression passed three controlled executions. Artifacts: $probeRoot"
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--configuration",
+        "-c",
+        default="Release",
+        help="Build configuration (default: Release).",
+    )
+    parser.add_argument(
+        "--keep-artifacts",
+        action="store_true",
+        help="Keep temporary probe project directory after passing.",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    repo_root = Path(__file__).resolve().parents[5]
+    kable_csproj = repo_root / "src" / "Kable" / "Kable.csproj"
+    if not kable_csproj.is_file():
+        print(f"Expected project file not found: {kable_csproj}", file=sys.stderr)
+        return 1
+
+    probe_root = Path(tempfile.gettempdir()) / f"kable-start-race-{uuid.uuid4().hex}"
+    probe_root.mkdir(parents=True, exist_ok=True)
+
+    runtime_project = xml.sax.saxutils.escape(str(kable_csproj), {'"': "&quot;", "'": "&apos;"})
+    probe_csproj = probe_root / "Probe.csproj"
+    probe_csproj.write_text(
+        "<Project Sdk=\"Microsoft.NET.Sdk\">\n"
+        "  <PropertyGroup>\n"
+        "    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>\n"
+        "    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>\n"
+        "  </PropertyGroup>\n"
+        f"  <ItemGroup><ProjectReference Include=\"{runtime_project}\" /></ItemGroup>\n"
+        "</Project>\n",
+        encoding="utf-8",
+    )
+    (probe_root / "Program.cs").write_text(PROBE_PROGRAM_CS, encoding="utf-8")
+
+    build_result = subprocess.run(
+        ["dotnet", "build", str(probe_csproj), "-c", args.configuration, "--verbosity", "quiet"],
+        check=False,
+    )
+    if build_result.returncode != 0:
+        print(f"Failed to build startup regression probe. Artifacts: {probe_root}", file=sys.stderr)
+        return build_result.returncode
+
+    probe_dll = probe_root / "bin" / args.configuration / "net10.0" / "Probe.dll"
+    for attempt in range(1, 4):
+        run_result = subprocess.run(["dotnet", str(probe_dll)], check=False)
+        if run_result.returncode != 0:
+            print(
+                f"Startup regression probe failed on execution {attempt}. Artifacts: {probe_root}",
+                file=sys.stderr,
+            )
+            return run_result.returncode
+
+    if args.keep_artifacts:
+        print(f"Concurrent-start regression passed three controlled executions. Artifacts: {probe_root}")
+    else:
+        shutil.rmtree(probe_root, ignore_errors=True)
+        print("Concurrent-start regression passed three controlled executions.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -11,7 +11,8 @@ try {
     if (!$SkipTests) {
         Invoke-DotNet @('test', 'Kable.sln', '-c', $Configuration, '--no-build', '-m:1', '--nologo',
             '--logger', 'trx;LogFilePrefix=release-solution', '--results-directory', 'artifacts/release-readiness/solution-tests')
-        & ./tests/Kable.Tests/Cases/Engine/Lifecycle/VerifyConcurrentStart.ps1 -Configuration $Configuration
+        & python ./tests/Kable.Tests/Cases/Engine/Lifecycle/verify_concurrent_start.py --configuration $Configuration
+        if ($LASTEXITCODE -ne 0) { throw 'Concurrent start verification failed.' }
         & ./tests/Kable.Generators.Tests/Packaging/VerifyPackage.ps1 -Configuration $Configuration -SkipBuild
     }
     Invoke-DotNet @('run', '--project', 'samples/Kable.QuickStart/Kable.QuickStart.csproj', '-c', $Configuration, '--no-build')
