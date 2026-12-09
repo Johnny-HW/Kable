@@ -13,14 +13,16 @@ using Microsoft.Extensions.Options;
 /// <summary>
 /// KableSession-backed asynchronous ODVA EtherNet/IP Explicit Messaging client (TCP 44818).
 /// </summary>
-public sealed class EtherNetIpClient : IEtherNetIpClient
+public sealed partial class EtherNetIpClient : IEtherNetIpClient
 {
     private readonly Func<IDeviceSession<EipFrame>>? _sessionFactory;
     private readonly EtherNetIpOptions _options;
     private readonly ILogger<EtherNetIpClient>? _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _disposeSync = new();
 
     private IDeviceSession<EipFrame>? _session;
+    private Task? _disposeTask;
     private uint _sessionHandle;
     private long _nextSenderContext;
     private int _disposed;
@@ -55,60 +57,6 @@ public sealed class EtherNetIpClient : IEtherNetIpClient
 
     public EtherNetIpClient(EtherNetIpOptions options, ILogger<EtherNetIpClient>? logger = null)
         : this(() => EtherNetIpServiceCollectionExtensions.CreateDefaultSession(options), options, logger) { }
-
-    public async Task ConnectAsync(CancellationToken ct = default)
-    {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            _session ??= _sessionFactory?.Invoke()
-                ?? throw new InvalidOperationException("No EtherNet/IP session is available.");
-
-            if (!_session.IsConnected)
-            {
-                await _session.StartAsync(ct).ConfigureAwait(false);
-            }
-
-            if (_options.AutoRegisterSession && _sessionHandle == 0)
-            {
-                var req = EipFrame.CreateRegisterSession(NextSenderContext());
-                var reply = await _session.RequestAsync<EipFrame>(req, DefaultTimeout, ct).ConfigureAwait(false);
-                CipProtocol.EnsureEncapsulationSuccess(reply, EipCommand.RegisterSession);
-
-                if (reply.Header.SessionHandle == 0)
-                {
-                    throw new EtherNetIpException("RegisterSession returned a zero SessionHandle.");
-                }
-
-                _sessionHandle = reply.Header.SessionHandle;
-                _logger?.LogDebug("EtherNet/IP session registered: 0x{SessionHandle:X8}", _sessionHandle);
-            }
-        }
-        finally
-        {
-            _lifecycleGate.Release();
-        }
-    }
-
-    public async Task DisconnectAsync(CancellationToken ct = default)
-    {
-        if (Volatile.Read(ref _disposed) != 0)
-        {
-            return;
-        }
-
-        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            await DisconnectCoreAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            _lifecycleGate.Release();
-        }
-    }
 
     public async Task<EtherNetIpIdentity> ListIdentityAsync(CancellationToken ct = default)
     {
@@ -161,64 +109,6 @@ public sealed class EtherNetIpClient : IEtherNetIpClient
 
     public Task WriteAssemblyAsync(ushort instanceId, ReadOnlyMemory<byte> data, CancellationToken ct = default)
         => SetAttributeSingleAsync(CipProtocol.AssemblyClassId, instanceId, CipProtocol.AssemblyDataAttributeId, data, ct);
-
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-        {
-            return;
-        }
-
-        try
-        {
-            await DisconnectCoreAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
-        {
-            _logger?.LogDebug(ex, "Ignoring disconnect failure during EtherNetIpClient disposal.");
-        }
-        finally
-        {
-            if (_session != null)
-            {
-                await _session.DisposeAsync().ConfigureAwait(false);
-                _session = null;
-            }
-            _lifecycleGate.Dispose();
-        }
-    }
-
-    private async Task DisconnectCoreAsync(CancellationToken ct)
-    {
-        var session = _session;
-        if (session == null)
-        {
-            _sessionHandle = 0;
-            return;
-        }
-
-        uint handle = _sessionHandle;
-        _sessionHandle = 0;
-
-        if (handle != 0 && session.IsConnected)
-        {
-            try
-            {
-                await session.SendAsync(EipFrame.CreateUnregisterSession(handle, NextSenderContext()), ct).ConfigureAwait(false);
-            }
-            catch (DeviceDisconnectedException ex)
-            {
-                _logger?.LogDebug(ex, "Connection closed before UnregisterSession could be sent.");
-            }
-        }
-
-        await session.StopAsync().ConfigureAwait(false);
-        if (_sessionFactory != null)
-        {
-            await session.DisposeAsync().ConfigureAwait(false);
-            _session = null;
-        }
-    }
 
     private async Task<CipReply> SendCipRequestAsync(byte service, ushort classId, ushort instanceId, ushort? attributeId, ReadOnlyMemory<byte> requestData, CancellationToken ct)
     {

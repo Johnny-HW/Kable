@@ -13,7 +13,7 @@ public sealed partial class HsmsClient
     private async Task SelectCoreAsync(IDeviceSession<HsmsMessage> session, CancellationToken ct)
     {
         var req = HsmsMessage.CreateSelectRequest(NextSystemBytes(), _options.SessionId);
-        var rsp = await session.RequestAsync<HsmsMessage>(req, _options.T6ControlTimeout, ct);
+        var rsp = await session.RequestAsync<HsmsMessage>(req, _options.T6ControlTimeout, ct).ConfigureAwait(false);
 
         if (rsp.Header.SType == HsmsSType.RejectReq)
         {
@@ -56,9 +56,9 @@ public sealed partial class HsmsClient
     {
         try
         {
-            await foreach (var message in session.Stream.WithCancellation(ct))
+            await foreach (var message in session.Stream.WithCancellation(ct).ConfigureAwait(false))
             {
-                await HandleInboundAutonomousAsync(session, message, ct);
+                await HandleInboundAutonomousAsync(session, message, ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -67,11 +67,17 @@ public sealed partial class HsmsClient
         }
         catch (DeviceDisconnectedException ex)
         {
-            _logger?.LogDebug(ex, "HSMS inbound stream ended due to disconnect.");
+            if (_logger is not null)
+            {
+                LogInboundStreamDisconnected(_logger, ex);
+            }
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "HSMS inbound stream faulted.");
+            if (_logger is not null)
+            {
+                LogInboundStreamFaulted(_logger, ex);
+            }
         }
         finally
         {
@@ -90,7 +96,10 @@ public sealed partial class HsmsClient
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning(ex, "Unhandled exception in PrimaryMessageReceived subscriber for {Message}.", message);
+                    if (_logger is not null)
+                    {
+                        LogSubscriberException(_logger, ex, message);
+                    }
                 }
                 break;
 
@@ -98,18 +107,18 @@ public sealed partial class HsmsClient
                 if (_options.AutoReplyLinktest)
                 {
                     var rsp = HsmsMessage.CreateLinktestResponse(message.Header.SystemBytes, message.Header.SessionId);
-                    await session.SendAsync(rsp, ct);
+                    await session.SendAsync(rsp, ct).ConfigureAwait(false);
                 }
                 break;
 
             case HsmsSType.SelectReq:
                 byte status = _isSelected ? (byte)1 : (byte)0;
-                await session.SendAsync(HsmsMessage.CreateSelectResponse(message.Header.SystemBytes, status, message.Header.SessionId), ct);
+                await session.SendAsync(HsmsMessage.CreateSelectResponse(message.Header.SystemBytes, status, message.Header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = true;
                 break;
 
             case HsmsSType.DeselectReq:
-                await session.SendAsync(HsmsMessage.CreateDeselectResponse(message.Header.SystemBytes, 0, message.Header.SessionId), ct);
+                await session.SendAsync(HsmsMessage.CreateDeselectResponse(message.Header.SystemBytes, 0, message.Header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = false;
                 break;
 
@@ -135,20 +144,23 @@ public sealed partial class HsmsClient
         {
             try
             {
-                await session.SendAsync(HsmsMessage.CreateSeparateRequest(NextSystemBytes(), _options.SessionId), ct);
+                await session.SendAsync(HsmsMessage.CreateSeparateRequest(NextSystemBytes(), _options.SessionId), ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
             {
-                _logger?.LogDebug(ex, "Connection closed before Separate.req could be sent.");
+                if (_logger is not null)
+                {
+                    LogSeparateSkipped(_logger, ex);
+                }
             }
         }
 
-        await session.StopAsync();
-        await StopStreamConsumerAsync();
+        await session.StopAsync().ConfigureAwait(false);
+        await StopStreamConsumerAsync().ConfigureAwait(false);
 
         if (_sessionFactory != null)
         {
-            await session.DisposeAsync();
+            await session.DisposeAsync().ConfigureAwait(false);
             _session = null;
         }
     }
@@ -157,18 +169,21 @@ public sealed partial class HsmsClient
     {
         if (_streamCts != null)
         {
-            await _streamCts.CancelAsync();
+            await _streamCts.CancelAsync().ConfigureAwait(false);
         }
 
         if (_streamTask != null)
         {
             try
             {
-                await _streamTask;
+                await _streamTask.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or DeviceDisconnectedException)
             {
-                _logger?.LogDebug(ex, "HSMS stream consumer stopped.");
+                if (_logger is not null)
+                {
+                    LogStreamConsumerStopped(_logger, ex);
+                }
             }
             _streamTask = null;
         }
@@ -184,4 +199,22 @@ public sealed partial class HsmsClient
     }
 
     private uint NextSystemBytes() => unchecked((uint)Interlocked.Increment(ref _nextSystemBytes));
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring disconnect failure during HsmsClient disposal.")]
+    private static partial void LogDisposalDisconnectIgnored(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "HSMS inbound stream ended due to disconnect.")]
+    private static partial void LogInboundStreamDisconnected(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "HSMS inbound stream faulted.")]
+    private static partial void LogInboundStreamFaulted(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Unhandled exception in PrimaryMessageReceived subscriber for {Message}.")]
+    private static partial void LogSubscriberException(ILogger logger, Exception ex, HsmsMessage message);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Connection closed before Separate.req could be sent.")]
+    private static partial void LogSeparateSkipped(ILogger logger, Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "HSMS stream consumer stopped.")]
+    private static partial void LogStreamConsumerStopped(ILogger logger, Exception ex);
 }

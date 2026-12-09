@@ -16,28 +16,11 @@ public static class CipIdentityParser
             throw new EtherNetIpException("ListIdentity reply is empty.");
         }
 
-        ushort itemCount = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(0, 2));
-        int offset = 2;
-
-        for (int i = 0; i < itemCount; i++)
+        var reader = new CipCpfReader(payload, itemCountOffset: 0, "ListIdentity");
+        while (reader.TryReadNext(out var itemType, out var item))
         {
-            if (offset + 4 > payload.Length)
-            {
-                throw new EtherNetIpException("Truncated CPF item in ListIdentity reply.");
-            }
-
-            var itemType = (CipCpfItemType)BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(offset, 2));
-            ushort itemLength = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(offset + 2, 2));
-            offset += 4;
-
-            if (offset + itemLength > payload.Length)
-            {
-                throw new EtherNetIpException("Truncated ListIdentity item payload.");
-            }
-
             if (itemType == CipCpfItemType.ListIdentityResponse)
             {
-                var item = payload.Slice(offset, itemLength);
                 if (item.Length < 33)
                 {
                     throw new EtherNetIpException("ListIdentity item payload is shorter than minimum 33 bytes.");
@@ -47,8 +30,6 @@ public static class CipIdentityParser
                 // Bytes 2..17 are the 16-byte SocketAddress structure; Identity attributes start at offset 18.
                 return ParseIdentityBody(item.Slice(18), encapVersion);
             }
-
-            offset += itemLength;
         }
 
         throw new EtherNetIpException("ListIdentity reply did not contain a CIP Identity item (0x000C).");

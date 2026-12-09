@@ -26,7 +26,7 @@ public sealed record XgtVariable(char Area, XgtDataType DataType, int Address)
         }
 
         char area = char.ToUpperInvariant(trimmed[1]);
-        if (!ValidAreas.Contains(area))
+        if (!ValidAreas.Contains(area, StringComparison.Ordinal))
         {
             throw new ArgumentException(
                 $"Unsupported XGT device area '{area}' in variable '{variable}'.",

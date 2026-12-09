@@ -19,8 +19,10 @@ public sealed partial class S7Client : IS7Client
     private readonly S7Options _options;
     private readonly ILogger<S7Client>? _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly object _disposeSync = new();
 
     private IDeviceSession<S7Frame>? _session;
+    private Task? _disposeTask;
     private bool _handshakeComplete;
     private ushort _negotiatedPduSize;
     private int _nextPduRef;
@@ -60,7 +62,7 @@ public sealed partial class S7Client : IS7Client
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -71,7 +73,7 @@ public sealed partial class S7Client : IS7Client
             {
                 _handshakeComplete = false;
                 _negotiatedPduSize = 0;
-                await _session.StartAsync(ct);
+                await _session.StartAsync(ct).ConfigureAwait(false);
             }
 
             if (!_handshakeComplete)
@@ -81,7 +83,7 @@ public sealed partial class S7Client : IS7Client
                     ?? S7PduBuilder.CalculateRemoteTsap(_options.Rack, _options.Slot, _options.ConnectionType);
 
                 var cotpCr = S7PduBuilder.BuildCotpConnectionRequest(localTsap, remoteTsap);
-                var cotpCc = await _session.RequestAsync<S7Frame>(cotpCr, DefaultTimeout, ct);
+                var cotpCc = await _session.RequestAsync<S7Frame>(cotpCr, DefaultTimeout, ct).ConfigureAwait(false);
                 S7PduParser.ParseCotpConnectionConfirm(cotpCc);
 
                 ushort pduRef = NextPduReference();
@@ -90,16 +92,15 @@ public sealed partial class S7Client : IS7Client
                     _options.PduSize,
                     _options.MaxAmqCalling,
                     _options.MaxAmqCalled);
-                var setupReply = await _session.RequestAsync<S7Frame>(setupReq, DefaultTimeout, ct);
+                var setupReply = await _session.RequestAsync<S7Frame>(setupReq, DefaultTimeout, ct).ConfigureAwait(false);
                 var negotiated = S7PduParser.ParseSetupCommResponse(setupReply, pduRef);
 
                 _negotiatedPduSize = negotiated.PduSize;
                 _handshakeComplete = true;
-                _logger?.LogDebug(
-                    "S7 session connected (LocalTSAP=0x{LocalTsap:X4}, RemoteTSAP=0x{RemoteTsap:X4}, PduSize={PduSize}).",
-                    localTsap,
-                    remoteTsap,
-                    _negotiatedPduSize);
+                if (_logger is not null)
+                {
+                    LogSessionConnected(_logger, localTsap, remoteTsap, _negotiatedPduSize);
+                }
             }
         }
         finally
@@ -115,10 +116,15 @@ public sealed partial class S7Client : IS7Client
             return;
         }
 
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync();
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
+            await DisconnectCoreAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -126,30 +132,46 @@ public sealed partial class S7Client : IS7Client
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Task disposeTask;
+        lock (_disposeSync)
         {
-            return;
+            Interlocked.Exchange(ref _disposed, 1);
+            disposeTask = _disposeTask ??= DisposeCoreAsync();
         }
 
+        return new ValueTask(disposeTask);
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync();
-        }
-        catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
-        {
-            _logger?.LogDebug(ex, "Ignoring disconnect failure during S7Client disposal.");
+            try
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
+            {
+                if (_logger is not null)
+                {
+                    LogDisposalDisconnectIgnored(_logger, ex);
+                }
+            }
+            finally
+            {
+                if (_session != null)
+                {
+                    await _session.DisposeAsync().ConfigureAwait(false);
+                    _session = null;
+                }
+            }
         }
         finally
         {
-            if (_session != null)
-            {
-                await _session.DisposeAsync();
-                _session = null;
-            }
-
-            _lifecycleGate.Dispose();
+            _lifecycleGate.Release();
         }
     }
 
@@ -164,10 +186,10 @@ public sealed partial class S7Client : IS7Client
             return;
         }
 
-        await session.StopAsync();
+        await session.StopAsync().ConfigureAwait(false);
         if (_sessionFactory != null)
         {
-            await session.DisposeAsync();
+            await session.DisposeAsync().ConfigureAwait(false);
             _session = null;
         }
     }
@@ -184,4 +206,10 @@ public sealed partial class S7Client : IS7Client
     }
 
     private ushort NextPduReference() => unchecked((ushort)Interlocked.Increment(ref _nextPduRef));
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "S7 session connected (LocalTSAP=0x{LocalTsap:X4}, RemoteTSAP=0x{RemoteTsap:X4}, PduSize={PduSize}).")]
+    private static partial void LogSessionConnected(ILogger logger, ushort localTsap, ushort remoteTsap, ushort pduSize);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring disconnect failure during S7Client disposal.")]
+    private static partial void LogDisposalDisconnectIgnored(ILogger logger, Exception ex);
 }

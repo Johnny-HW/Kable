@@ -13,7 +13,7 @@ public sealed partial class XgtClient
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -22,7 +22,7 @@ public sealed partial class XgtClient
 
             if (!_session.IsConnected)
             {
-                await _session.StartAsync(ct);
+                await _session.StartAsync(ct).ConfigureAwait(false);
             }
         }
         finally
@@ -38,10 +38,15 @@ public sealed partial class XgtClient
             return;
         }
 
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync();
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return;
+            }
+
+            await DisconnectCoreAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -49,29 +54,46 @@ public sealed partial class XgtClient
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        Task disposeTask;
+        lock (_disposeSync)
         {
-            return;
+            Interlocked.Exchange(ref _disposed, 1);
+            disposeTask = _disposeTask ??= DisposeCoreAsync();
         }
 
+        return new ValueTask(disposeTask);
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync();
-        }
-        catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
-        {
-            _logger?.LogDebug(ex, "Ignoring disconnect failure during XgtClient disposal.");
+            try
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
+            {
+                if (_logger is not null)
+                {
+                    LogDisposalDisconnectIgnored(_logger, ex);
+                }
+            }
+            finally
+            {
+                if (_session != null)
+                {
+                    await _session.DisposeAsync().ConfigureAwait(false);
+                    _session = null;
+                }
+            }
         }
         finally
         {
-            if (_session != null)
-            {
-                await _session.DisposeAsync();
-                _session = null;
-            }
-            _lifecycleGate.Dispose();
+            _lifecycleGate.Release();
         }
     }
 
@@ -83,10 +105,10 @@ public sealed partial class XgtClient
             return;
         }
 
-        await session.StopAsync();
+        await session.StopAsync().ConfigureAwait(false);
         if (_sessionFactory != null)
         {
-            await session.DisposeAsync();
+            await session.DisposeAsync().ConfigureAwait(false);
             _session = null;
         }
     }
@@ -98,4 +120,7 @@ public sealed partial class XgtClient
     }
 
     private ushort NextInvokeId() => unchecked((ushort)Interlocked.Increment(ref _nextInvokeId));
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring disconnect failure during XgtClient disposal.")]
+    private static partial void LogDisposalDisconnectIgnored(ILogger logger, Exception ex);
 }
