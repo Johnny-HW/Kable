@@ -5,6 +5,7 @@ using System.IO.MemoryMappedFiles;
 internal unsafe sealed class RingBufferResources : IDisposable
 {
     internal MemoryMappedFile? Mapping;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP008:Don't assign member with injected and created disposables", Justification = "Internal RAII ownership-transfer builder; Dispose() is a no-op after TransferOwnership().")]
     internal MemoryMappedViewAccessor? View;
     internal EventWaitHandle? Data;
     internal EventWaitHandle? Space;
