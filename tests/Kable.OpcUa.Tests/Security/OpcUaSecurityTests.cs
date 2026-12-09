@@ -1,5 +1,6 @@
 namespace Kable.OpcUa.Tests.Security;
 
+using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
 using Kable.OpcUa.Tests.Subscriptions;
 using Opc.Ua;
@@ -77,6 +78,35 @@ public sealed class OpcUaSecurityTests
             await using var invalid = new OpcUaClientBridge(options);
             await Assert.ThrowsAsync<ServiceResultException>(() => invalid.ConnectAsync(timeout.Token));
         }
+    }
+
+    [Fact]
+    public async Task DisposeAsync_DisposesOwnedIdentityCertificateWithoutDisposingCallerCertificate()
+    {
+        await using var server = await LocalOpcUaServer.OpenAsync(secure: true, requireUser: true);
+        var options = Options(server);
+        Trust(options, server.Certificate);
+        options.UserCertificate = server.Certificate;
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var bridge = new OpcUaClientBridge(options);
+        await bridge.ConnectAsync(timeout.Token);
+
+        var certField = typeof(OpcUaClientBridge).GetField("_identityCertificate", BindingFlags.Instance | BindingFlags.NonPublic);
+        var identityField = typeof(OpcUaClientBridge).GetField("_identity", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(certField);
+        Assert.NotNull(identityField);
+
+        var ownedCert = Assert.IsType<X509Certificate2>(certField!.GetValue(bridge));
+        Assert.NotSame(server.Certificate, ownedCert);
+
+        await bridge.DisposeAsync();
+
+        Assert.Null(certField.GetValue(bridge));
+        Assert.Null(identityField!.GetValue(bridge));
+        Assert.Equal(IntPtr.Zero, ownedCert.Handle);
+        Assert.NotEqual(IntPtr.Zero, server.Certificate.Handle);
+        Assert.True(server.Certificate.HasPrivateKey);
     }
 
     private static OpcUaOptions Options(LocalOpcUaServer server) => new()
