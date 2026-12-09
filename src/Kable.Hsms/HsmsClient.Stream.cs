@@ -13,7 +13,7 @@ public sealed partial class HsmsClient
     private async Task SelectCoreAsync(IDeviceSession<HsmsMessage> session, CancellationToken ct)
     {
         var req = HsmsMessage.CreateSelectRequest(NextSystemBytes(), _options.SessionId);
-        var rsp = await session.RequestAsync<HsmsMessage>(req, _options.T6ControlTimeout, ct);
+        var rsp = await session.RequestAsync<HsmsMessage>(req, _options.T6ControlTimeout, ct).ConfigureAwait(false);
 
         if (rsp.Header.SType == HsmsSType.RejectReq)
         {
@@ -56,9 +56,9 @@ public sealed partial class HsmsClient
     {
         try
         {
-            await foreach (var message in session.Stream.WithCancellation(ct))
+            await foreach (var message in session.Stream.WithCancellation(ct).ConfigureAwait(false))
             {
-                await HandleInboundAutonomousAsync(session, message, ct);
+                await HandleInboundAutonomousAsync(session, message, ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -98,18 +98,18 @@ public sealed partial class HsmsClient
                 if (_options.AutoReplyLinktest)
                 {
                     var rsp = HsmsMessage.CreateLinktestResponse(message.Header.SystemBytes, message.Header.SessionId);
-                    await session.SendAsync(rsp, ct);
+                    await session.SendAsync(rsp, ct).ConfigureAwait(false);
                 }
                 break;
 
             case HsmsSType.SelectReq:
                 byte status = _isSelected ? (byte)1 : (byte)0;
-                await session.SendAsync(HsmsMessage.CreateSelectResponse(message.Header.SystemBytes, status, message.Header.SessionId), ct);
+                await session.SendAsync(HsmsMessage.CreateSelectResponse(message.Header.SystemBytes, status, message.Header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = true;
                 break;
 
             case HsmsSType.DeselectReq:
-                await session.SendAsync(HsmsMessage.CreateDeselectResponse(message.Header.SystemBytes, 0, message.Header.SessionId), ct);
+                await session.SendAsync(HsmsMessage.CreateDeselectResponse(message.Header.SystemBytes, 0, message.Header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = false;
                 break;
 
@@ -135,7 +135,7 @@ public sealed partial class HsmsClient
         {
             try
             {
-                await session.SendAsync(HsmsMessage.CreateSeparateRequest(NextSystemBytes(), _options.SessionId), ct);
+                await session.SendAsync(HsmsMessage.CreateSeparateRequest(NextSystemBytes(), _options.SessionId), ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is DeviceDisconnectedException or OperationCanceledException)
             {
@@ -143,12 +143,12 @@ public sealed partial class HsmsClient
             }
         }
 
-        await session.StopAsync();
-        await StopStreamConsumerAsync();
+        await session.StopAsync().ConfigureAwait(false);
+        await StopStreamConsumerAsync().ConfigureAwait(false);
 
         if (_sessionFactory != null)
         {
-            await session.DisposeAsync();
+            await session.DisposeAsync().ConfigureAwait(false);
             _session = null;
         }
     }
@@ -157,14 +157,14 @@ public sealed partial class HsmsClient
     {
         if (_streamCts != null)
         {
-            await _streamCts.CancelAsync();
+            await _streamCts.CancelAsync().ConfigureAwait(false);
         }
 
         if (_streamTask != null)
         {
             try
             {
-                await _streamTask;
+                await _streamTask.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is OperationCanceledException or DeviceDisconnectedException)
             {

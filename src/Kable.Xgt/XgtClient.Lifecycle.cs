@@ -13,7 +13,7 @@ public sealed partial class XgtClient
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -22,7 +22,7 @@ public sealed partial class XgtClient
 
             if (!_session.IsConnected)
             {
-                await _session.StartAsync(ct);
+                await _session.StartAsync(ct).ConfigureAwait(false);
             }
         }
         finally
@@ -38,7 +38,7 @@ public sealed partial class XgtClient
             return;
         }
 
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (Volatile.Read(ref _disposed) != 0)
@@ -46,7 +46,7 @@ public sealed partial class XgtClient
                 return;
             }
 
-            await DisconnectCoreAsync();
+            await DisconnectCoreAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -102,10 +102,10 @@ public sealed partial class XgtClient
             return;
         }
 
-        await session.StopAsync();
+        await session.StopAsync().ConfigureAwait(false);
         if (_sessionFactory != null)
         {
-            await session.DisposeAsync();
+            await session.DisposeAsync().ConfigureAwait(false);
             _session = null;
         }
     }

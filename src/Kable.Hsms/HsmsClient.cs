@@ -64,7 +64,7 @@ public sealed partial class HsmsClient : IHsmsClient
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -73,23 +73,23 @@ public sealed partial class HsmsClient : IHsmsClient
 
             if (!_session.IsConnected)
             {
-                await _session.StartAsync(ct);
+                await _session.StartAsync(ct).ConfigureAwait(false);
             }
 
             StartStreamConsumer(_session);
 
             if (_options.AutoSelect && !_isSelected)
             {
-                await SelectCoreAsync(_session, ct);
+                await SelectCoreAsync(_session, ct).ConfigureAwait(false);
             }
         }
         catch
         {
-            await StopStreamConsumerAsync();
+            await StopStreamConsumerAsync().ConfigureAwait(false);
             if (_session != null && _sessionFactory != null)
             {
-                await _session.StopAsync();
-                await _session.DisposeAsync();
+                await _session.StopAsync().ConfigureAwait(false);
+                await _session.DisposeAsync().ConfigureAwait(false);
                 _session = null;
             }
             throw;
@@ -107,7 +107,7 @@ public sealed partial class HsmsClient : IHsmsClient
             return;
         }
 
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (Volatile.Read(ref _disposed) != 0)
@@ -115,7 +115,7 @@ public sealed partial class HsmsClient : IHsmsClient
                 return;
             }
 
-            await DisconnectCoreAsync(ct);
+            await DisconnectCoreAsync(ct).ConfigureAwait(false);
         }
         finally
         {
@@ -144,11 +144,11 @@ public sealed partial class HsmsClient : IHsmsClient
         var request = HsmsMessage.CreateData(_options.SessionId, stream, function, replyExpected, NextSystemBytes(), body);
         if (!replyExpected)
         {
-            await session.SendAsync(request, ct);
+            await session.SendAsync(request, ct).ConfigureAwait(false);
             return null;
         }
 
-        var reply = await session.RequestAsync<HsmsMessage>(request, _options.T3ReplyTimeout, ct);
+        var reply = await session.RequestAsync<HsmsMessage>(request, _options.T3ReplyTimeout, ct).ConfigureAwait(false);
         if (reply.Header.SType == HsmsSType.RejectReq)
         {
             throw new HsmsException(
@@ -183,14 +183,14 @@ public sealed partial class HsmsClient : IHsmsClient
             primary.Header.SystemBytes,
             body);
 
-        await session.SendAsync(reply, ct);
+        await session.SendAsync(reply, ct).ConfigureAwait(false);
     }
 
     public async Task LinktestAsync(CancellationToken ct = default)
     {
         var session = RequireSession();
         var request = HsmsMessage.CreateLinktestRequest(NextSystemBytes());
-        var reply = await session.RequestAsync<HsmsMessage>(request, _options.T6ControlTimeout, ct);
+        var reply = await session.RequestAsync<HsmsMessage>(request, _options.T6ControlTimeout, ct).ConfigureAwait(false);
 
         if (reply.Header.SType == HsmsSType.RejectReq)
         {

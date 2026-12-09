@@ -34,7 +34,7 @@ public sealed partial class S7Client
 
     public async Task<short> ReadInt16Async(S7Area area, ushort dbNumber, int byteOffset, CancellationToken ct = default)
     {
-        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, sizeof(short), ct);
+        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, sizeof(short), ct).ConfigureAwait(false);
         return BinaryPrimitives.ReadInt16BigEndian(bytes);
     }
 
@@ -46,7 +46,7 @@ public sealed partial class S7Client
 
     public async Task<int> ReadInt32Async(S7Area area, ushort dbNumber, int byteOffset, CancellationToken ct = default)
     {
-        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, sizeof(int), ct);
+        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, sizeof(int), ct).ConfigureAwait(false);
         return BinaryPrimitives.ReadInt32BigEndian(bytes);
     }
 
@@ -58,7 +58,7 @@ public sealed partial class S7Client
 
     public async Task<float> ReadSingleAsync(S7Area area, ushort dbNumber, int byteOffset, CancellationToken ct = default)
     {
-        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, sizeof(float), ct);
+        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, sizeof(float), ct).ConfigureAwait(false);
         return BinaryPrimitives.ReadSingleBigEndian(bytes);
     }
 

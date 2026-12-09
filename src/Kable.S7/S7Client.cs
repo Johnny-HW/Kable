@@ -62,7 +62,7 @@ public sealed partial class S7Client : IS7Client
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -73,7 +73,7 @@ public sealed partial class S7Client : IS7Client
             {
                 _handshakeComplete = false;
                 _negotiatedPduSize = 0;
-                await _session.StartAsync(ct);
+                await _session.StartAsync(ct).ConfigureAwait(false);
             }
 
             if (!_handshakeComplete)
@@ -83,7 +83,7 @@ public sealed partial class S7Client : IS7Client
                     ?? S7PduBuilder.CalculateRemoteTsap(_options.Rack, _options.Slot, _options.ConnectionType);
 
                 var cotpCr = S7PduBuilder.BuildCotpConnectionRequest(localTsap, remoteTsap);
-                var cotpCc = await _session.RequestAsync<S7Frame>(cotpCr, DefaultTimeout, ct);
+                var cotpCc = await _session.RequestAsync<S7Frame>(cotpCr, DefaultTimeout, ct).ConfigureAwait(false);
                 S7PduParser.ParseCotpConnectionConfirm(cotpCc);
 
                 ushort pduRef = NextPduReference();
@@ -92,7 +92,7 @@ public sealed partial class S7Client : IS7Client
                     _options.PduSize,
                     _options.MaxAmqCalling,
                     _options.MaxAmqCalled);
-                var setupReply = await _session.RequestAsync<S7Frame>(setupReq, DefaultTimeout, ct);
+                var setupReply = await _session.RequestAsync<S7Frame>(setupReq, DefaultTimeout, ct).ConfigureAwait(false);
                 var negotiated = S7PduParser.ParseSetupCommResponse(setupReply, pduRef);
 
                 _negotiatedPduSize = negotiated.PduSize;
@@ -117,7 +117,7 @@ public sealed partial class S7Client : IS7Client
             return;
         }
 
-        await _lifecycleGate.WaitAsync(ct);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (Volatile.Read(ref _disposed) != 0)
@@ -125,7 +125,7 @@ public sealed partial class S7Client : IS7Client
                 return;
             }
 
-            await DisconnectCoreAsync();
+            await DisconnectCoreAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -184,10 +184,10 @@ public sealed partial class S7Client : IS7Client
             return;
         }
 
-        await session.StopAsync();
+        await session.StopAsync().ConfigureAwait(false);
         if (_sessionFactory != null)
         {
-            await session.DisposeAsync();
+            await session.DisposeAsync().ConfigureAwait(false);
             _session = null;
         }
     }

@@ -67,14 +67,14 @@ public sealed partial class XgtClient : IXgtClient
         }
 
         byte[] payload = XgtInstructionBuilder.BuildReadContinuousRequest(variable, (ushort)byteCount);
-        XgtFrame reply = await SendRequestAsync(payload, ct);
+        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
         return XgtInstructionBuilder.ParseSingleReadResponse(reply.Payload.Span, XgtDataType.Continuous);
     }
 
     public async Task WriteBytesAsync(string variable, ReadOnlyMemory<byte> data, CancellationToken ct = default)
     {
         byte[] payload = XgtInstructionBuilder.BuildWriteContinuousRequest(variable, data.Span);
-        XgtFrame reply = await SendRequestAsync(payload, ct);
+        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
         XgtInstructionBuilder.ParseWriteResponse(reply.Payload.Span, XgtDataType.Continuous);
     }
 
@@ -86,7 +86,7 @@ public sealed partial class XgtClient : IXgtClient
             throw new ArgumentOutOfRangeException(nameof(wordCount), $"Word count must be 1..{maxWords}.");
         }
 
-        byte[] raw = await ReadBytesAsync(variable, wordCount * 2, ct);
+        byte[] raw = await ReadBytesAsync(variable, wordCount * 2, ct).ConfigureAwait(false);
         if (raw.Length < wordCount * 2)
         {
             throw new XgtException(
@@ -117,14 +117,14 @@ public sealed partial class XgtClient : IXgtClient
             BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(i * 2, 2), span[i]);
         }
 
-        await WriteBytesAsync(variable, bytes, ct);
+        await WriteBytesAsync(variable, bytes, ct).ConfigureAwait(false);
     }
 
     public async Task<bool> ReadBitAsync(string variable, CancellationToken ct = default)
     {
         string bitDevice = XgtVariable.Parse(variable).ToBitDeviceString();
         byte[] payload = XgtInstructionBuilder.BuildReadIndividualRequest([bitDevice]);
-        XgtFrame reply = await SendRequestAsync(payload, ct);
+        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
         byte[] data = XgtInstructionBuilder.ParseSingleReadResponse(reply.Payload.Span, XgtDataType.Bit);
         return data.Length > 0 && data[0] != 0;
     }
@@ -133,7 +133,7 @@ public sealed partial class XgtClient : IXgtClient
     {
         string bitDevice = XgtVariable.Parse(variable).ToBitDeviceString();
         byte[] payload = XgtInstructionBuilder.BuildWriteIndividualRequest(bitDevice, [value ? (byte)1 : (byte)0]);
-        XgtFrame reply = await SendRequestAsync(payload, ct);
+        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
         XgtInstructionBuilder.ParseWriteResponse(reply.Payload.Span, XgtDataType.Bit);
     }
 
@@ -141,7 +141,7 @@ public sealed partial class XgtClient : IXgtClient
     {
         var parsed = XgtVariable.Parse(variable);
         byte[] payload = XgtInstructionBuilder.BuildReadIndividualRequest([parsed.ToVariableString()]);
-        XgtFrame reply = await SendRequestAsync(payload, ct);
+        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
         return XgtInstructionBuilder.ParseSingleReadResponse(reply.Payload.Span, parsed.DataType);
     }
 
@@ -149,7 +149,7 @@ public sealed partial class XgtClient : IXgtClient
     {
         var parsed = XgtVariable.Parse(variable);
         byte[] payload = XgtInstructionBuilder.BuildWriteIndividualRequest(parsed.ToVariableString(), data.Span);
-        XgtFrame reply = await SendRequestAsync(payload, ct);
+        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
         XgtInstructionBuilder.ParseWriteResponse(reply.Payload.Span, parsed.DataType);
     }
 
@@ -163,6 +163,6 @@ public sealed partial class XgtClient : IXgtClient
             _options.PlcInfo,
             _options.FEnetPosition);
 
-        return await session.RequestAsync<XgtFrame>(request, DefaultTimeout, ct);
+        return await session.RequestAsync<XgtFrame>(request, DefaultTimeout, ct).ConfigureAwait(false);
     }
 }
