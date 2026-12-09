@@ -44,6 +44,13 @@ public sealed partial class KableSession<TMessage>
                 // 최초 호출자!
                 isFirstStopper = true;
                 Volatile.Write(ref _lifecycleState, (int)SessionLifecycleState.Stopping);
+                // Synchronous Cancel() is required here: CancelAsync() dispatches registered
+                // callbacks on the ThreadPool and deadlocks under ThreadPool starvation
+                // during concurrent StartAsync failure cleanup (verified by verify_concurrent_start.py).
+#pragma warning disable CA1849, MA0045, MA0042, VSTHRD103
+                try { _sessionCts.Cancel(); }
+#pragma warning restore CA1849, MA0045, MA0042, VSTHRD103
+                catch (ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine($"[KableSession] Session CTS already disposed: {ex.Message}"); }
             }
         }
         finally
@@ -61,16 +68,6 @@ public sealed partial class KableSession<TMessage>
         // 1. 최초 호출자만 실제 정리를 수행합니다.
         try
         {
-            try
-            {
-#if !NETSTANDARD2_0
-                await _sessionCts.CancelAsync().ConfigureAwait(false);
-#else
-                _sessionCts.Cancel();
-#endif
-            }
-            catch (ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine($"[KableSession] Session CTS already disposed: {ex.Message}"); }
-
             // If StartAsync was in flight, wait for it to exit
             if (!_startTcs.Task.IsCompleted)
             {
