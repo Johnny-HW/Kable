@@ -4,13 +4,13 @@ using System;
 using System.Buffers.Binary;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Kable.Core;
 using Kable.Engine;
-using Kable.Modbus.Codecs;
+using Kable.Engine.Lifecycle;
 using Kable.Modbus.Messages;
 using Kable.Modbus.Protocol;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 /// <summary>
 /// KableSession 기반의 고수준 Modbus-TCP 마스터 클라이언트.
@@ -18,10 +18,11 @@ using Kable.Modbus.Protocol;
 /// </summary>
 public sealed partial class ModbusTcpMaster : IModbusCoilMaster
 {
-    private readonly IDeviceSession<ModbusTcpMessage> _session;
+    private readonly ManagedSessionLifecycle<ModbusTcpMessage> _lifecycle;
     private readonly ILogger<ModbusTcpMaster>? _logger;
     private int _nextTransactionId;
 
+    public bool IsConnected => _lifecycle.IsConnected;
     public byte DefaultUnitId { get; set; }
     public TimeSpan DefaultTimeout { get; set; }
 
@@ -38,7 +39,7 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
         ModbusTcpOptions options,
         ILogger<ModbusTcpMaster>? logger = null)
     {
-        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _lifecycle = new ManagedSessionLifecycle<ModbusTcpMessage>(session);
         ArgumentNullException.ThrowIfNull(options);
         _logger = logger;
 
@@ -46,16 +47,43 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
         DefaultTimeout = options.Timeout;
     }
 
-    public async Task StartAsync(CancellationToken ct = default)
+    public ModbusTcpMaster(
+        Func<IDeviceSession<ModbusTcpMessage>> sessionFactory,
+        IOptions<ModbusTcpOptions> options,
+        ILogger<ModbusTcpMaster>? logger = null)
+        : this(sessionFactory, (options ?? throw new ArgumentNullException(nameof(options))).Value, logger)
     {
-        await _session.StartAsync(ct).ConfigureAwait(false);
     }
+
+    public ModbusTcpMaster(
+        Func<IDeviceSession<ModbusTcpMessage>> sessionFactory,
+        ModbusTcpOptions options,
+        ILogger<ModbusTcpMaster>? logger = null)
+    {
+        _lifecycle = new ManagedSessionLifecycle<ModbusTcpMessage>(sessionFactory);
+        ArgumentNullException.ThrowIfNull(options);
+        _logger = logger;
+
+        DefaultUnitId = options.DefaultUnitId;
+        DefaultTimeout = options.Timeout;
+    }
+
+    public ModbusTcpMaster(ModbusTcpOptions options, ILogger<ModbusTcpMaster>? logger = null)
+        : this(() => ModbusServiceCollectionExtensions.CreateDefaultSession(options), options, logger)
+    {
+    }
+
+    public Task ConnectAsync(CancellationToken ct = default)
+        => _lifecycle.ConnectAsync(ct: ct);
+
+    public Task DisconnectAsync(CancellationToken ct = default)
+        => _lifecycle.DisconnectAsync(ct: ct);
+
+    public Task StartAsync(CancellationToken ct = default)
+        => ConnectAsync(ct);
 
     private ushort GetNextTransactionId()
-    {
-        return (ushort)(Interlocked.Increment(ref _nextTransactionId) & 0xFFFF);
-    }
-
+        => (ushort)(Interlocked.Increment(ref _nextTransactionId) & 0xFFFF);
 
     /// <summary>
     /// FC02 Read Discrete Inputs 실행
@@ -63,11 +91,12 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
     public async Task<bool[]> ReadDiscreteInputsAsync(ushort startAddress, ushort count, byte? unitId = null, CancellationToken ct = default)
     {
         ModbusValidation.Range(startAddress, count, 2000);
+        var session = RequireSession();
         ushort transId = GetNextTransactionId();
         byte targetUnit = unitId ?? DefaultUnitId;
         var request = ModbusTcpMessage.CreateReadDiscreteInputs(transId, targetUnit, startAddress, count);
 
-        var response = await _session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
 
@@ -90,20 +119,20 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
     public async Task<ushort[]> ReadInputRegistersAsync(ushort startAddress, ushort count, byte? unitId = null, CancellationToken ct = default)
     {
         ModbusValidation.Range(startAddress, count, 125);
+        var session = RequireSession();
         ushort transId = GetNextTransactionId();
         byte targetUnit = unitId ?? DefaultUnitId;
         var request = ModbusTcpMessage.CreateReadRegisters(transId, targetUnit, 0x04, startAddress, count);
 
-        var response = await _session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
 
         var span = response.Payload.Span;
         ValidateReadPayload(span, count * 2);
-        int registerCount = count;
-        var registers = new ushort[registerCount];
+        var registers = new ushort[count];
 
-        for (int i = 0; i < registerCount; i++)
+        for (int i = 0; i < count; i++)
         {
             registers[i] = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(1 + (i * 2), 2));
         }
@@ -116,11 +145,12 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
     /// </summary>
     public async Task WriteSingleCoilAsync(ushort address, bool value, byte? unitId = null, CancellationToken ct = default)
     {
+        var session = RequireSession();
         ushort transId = GetNextTransactionId();
         byte targetUnit = unitId ?? DefaultUnitId;
         var request = ModbusTcpMessage.CreateWriteSingleCoil(transId, targetUnit, address, value);
 
-        var response = await _session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
         ModbusValidation.WriteEcho(request, response);
@@ -132,21 +162,21 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
     public async Task<ushort[]> ReadHoldingRegistersAsync(ushort startAddress, ushort count, byte? unitId = null, CancellationToken ct = default)
     {
         ModbusValidation.Range(startAddress, count, 125);
+        var session = RequireSession();
         ushort transId = GetNextTransactionId();
         byte targetUnit = unitId ?? DefaultUnitId;
         var request = ModbusTcpMessage.CreateReadRegisters(transId, targetUnit, 0x03, startAddress, count);
 
-        var response = await _session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
 
         // Response Payload: ByteCount(1) + RegisterValues(N * 2)
         var span = response.Payload.Span;
         ValidateReadPayload(span, count * 2);
-        int registerCount = count;
-        var registers = new ushort[registerCount];
+        var registers = new ushort[count];
 
-        for (int i = 0; i < registerCount; i++)
+        for (int i = 0; i < count; i++)
         {
             registers[i] = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(1 + (i * 2), 2));
         }
@@ -159,11 +189,12 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
     /// </summary>
     public async Task WriteSingleRegisterAsync(ushort address, ushort value, byte? unitId = null, CancellationToken ct = default)
     {
+        var session = RequireSession();
         ushort transId = GetNextTransactionId();
         byte targetUnit = unitId ?? DefaultUnitId;
         var request = ModbusTcpMessage.CreateWriteSingleRegister(transId, targetUnit, address, value);
 
-        var response = await _session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
         ModbusValidation.WriteEcho(request, response);
@@ -176,11 +207,12 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
     {
         ArgumentNullException.ThrowIfNull(values);
         ModbusValidation.Range(startAddress, values.Length, 123);
+        var session = RequireSession();
         ushort transId = GetNextTransactionId();
         byte targetUnit = unitId ?? DefaultUnitId;
         var request = ModbusTcpMessage.CreateWriteMultipleRegisters(transId, targetUnit, startAddress, values);
 
-        var response = await _session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
         ModbusValidation.WriteEcho(request, response);
@@ -190,12 +222,13 @@ public sealed partial class ModbusTcpMaster : IModbusCoilMaster
     {
         if (payload.Length != 1 + expectedByteCount || payload[0] != expectedByteCount)
         {
-            throw new InvalidOperationException("Modbus response byte count or payload length does not match the requested quantity.");
+            throw new ModbusException("Modbus response byte count or payload length does not match the requested quantity.");
         }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _session.DisposeAsync().ConfigureAwait(false);
-    }
+    public ValueTask DisposeAsync()
+        => _lifecycle.DisposeAsync();
+
+    private IDeviceSession<ModbusTcpMessage> RequireSession()
+        => _lifecycle.RequireSession("Modbus TCP session is not connected. Call ConnectAsync() first.");
 }

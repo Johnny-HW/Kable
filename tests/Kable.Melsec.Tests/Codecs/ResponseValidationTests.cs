@@ -34,6 +34,6 @@ public sealed class ResponseValidationTests
         var writer = new ArrayBufferWriter<byte>();
         new MelsecSlmpCodec().Encode(Slmp3EFrame.CreateResponse(0, new byte[length]), writer);
         await factory.Connection.ServerWriter.WriteAsync(writer.WrittenMemory);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => request);
+        await Assert.ThrowsAsync<MelsecException>(() => request);
     }
 }

@@ -27,9 +27,12 @@ public sealed class ModbusRegistryLifetimeTests
 
     private sealed class LifetimeMaster(Func<ValueTask> dispose) : IModbusCoilMaster
     {
+        public bool IsConnected { get; private set; }
         public byte DefaultUnitId { get; set; }
         public TimeSpan DefaultTimeout { get; set; }
-        public Task StartAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task ConnectAsync(CancellationToken ct = default) { IsConnected = true; return Task.CompletedTask; }
+        public Task DisconnectAsync(CancellationToken ct = default) { IsConnected = false; return Task.CompletedTask; }
+        public Task StartAsync(CancellationToken ct = default) => ConnectAsync(ct);
         public ValueTask DisposeAsync() => dispose();
         public Task<bool[]> ReadCoilsAsync(ushort a, ushort c, byte? u = null, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<bool[]> ReadDiscreteInputsAsync(ushort a, ushort c, byte? u = null, CancellationToken ct = default) => throw new NotSupportedException();

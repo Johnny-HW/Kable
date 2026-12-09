@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Engine;
+using Kable.Engine.Lifecycle;
 using Kable.Xgt.Protocol;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,18 +17,13 @@ using Microsoft.Extensions.Options;
 /// </summary>
 public sealed partial class XgtClient : IXgtClient
 {
-    private readonly Func<IDeviceSession<XgtFrame>>? _sessionFactory;
+    private readonly ManagedSessionLifecycle<XgtFrame> _lifecycle;
     private readonly XgtOptions _options;
     private readonly ILogger<XgtClient>? _logger;
-    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
-    private readonly object _disposeSync = new();
 
-    private IDeviceSession<XgtFrame>? _session;
-    private Task? _disposeTask;
     private int _nextInvokeId;
-    private int _disposed;
 
-    public bool IsConnected => _session?.IsConnected ?? false;
+    public bool IsConnected => _lifecycle.IsConnected;
     public TimeSpan DefaultTimeout { get; set; }
 
     public XgtClient(IDeviceSession<XgtFrame> session, IOptions<XgtOptions> options, ILogger<XgtClient>? logger = null)
@@ -35,7 +31,7 @@ public sealed partial class XgtClient : IXgtClient
 
     public XgtClient(IDeviceSession<XgtFrame> session, XgtOptions options, ILogger<XgtClient>? logger = null)
     {
-        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _lifecycle = new ManagedSessionLifecycle<XgtFrame>(session);
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _logger = logger;
@@ -47,7 +43,7 @@ public sealed partial class XgtClient : IXgtClient
 
     public XgtClient(Func<IDeviceSession<XgtFrame>> sessionFactory, XgtOptions options, ILogger<XgtClient>? logger = null)
     {
-        _sessionFactory = sessionFactory ?? throw new ArgumentNullException(nameof(sessionFactory));
+        _lifecycle = new ManagedSessionLifecycle<XgtFrame>(sessionFactory);
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _logger = logger;

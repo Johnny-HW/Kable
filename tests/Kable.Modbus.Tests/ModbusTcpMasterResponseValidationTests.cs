@@ -36,7 +36,7 @@ public sealed class ModbusTcpMasterResponseValidationTests
     public async Task ReadDiscreteInputs_RejectsMalformedPayload(byte[] payload)
     {
         await using var master = CreateMaster(payload);
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<ModbusException>(
             () => master.ReadDiscreteInputsAsync(0, 16));
     }
 
@@ -45,7 +45,7 @@ public sealed class ModbusTcpMasterResponseValidationTests
     public async Task ReadRegisters_RejectsMalformedPayload(byte function, byte[] payload)
     {
         await using var master = CreateMaster(payload);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => function == 3
+        await Assert.ThrowsAsync<ModbusException>(() => function == 3
             ? master.ReadHoldingRegistersAsync(0, 2)
             : master.ReadInputRegistersAsync(0, 2));
     }
@@ -85,12 +85,13 @@ public sealed class ModbusTcpMasterResponseValidationTests
     public async Task Read_PreservesDeviceException(byte function)
     {
         await using var master = new ModbusTcpMaster(new ResponseSession([2], true), new ModbusTcpOptions());
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        var error = await Assert.ThrowsAsync<ModbusException>(async () =>
         {
             if (function == 2) await master.ReadDiscreteInputsAsync(0, 16);
             else if (function == 3) await master.ReadHoldingRegistersAsync(0, 2);
             else await master.ReadInputRegistersAsync(0, 2);
         });
+        Assert.Equal((byte)2, error.ExceptionCode);
         Assert.Contains("Code 0x02", error.Message);
     }
 

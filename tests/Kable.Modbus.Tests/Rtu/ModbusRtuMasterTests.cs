@@ -47,7 +47,8 @@ public sealed class ModbusRtuMasterTests
         var pending = link.Master.ReadHoldingRegistersAsync(0, 1);
         await link.ReadRequestAsync();
         await link.RespondAsync([1, 0x83, 2]);
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => pending);
+        var error = await Assert.ThrowsAsync<ModbusException>(() => pending);
+        Assert.Equal((byte)2, error.ExceptionCode);
         Assert.Contains("Code 0x02", error.Message);
         Assert.True(link.Master.IsConnected);
         var next = link.Master.ReadHoldingRegistersAsync(0, 1);

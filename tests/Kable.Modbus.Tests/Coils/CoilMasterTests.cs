@@ -63,7 +63,7 @@ public sealed class CoilMasterTests
             fault == 0 ? (byte)2 : r.UnitId, fault == 1 ? (byte)2 : r.FunctionCode,
             fault == 3 ? new byte[] { 2, 1 } : new byte[] { 1, 1 }, fault == 2 ? (ushort)1 : (ushort)0));
         await using var master = new ModbusTcpMaster(session, new ModbusTcpOptions());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => master.ReadCoilsAsync(0, 1));
+        await Assert.ThrowsAsync<ModbusException>(() => master.ReadCoilsAsync(0, 1));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class CoilMasterTests
     {
         await using var master = new ModbusTcpMaster(new ReplySession(r => new(r.TransactionId, r.UnitId,
             r.FunctionCode, new byte[] { 0, 1, 0, 1 })), new ModbusTcpOptions());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => master.WriteMultipleCoilsAsync(0, new[] { true }));
+        await Assert.ThrowsAsync<ModbusException>(() => master.WriteMultipleCoilsAsync(0, new[] { true }));
     }
 
     [Fact]
@@ -79,7 +79,8 @@ public sealed class CoilMasterTests
     {
         await using var master = new ModbusTcpMaster(new ReplySession(r => new(r.TransactionId, r.UnitId,
             0x81, new byte[] { 2 })), new ModbusTcpOptions());
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => master.ReadCoilsAsync(0, 1));
+        var error = await Assert.ThrowsAsync<ModbusException>(() => master.ReadCoilsAsync(0, 1));
+        Assert.Equal((byte)2, error.ExceptionCode);
         Assert.Contains("Code 0x02", error.Message);
     }
 

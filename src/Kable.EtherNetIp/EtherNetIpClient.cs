@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Engine;
+using Kable.Engine.Lifecycle;
 using Kable.EtherNetIp.Protocol;
 using Kable.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,19 +16,14 @@ using Microsoft.Extensions.Options;
 /// </summary>
 public sealed partial class EtherNetIpClient : IEtherNetIpClient
 {
-    private readonly Func<IDeviceSession<EipFrame>>? _sessionFactory;
+    private readonly ManagedSessionLifecycle<EipFrame> _lifecycle;
     private readonly EtherNetIpOptions _options;
     private readonly ILogger<EtherNetIpClient>? _logger;
-    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
-    private readonly object _disposeSync = new();
 
-    private IDeviceSession<EipFrame>? _session;
-    private Task? _disposeTask;
     private uint _sessionHandle;
     private long _nextSenderContext;
-    private int _disposed;
 
-    public bool IsConnected => _session?.IsConnected ?? false;
+    public bool IsConnected => _lifecycle.IsConnected;
     public uint SessionHandle => _sessionHandle;
     public TimeSpan DefaultTimeout { get; set; }
 
@@ -36,7 +32,7 @@ public sealed partial class EtherNetIpClient : IEtherNetIpClient
 
     public EtherNetIpClient(IDeviceSession<EipFrame> session, EtherNetIpOptions options, ILogger<EtherNetIpClient>? logger = null)
     {
-        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _lifecycle = new ManagedSessionLifecycle<EipFrame>(session);
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _logger = logger;
@@ -48,7 +44,7 @@ public sealed partial class EtherNetIpClient : IEtherNetIpClient
 
     public EtherNetIpClient(Func<IDeviceSession<EipFrame>> sessionFactory, EtherNetIpOptions options, ILogger<EtherNetIpClient>? logger = null)
     {
-        _sessionFactory = sessionFactory ?? throw new ArgumentNullException(nameof(sessionFactory));
+        _lifecycle = new ManagedSessionLifecycle<EipFrame>(sessionFactory);
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _logger = logger;
@@ -129,10 +125,7 @@ public sealed partial class EtherNetIpClient : IEtherNetIpClient
     }
 
     private IDeviceSession<EipFrame> RequireSession()
-    {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        return _session ?? throw new DeviceDisconnectedException("EtherNet/IP session is not connected. Call ConnectAsync() first.");
-    }
+        => _lifecycle.RequireSession("EtherNet/IP session is not connected. Call ConnectAsync() first.");
 
     private ulong NextSenderContext() => unchecked((ulong)Interlocked.Increment(ref _nextSenderContext));
 }

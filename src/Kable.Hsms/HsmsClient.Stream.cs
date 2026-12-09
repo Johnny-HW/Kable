@@ -128,15 +128,8 @@ public sealed partial class HsmsClient
         }
     }
 
-    private async Task DisconnectCoreAsync(CancellationToken ct)
+    private async Task OnDisconnectingAsync(IDeviceSession<HsmsMessage> session, CancellationToken ct)
     {
-        var session = _session;
-        if (session == null)
-        {
-            _isSelected = false;
-            return;
-        }
-
         bool wasSelected = _isSelected;
         _isSelected = false;
 
@@ -155,14 +148,7 @@ public sealed partial class HsmsClient
             }
         }
 
-        await session.StopAsync().ConfigureAwait(false);
         await StopStreamConsumerAsync().ConfigureAwait(false);
-
-        if (_sessionFactory != null)
-        {
-            await session.DisposeAsync().ConfigureAwait(false);
-            _session = null;
-        }
     }
 
     private async Task StopStreamConsumerAsync()
@@ -193,15 +179,9 @@ public sealed partial class HsmsClient
     }
 
     private IDeviceSession<HsmsMessage> RequireSession()
-    {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        return _session ?? throw new DeviceDisconnectedException("HSMS session is not connected. Call ConnectAsync() first.");
-    }
+        => _lifecycle.RequireSession("HSMS session is not connected. Call ConnectAsync() first.");
 
     private uint NextSystemBytes() => unchecked((uint)Interlocked.Increment(ref _nextSystemBytes));
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring disconnect failure during HsmsClient disposal.")]
-    private static partial void LogDisposalDisconnectIgnored(ILogger logger, Exception ex);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "HSMS inbound stream ended due to disconnect.")]
     private static partial void LogInboundStreamDisconnected(ILogger logger, Exception ex);

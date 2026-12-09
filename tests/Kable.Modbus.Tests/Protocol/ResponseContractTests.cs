@@ -13,7 +13,7 @@ public sealed class ResponseContractTests
     {
         await using var master = new ModbusTcpMaster(new ReplySession(r => new(r.TransactionId, r.UnitId,
             r.FunctionCode, new byte[] { 0, 5, 0, 99 })), new ModbusTcpOptions());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => function switch
+        await Assert.ThrowsAsync<ModbusException>(() => function switch
         {
             5 => master.WriteSingleCoilAsync(0, true),
             6 => master.WriteSingleRegisterAsync(0, 1),

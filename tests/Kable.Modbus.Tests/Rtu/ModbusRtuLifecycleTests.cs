@@ -63,8 +63,8 @@ public sealed class ModbusRtuLifecycleTests
         await link.Master.DisposeAsync();
         var activeError = await Record.ExceptionAsync(() => first.WaitAsync(TimeSpan.FromSeconds(3)));
         var queuedError = await Record.ExceptionAsync(() => queued.WaitAsync(TimeSpan.FromSeconds(3)));
-        Assert.True(activeError is OperationCanceledException or DeviceDisconnectedException);
-        Assert.True(queuedError is OperationCanceledException or DeviceDisconnectedException);
+        Assert.True(activeError is OperationCanceledException or DeviceDisconnectedException, $"Unexpected activeError: {activeError}");
+        Assert.True(queuedError is OperationCanceledException or DeviceDisconnectedException, $"Unexpected queuedError: {queuedError}");
         Assert.True(first.IsCompleted);
         Assert.True(queued.IsCompleted);
         Assert.False(link.Master.IsConnected);
@@ -80,5 +80,25 @@ public sealed class ModbusRtuLifecycleTests
         Assert.Throws<ArgumentException>(() => new ModbusRtuMaster(new ModbusRtuOptions { Parity = Parity.None, StopBits = StopBits.One }));
         Assert.Throws<ArgumentException>(() => new ModbusRtuMaster(new ModbusRtuOptions { StopBits = StopBits.None }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ModbusRtuMaster(new ModbusRtuOptions { InterFrameDelay = TimeSpan.FromMilliseconds(-1) }));
+    }
+
+    [Fact]
+    public async Task ConnectAndDisconnect_UpdateIsConnected()
+    {
+        var (client, _) = Kable.Transports.InMemoryConnectionContext.CreatePair();
+        await using var master = new ModbusRtuMaster(new SingleConnectionFactory(client), new ModbusRtuOptions());
+        Assert.False(master.IsConnected);
+
+        await master.ConnectAsync();
+        Assert.True(master.IsConnected);
+
+        await master.DisconnectAsync();
+        Assert.False(master.IsConnected);
+    }
+
+    private sealed class SingleConnectionFactory(Kable.Core.IConnectionContext context) : Kable.Core.IConnectionFactory
+    {
+        public ValueTask<Kable.Core.IConnectionContext> ConnectAsync(CancellationToken ct = default)
+            => ValueTask.FromResult(context);
     }
 }

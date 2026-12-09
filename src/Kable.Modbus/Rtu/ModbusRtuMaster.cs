@@ -42,6 +42,8 @@ public sealed partial class ModbusRtuMaster : IModbusCoilMaster
         options.GetFrameDelay();
         return new SerialPortConnectionFactory(options.PortName, options.BaudRate, options.Parity, options.DataBits, options.StopBits);
     }
+    public Task ConnectAsync(CancellationToken ct = default) => _operations.ConnectAsync(ct);
+    public Task DisconnectAsync(CancellationToken ct = default) => _operations.DisconnectAsync(ct);
     public Task StartAsync(CancellationToken ct = default) => _operations.StartAsync(ct);
     public ValueTask DisposeAsync() => _operations.DisposeAsync();
 }
