@@ -3,6 +3,7 @@ namespace Kable.UI.Wpf.ViewModels;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Channels;
 using System.Windows;
@@ -64,7 +65,7 @@ public partial class AlarmListViewModel : ObservableObject, ICommObserver
             Severity = severity,
             SeverityColor = color,
             Message = trace.ParsedText ?? $"Alarm event triggered on {trace.DeviceId}",
-            Timestamp = trace.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff"),
+            Timestamp = trace.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
             DeviceId = trace.DeviceId,
             State = "ACTIVE"
         };

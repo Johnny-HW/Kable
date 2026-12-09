@@ -3,6 +3,7 @@ namespace Kable.UI.Wpf.ViewModels;
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -136,14 +137,14 @@ public partial class CommandConsoleViewModel : ObservableObject, ICommObserver
         var model = new PacketDisplayModel
         {
             SequenceNo = trace.SequenceNo,
-            Timestamp = trace.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff"),
+            Timestamp = trace.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
             Direction = trace.Direction == PacketDirection.Tx ? "TX ➡" : "RX ⬅",
             DeviceId = trace.DeviceId,
             Kind = trace.Tag.Length > 0 ? trace.Tag : trace.Kind.ToString(),
             Length = raw.Length,
-            AsciiPreview = trace.ParsedText ?? Encoding.ASCII.GetString(raw).Replace("\r", "\\r").Replace("\n", "\\n"),
+            AsciiPreview = trace.ParsedText ?? Encoding.ASCII.GetString(raw).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal),
             HexDump = HexDumpFormatter.Format(raw),
-            LatencyMs = trace.Latency > TimeSpan.Zero ? $"{trace.Latency.TotalMilliseconds:F1} ms" : "-"
+            LatencyMs = trace.Latency > TimeSpan.Zero ? string.Create(CultureInfo.InvariantCulture, $"{trace.Latency.TotalMilliseconds:F1} ms") : "-"
         };
 
         _dispatcher.BeginInvoke(() =>
@@ -205,7 +206,7 @@ public partial class CommandConsoleViewModel : ObservableObject, ICommObserver
 
         if (await InvokeManualSendRequestedAsync(payload))
         {
-            target.LastAckMessage = $"Applied ({DateTime.Now:HH:mm:ss})";
+            target.LastAckMessage = string.Create(CultureInfo.InvariantCulture, $"Applied ({DateTime.Now:HH:mm:ss})");
         }
     }
 

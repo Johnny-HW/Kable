@@ -166,7 +166,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void SetNav(string indexStr)
     {
-        if (int.TryParse(indexStr, out int idx))
+        if (int.TryParse(indexStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx))
         {
             SelectedNavIndex = idx;
         }
@@ -216,8 +216,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         int count = PacketCatalog.Count + 1;
         var newItem = new PacketCatalogItem
         {
-            Id = $"CUSTOM_PKT_{count}",
-            Name = $"User Packet {count}",
+            Id = string.Create(CultureInfo.InvariantCulture, $"CUSTOM_PKT_{count}"),
+            Name = string.Create(CultureInfo.InvariantCulture, $"User Packet {count}"),
             Kind = TrafficKind.PeriodicTelemetry,
             CommandPayload = "",
             ResponseTemplate = "{VAL}",

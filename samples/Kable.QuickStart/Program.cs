@@ -18,15 +18,19 @@ public static class Program
 
         // 1. Start a local mock equipment server on loopback
         var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        Console.WriteLine($"[Mock Server] Listening on 127.0.0.1:{port}");
-
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var serverTask = Task.Run(() => RunMockServerAsync(listener, cts.Token));
+        CancellationTokenSource? cts = null;
+        Task? serverTask = null;
 
         try
         {
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            Console.WriteLine($"[Mock Server] Listening on 127.0.0.1:{port}");
+
+            cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var serverToken = cts.Token;
+            serverTask = Task.Run(() => RunMockServerAsync(listener, serverToken));
+
             // 2. Connect using KableSimple (Zero-Boilerplate 3-line facade)
             Console.WriteLine("[KableSimple] Connecting to device...");
             await using var client = await KableSimple.OpenTcpAsync("127.0.0.1", port, ct: cts.Token);
@@ -38,7 +42,7 @@ public static class Program
             client.LineReceived += line =>
             {
                 Console.WriteLine($"[Event Received] {line}");
-                if (line.StartsWith("$EVT:"))
+                if (line.StartsWith("$EVT:", StringComparison.Ordinal))
                 {
                     eventReceivedTcs.TrySetResult(line);
                 }
@@ -65,7 +69,7 @@ public static class Program
             // Await event arrival with timeout
             using var eventTimeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token, eventTimeoutCts.Token);
-            linkedCts.Token.Register(() => eventReceivedTcs.TrySetCanceled());
+            using var reg = linkedCts.Token.Register(() => eventReceivedTcs.TrySetCanceled());
 
             string receivedEvent = await eventReceivedTcs.Task;
             Console.WriteLine($"[Verified Event] {receivedEvent}");
@@ -74,10 +78,20 @@ public static class Program
         }
         finally
         {
-            cts.Cancel();
+            if (cts != null)
+            {
+                await cts.CancelAsync();
+            }
+
             listener.Stop();
-            try { await serverTask; }
-            catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
+            if (serverTask != null)
+            {
+                try { await serverTask; }
+                catch (OperationCanceledException) when (cts?.IsCancellationRequested == true) { }
+            }
+
+            cts?.Dispose();
+            listener.Dispose();
         }
     }
 
@@ -87,8 +101,8 @@ public static class Program
         {
             using var client = await listener.AcceptTcpClientAsync(ct);
             using var stream = client.GetStream();
-            using var reader = new StreamReader(stream, Encoding.ASCII);
-            using var writer = new StreamWriter(stream, Encoding.ASCII) { AutoFlush = true };
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            using var writer = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true) { AutoFlush = true };
 
             while (!ct.IsCancellationRequested)
             {
