@@ -16,8 +16,9 @@
 | Kable.Generators, Kable.ProtocolPack | netstandard2.0, 명령 생성·YAML 정의 |
 | Kable.UI.Wpf | net8.0-windows / net10.0-windows, Windows UI |
 | Kable.SharedMemory | net10.0-windows, Windows 공유 메모리 |
-| Kable.Grpc, Kable.Transport.Ipc | netstandard2.0 / .NET 8 / .NET 10 |
-| Kable.Engine.Disruptor, Kable.Observability.OpenTelemetry | .NET 8 / .NET 10 |
+| Kable.Grpc, Kable.Transport.Ipc, Kable.Security | netstandard2.0 / .NET 8 / .NET 10 |
+| Kable.Observability.OpenTelemetry | .NET 8 / .NET 10 |
+| Kable.Engine.Disruptor | .NET 8 / .NET 10 (내부 실험용, NuGet 제품 패키지로 배포하지 않는다) |
 | Kable.Melsec | .NET 8 / .NET 10, MELSEC SLMP |
 | Kable.EtherNetIp, Kable.S7, Kable.Xgt, Kable.Hsms | .NET 8 / .NET 10, EtherNet/IP CIP · S7comm · LS XGT FEnet · SEMI HSMS/SECS-II |
 | Kable.Host | .NET 10 실행 프로그램. NuGet 제품 패키지로 배포하지 않는다. |

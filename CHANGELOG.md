@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.0.0] - 2026-12-09
+
+### Breaking Changes
+- **IAsyncDisposable-only profile clients**: Removed synchronous `IDisposable` from `IKableProfileClient<TPeriodic, TAperiodic>`, `IKableProfileClient`, and `KableProfileClientBase<TPeriodic>`.
+- **Unified IPC NamedPipe transport**: Consolidated legacy `NamedPipeConnection` and `IpcNamedPipe` types into `Kable.Transport.Ipc` (`IpcNamedPipeConnectionContext`, `IpcNamedPipeClientFactory`, `IpcNamedPipeServerListener`) backed by `StreamConnectionLifetime`.
+- **Extracted `Kable.Security` package**: Moved `PathAndHashLaunchGuard`, `SingleFlightConcurrencyGuard`, and `TokenAuthValidator` (`Kable.Security.Guards`) out of `Kable.Core` into the standalone `Kable.Security` NuGet package.
+- **Consolidated Modbus RTU into `Kable.Modbus`**: Moved `ModbusRtuCodec`, `IKableModbusChannel`, and `KableModbusDeviceChannel` from `Kable`/`Kable.Core` into `Kable.Modbus`.
+- **Unified protocol client contracts**: Added `IsConnected`, `ConnectAsync`, and `DisconnectAsync` to `IMelsecPlcClient` and `IModbusMaster`, along with typed `MelsecException` and `ModbusException` inheriting from `KableException`.
+- **Package & dependency boundaries**: Marked `Kable.Engine.Disruptor` as non-packable (`<IsPackable>false</IsPackable>`) and removed excessive `Kable` project references from `Kable.SharedMemory`, `Kable.Mqtt`, `Kable.OpcUa`, and `Kable.Host`.
+
+### Added
+- **`INumericCorrelationCodec<TMessage>`**: Added zero-allocation `ulong` correlation ID routing fast-path in `Kable.Core`, `ResponseRouter<TMessage>`, and `KableSession<TMessage>`, implemented by `ModbusTcpCodec`, `EtherNetIpCodec`, `HsmsCodec`, and `XgtCodec`.
+- **`IKableError` contract**: Added `IKableError` (`ErrorCode`, `GetLocalizedMessage()`) in `Kable.Core` and implemented it across `KableException` and `DeviceTimeoutException`.
+- **Shared lifecycle & stream helpers**: Extracted `ManagedSessionLifecycle<TMessage>` for industrial protocol clients, `StreamConnectionLifetime` for stream transports, and `SessionLifecycleCoordinator`, `SessionTeardownHelper`, `AlarmInboundChannel<TMessage>`, `SessionStreamMultiplexer<TMessage>`, and `StreamChannelWaiter<TMessage>` in `KableSession`.
+- **Kable.Melsec .NET 8 support**: Multi-targeted `Kable.Melsec` to `net8.0;net10.0` and validated package consumption on both runtimes.
+
+### Changed
+- Replaced `VerifyConcurrentStart.ps1` with cross-platform `tools/release/verify_concurrent_start.py` across CI/publish workflows and `VerifySolution.ps1`.
+- Aligned test project symmetry by relocating `Kable.Modbus`-dependent tests from `Kable.Tests` to `Kable.Modbus.Tests` and adding `Kable.Security.Tests`.
+
+### Fixed
+- Restored synchronous session `CancellationTokenSource` cancellation in `KableSession.Cleanup` to prevent thread-pool starvation deadlocks during teardown.
+
+---
+
 ## [2.0.0] - 2026-12-09
 
 ### Breaking Changes

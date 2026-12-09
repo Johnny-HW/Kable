@@ -1,6 +1,6 @@
 # Modbus RTU 채널 수명과 실패 처리
 
-`KableModbusDeviceChannel`은 Open, 요청, Close를 하나의 비동기 게이트로 직렬화합니다.
+`KableModbusDeviceChannel`은 `Kable.Modbus` 패키지에 속하며, Open, 요청, Close를 하나의 비동기 게이트로 직렬화합니다.
 요청 timeout은 게이트 대기까지 포함하며 `Timeout.InfiniteTimeSpan`을 허용합니다.
 송신 전 취소나 잘못된 timeout은 기존 연결에 영향을 주지 않습니다.
 
@@ -21,4 +21,4 @@ Close/Dispose는 진행 중 연결 시도와 I/O를 취소하고 정리를 기�
 실패 후 `IsOpen`은 false입니다. 다시 사용할 때는 `OpenAsync`로 새 연결을 얻습니다.
 연결 팩토리는 매 연결마다 새 컨텍스트를 반환해야 합니다. `DisposeAsync` 이후에는
 다시 열 수 없고, 반복 Dispose는 같은 종료 결과를 공유합니다.
-obsolete 동기 Open/Close는 호환성용이며 신규 호출은 비동기 API를 사용합니다.
+Open/Close는 비동기 API(`OpenAsync`, `CloseAsync`)만 제공합니다.

@@ -90,12 +90,28 @@ classDiagram
     class SerialPortConnectionContext {
         -SerialPort _serialPort
     }
-    class NamedPipeConnectionContext {
-        -NamedPipeClientStream _pipe
+    class IpcNamedPipeConnectionContext {
+        -Stream _pipeStream
+        -StreamConnectionLifetime _lifetime
     }
     IConnectionContext <|.. TcpConnectionContext
     IConnectionContext <|.. SerialPortConnectionContext
-    IConnectionContext <|.. NamedPipeConnectionContext
+    IConnectionContext <|.. IpcNamedPipeConnectionContext
+
+    %% Server / Listener Layer (1:N Hosting)
+    class IConnectionListener {
+        <<interface>>
+        +AcceptAsync(CancellationToken ct) ValueTask~IConnectionContext~
+        +Stop() void
+    }
+    class TcpConnectionListener {
+        -Socket _listenSocket
+    }
+    class IpcNamedPipeServerListener {
+        -string _pipeName
+    }
+    IConnectionListener <|.. TcpConnectionListener
+    IConnectionListener <|.. IpcNamedPipeServerListener
 
     %% Codec Layer
     class IProtocolCodec~T~ {

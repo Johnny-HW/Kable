@@ -4,6 +4,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Kable/Kable.csproj" />
     <ProjectReference Include="../../src/Kable.SharedMemory/Kable.SharedMemory.csproj" />
   </ItemGroup>
 </Project>

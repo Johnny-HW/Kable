@@ -90,12 +90,13 @@ classDiagram
     class SerialPortConnectionContext {
         -SerialPort _serialPort
     }
-    class NamedPipeConnectionContext {
-        -NamedPipeClientStream _pipe
+    class IpcNamedPipeConnectionContext {
+        -Stream _pipeStream
+        -StreamConnectionLifetime _lifetime
     }
     IConnectionContext <|.. TcpConnectionContext
     IConnectionContext <|.. SerialPortConnectionContext
-    IConnectionContext <|.. NamedPipeConnectionContext
+    IConnectionContext <|.. IpcNamedPipeConnectionContext
 
     %% Server / Listener Layer (1:N Hosting)
     class IConnectionListener {
