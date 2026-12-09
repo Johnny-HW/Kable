@@ -8,7 +8,14 @@
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization"
              mc:Ignorable="d" 
              d:DesignHeight="650" d:DesignWidth="850">
-    <Grid Background="#FFFFFF">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid Background="{StaticResource KableBgCard}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /> <!-- 1. Toolbar -->
             <RowDefinition Height="1.2*" />  <!-- 2. Telemetry In-Place Grid -->
@@ -17,40 +24,24 @@
         </Grid.RowDefinitions>
 
         <!-- 1. Toolbar -->
-        <Border Grid.Row="0" Background="#F8FAFC" Padding="12,10" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Style="{StaticResource KableToolbarBorderStyle}">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                    <TextBlock Text="{loc:Loc Header_PeriodicTelemetry}" Foreground="#0071E3" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock Text="{loc:Loc Header_PeriodicTelemetry}" Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button Content="{loc:Loc Btn_Pause}" 
                             Command="{Binding TogglePauseCommand}" 
-                            Padding="12,6" Margin="0,0,6,0" Background="#F1F5F9" Foreground="#334155" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand">
-                        <Button.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="8"/>
-                            </Style>
-                        </Button.Resources>
-                    </Button>
+                            Style="{StaticResource KableCompactPillButtonStyle}"
+                            Padding="12,6" Margin="0,0,6,0"/>
                     <Button Content="{loc:Loc Btn_Clear}" 
                             Command="{Binding ClearTelemetryCommand}" 
-                            Padding="12,6" Margin="0,0,12,0" Background="#F1F5F9" Foreground="#64748B" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand">
-                        <Button.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="8"/>
-                            </Style>
-                        </Button.Resources>
-                    </Button>
+                            Style="{StaticResource KableCompactPillButtonStyle}"
+                            Padding="12,6" Margin="0,0,12,0" Foreground="{StaticResource KableTextSecondary}"/>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                    <TextBlock Text="{loc:Loc Lbl_Filter}" Foreground="#64748B" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{loc:Loc Lbl_Filter}" Style="{StaticResource KableFormLabelStyle}" Margin="0,0,8,0"/>
                     <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Width="180" 
-                             Background="#F1F5F9" Foreground="#0F172A" BorderBrush="#E2E8F0" BorderThickness="1" Padding="8,4">
-                        <TextBox.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="8"/>
-                            </Style>
-                        </TextBox.Resources>
-                    </TextBox>
+                             Style="{StaticResource KableCompactTextBoxStyle}"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -60,64 +51,24 @@
                   IsReadOnly="True"
                   Style="{StaticResource IosDataGridStyle}">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="{loc:Loc Col_Parameter}" Binding="{Binding ParameterName}" Width="240">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="FontWeight" Value="Bold"/>
-                            <Setter Property="Foreground" Value="#0F172A"/>
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="{loc:Loc Col_Value}" Binding="{Binding Value}" Width="*">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#0071E3"/>
-                            <Setter Property="FontWeight" Value="Bold"/>
-                            <Setter Property="FontFamily" Value="Consolas, Courier New"/>
-                            <Setter Property="FontSize" Value="13"/>
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="{loc:Loc Col_Unit}" Binding="{Binding Unit}" Width="90">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#64748B"/>
-                            <Setter Property="FontWeight" Value="Medium"/>
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="{loc:Loc Col_Frequency}" Binding="{Binding FrequencyHz, StringFormat='{}{0:F1} Hz'}" Width="130">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#D97706"/>
-                            <Setter Property="HorizontalAlignment" Value="Right"/>
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                            <Setter Property="Margin" Value="0,0,16,0"/>
-                            <Setter Property="FontWeight" Value="Bold"/>
-                            <Setter Property="FontFamily" Value="Consolas, Courier New"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTextColumn Header="{loc:Loc Col_LastUpdated}" Binding="{Binding LastUpdated}" Width="140">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#94A3B8"/>
-                            <Setter Property="FontFamily" Value="Consolas, Courier New"/>
-                            <Setter Property="VerticalAlignment" Value="Center"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
+                <DataGridTextColumn Header="{loc:Loc Col_Parameter}" Binding="{Binding ParameterName}" Width="240"
+                                    ElementStyle="{StaticResource KableCellBoldPrimaryStyle}"/>
+                <DataGridTextColumn Header="{loc:Loc Col_Value}" Binding="{Binding Value}" Width="*"
+                                    ElementStyle="{StaticResource KableCellMonoBlueBoldStyle}"/>
+                <DataGridTextColumn Header="{loc:Loc Col_Unit}" Binding="{Binding Unit}" Width="90"
+                                    ElementStyle="{StaticResource KableCellUnitSecondaryStyle}"/>
+                <DataGridTextColumn Header="{loc:Loc Col_Frequency}" Binding="{Binding FrequencyHz, StringFormat='{}{0:F1} Hz'}" Width="130"
+                                    ElementStyle="{StaticResource KableCellMonoAmberRightStyle}"/>
+                <DataGridTextColumn Header="{loc:Loc Col_LastUpdated}" Binding="{Binding LastUpdated}" Width="140"
+                                    ElementStyle="{StaticResource KableCellMonoDimStyle}"/>
             </DataGrid.Columns>
         </DataGrid>
 
         <!-- Grid Splitter with subtle grab handle -->
-        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="#E2E8F0" ResizeDirection="Rows" Cursor="SizeNS"/>
+        <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" Background="{StaticResource KableBorderColor}" ResizeDirection="Rows" Cursor="SizeNS"/>
 
         <!-- 3. Reusable Split View: Raw Packet Stream Log & Hex Dump -->
-        <Border Grid.Row="3" Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
             <controls:RawPacketLogStreamView DataContext="{Binding RawLogStream}"/>
         </Border>
     </Grid>

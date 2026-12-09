@@ -64,7 +64,7 @@ public partial class MainViewModel
         Terminal.AlarmList.Alarms.CollectionChanged += (_, _) =>
         {
             int count = Terminal.AlarmList.Alarms.Count;
-            ActiveFaultsSummary = $"{count} Warning, 0 Crit";
+            ActiveFaultsSummary = string.Create(CultureInfo.InvariantCulture, $"{count} Warning, 0 Crit");
         };
     }
 
@@ -84,7 +84,7 @@ public partial class MainViewModel
 
     private async Task HandleManualSendRequestedAsync(string cmd)
     {
-        TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [TX] 수시/설정 명령 송신: {cmd}");
+        TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [TX] 수시/설정 명령 송신: {cmd}"));
         var txBytes = Encoding.UTF8.GetBytes(cmd);
         Terminal.OnPacketTrace(new PacketTraceRecord(
             DateTime.UtcNow,
@@ -106,21 +106,21 @@ public partial class MainViewModel
         {
             var tempItem = PacketCatalog.FirstOrDefault(p => p.Id == "CHAMBER_TEMP");
             if (tempItem != null) tempItem.SimulatedBaseValue = targetTemp;
-            echoResp = $"ACK: TEMP_TARGET UPDATED TO {targetTemp:F1}°C";
+            echoResp = string.Create(CultureInfo.InvariantCulture, $"ACK: TEMP_TARGET UPDATED TO {targetTemp:F1}°C");
         }
         else if (cmd.StartsWith("SET PRESS_LIMIT=", StringComparison.OrdinalIgnoreCase) &&
                  double.TryParse(cmd["SET PRESS_LIMIT=".Length..], CultureInfo.InvariantCulture, out double pressLimit))
         {
             var pressItem = PacketCatalog.FirstOrDefault(p => p.Id == "LINE_PRESSURE");
             if (pressItem != null) pressItem.SimulatedBaseValue = pressLimit;
-            echoResp = $"ACK: PRESS_LIMIT UPDATED TO {pressLimit:F1} kPa";
+            echoResp = string.Create(CultureInfo.InvariantCulture, $"ACK: PRESS_LIMIT UPDATED TO {pressLimit:F1} kPa");
         }
         else if (cmd.StartsWith("SET FLOW_OFFSET=", StringComparison.OrdinalIgnoreCase) &&
                  double.TryParse(cmd["SET FLOW_OFFSET=".Length..], CultureInfo.InvariantCulture, out double flowOffset))
         {
             var flowItem = PacketCatalog.FirstOrDefault(p => p.Id == "FLOW_RATE");
             if (flowItem != null) flowItem.SimulatedBaseValue = Math.Round(12.5 + flowOffset, 2);
-            echoResp = $"ACK: FLOW_OFFSET APPLIED ({flowOffset:F1} mL/min)";
+            echoResp = string.Create(CultureInfo.InvariantCulture, $"ACK: FLOW_OFFSET APPLIED ({flowOffset:F1} mL/min)");
         }
         else
         {
@@ -148,7 +148,9 @@ public partial class MainViewModel
             LiveChamberTemp = $"{val} {(string.IsNullOrWhiteSpace(unit) ? "°C" : unit)}";
             if (double.TryParse(val, NumberStyles.Any, CultureInfo.InvariantCulture, out double tVal))
             {
-                LiveChamberThermalStatus = tVal > 60.0 ? $"Warning • {tVal:F1}°C" : $"Normal • {tVal:F1}°C";
+                LiveChamberThermalStatus = tVal > 60.0
+                    ? string.Create(CultureInfo.InvariantCulture, $"Warning • {tVal:F1}°C")
+                    : string.Create(CultureInfo.InvariantCulture, $"Normal • {tVal:F1}°C");
                 LiveChamberThermalProgress = Math.Clamp((tVal / 120.0) * 100.0, 0, 100);
             }
         }
@@ -158,7 +160,7 @@ public partial class MainViewModel
             LiveLinePressure = $"{val} {(string.IsNullOrWhiteSpace(unit) ? "kPa" : unit)}";
             if (double.TryParse(val, NumberStyles.Any, CultureInfo.InvariantCulture, out double pVal))
             {
-                LiveVacuumSealPa = $"{pVal / 8.0:F1} Pa";
+                LiveVacuumSealPa = string.Create(CultureInfo.InvariantCulture, $"{pVal / 8.0:F1} Pa");
                 LiveVacuumProgress = Math.Clamp((pVal / 150.0) * 100.0, 0, 100);
             }
         }
@@ -215,9 +217,9 @@ public partial class MainViewModel
     [RelayCommand]
     public async Task RunLiveTestAsync()
     {
-        TestStatus = $"⚡ [실제 진단] {Profile.Transport} 네트워크 링크 핸드셰이크 진행 중...";
+        TestStatus = string.Create(CultureInfo.InvariantCulture, $"⚡ [실제 진단] {Profile.Transport} 네트워크 링크 핸드셰이크 진행 중...");
         TestResultColor = "#F9E2AF";
-        TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] {Profile.Transport} 실제 연결 시도 시작");
+        TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] {Profile.Transport} 실제 연결 시도 시작"));
 
         var sw = Stopwatch.StartNew();
 
@@ -227,7 +229,7 @@ public partial class MainViewModel
             {
                 string portName = Profile.PortName;
                 int baudRate = Profile.BaudRate;
-                TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] COM 포트 열기 시도: {portName} ({baudRate} bps)");
+                TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] COM 포트 열기 시도: {portName} ({baudRate} bps)"));
                 await Task.Run(() =>
                 {
                     using var serial = new SerialPort(portName, baudRate);
@@ -235,20 +237,20 @@ public partial class MainViewModel
                     serial.Close();
                 });
                 sw.Stop();
-                TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] COM 포트 열기 성공 ({sw.Elapsed.TotalMilliseconds:F2}ms)");
+                TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] COM 포트 열기 성공 ({sw.Elapsed.TotalMilliseconds:F2}ms)"));
 
-                TestStatus = $"🟢 [LIVE 성공] 시리얼 포트 '{portName}' 열기 성공 (RTT: {sw.Elapsed.TotalMilliseconds:F2}ms)";
+                TestStatus = string.Create(CultureInfo.InvariantCulture, $"🟢 [LIVE 성공] 시리얼 포트 '{portName}' 열기 성공 (RTT: {sw.Elapsed.TotalMilliseconds:F2}ms)");
                 TestResultColor = "#A6E3A1";
             }
             else if (Profile.Transport == TransportType.NamedPipe)
             {
-                TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] Named Pipe 확인: \\\\.\\pipe\\{Profile.PipeName}");
+                TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] Named Pipe 확인: \\\\.\\pipe\\{Profile.PipeName}"));
                 bool exists = _fileService.NamedPipeExists(Profile.PipeName);
                 sw.Stop();
 
                 if (exists)
                 {
-                    TestStatus = $"🟢 [LIVE 성공] Named Pipe '{Profile.PipeName}' 서버 인스턴스 확인 완료 ({sw.Elapsed.TotalMilliseconds:F2}ms)";
+                    TestStatus = string.Create(CultureInfo.InvariantCulture, $"🟢 [LIVE 성공] Named Pipe '{Profile.PipeName}' 서버 인스턴스 확인 완료 ({sw.Elapsed.TotalMilliseconds:F2}ms)");
                     TestResultColor = "#A6E3A1";
                 }
                 else
@@ -268,23 +270,23 @@ public partial class MainViewModel
                     targetPort = uri.Port > 0 ? uri.Port : 4840;
                 }
 
-                TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] TCP 소켓 연결 시도: {targetHost}:{targetPort}");
+                TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] TCP 소켓 연결 시도: {targetHost}:{targetPort}"));
                 using var client = new TcpClient();
                 using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(Math.Max(1500, Profile.TimeoutMs)));
 
                 await client.ConnectAsync(targetHost, targetPort, cts.Token);
                 sw.Stop();
 
-                TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] TCP 3-way 핸드셰이크 성공: RTT={sw.Elapsed.TotalMilliseconds:F2}ms");
-                TestStatus = $"🟢 [LIVE 성공] {Profile.Transport} 엔드포인트({targetHost}:{targetPort}) 연결 성공 (RTT: {sw.Elapsed.TotalMilliseconds:F2}ms)";
+                TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [LIVE] TCP 3-way 핸드셰이크 성공: RTT={sw.Elapsed.TotalMilliseconds:F2}ms"));
+                TestStatus = string.Create(CultureInfo.InvariantCulture, $"🟢 [LIVE 성공] {Profile.Transport} 엔드포인트({targetHost}:{targetPort}) 연결 성공 (RTT: {sw.Elapsed.TotalMilliseconds:F2}ms)");
                 TestResultColor = "#A6E3A1";
             }
         }
         catch (Exception ex)
         {
             sw.Stop();
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [LIVE 오류] {ex.GetType().Name}: {ex.Message}");
-            TestStatus = $"🔴 [LIVE 실패] 연결 불가: {ex.Message} ({sw.Elapsed.TotalMilliseconds:F1}ms)";
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [LIVE 오류] {ex.GetType().Name}: {ex.Message}"));
+            TestStatus = string.Create(CultureInfo.InvariantCulture, $"🔴 [LIVE 실패] 연결 불가: {ex.Message} ({sw.Elapsed.TotalMilliseconds:F1}ms)");
             TestResultColor = "#F38BA8";
         }
     }

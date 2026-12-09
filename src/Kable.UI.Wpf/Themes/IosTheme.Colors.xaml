@@ -9,6 +9,7 @@
 
     <SolidColorBrush x:Key="KableWhite" Color="#FFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableBgDark" Color="#F8FAFC" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableBgCanvas" Color="#FAFAFC" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableBgCard" Color="#FFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableBgAltRow" Color="#FAFAFA" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableBgInput" Color="#F1F5F9" po:Freeze="True"/>
@@ -22,21 +23,50 @@
     <SolidColorBrush x:Key="KableTextMuted" Color="#475569" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableTextSecondary" Color="#64748B" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableTextDim" Color="#94A3B8" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTextOnAccentWarm" Color="#11111B" po:Freeze="True"/>
 
     <SolidColorBrush x:Key="KableAccentBlue" Color="#0071E3" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentBlueHover" Color="#0077ED" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentBluePressed" Color="#005BB5" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentBlueDark" Color="#1E40AF" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentBlueDeep" Color="#1D4ED8" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentBlueSoft" Color="#EFF6FF" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentBlueSoftBorder" Color="#BFDBFE" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentSkySoft" Color="#E0F2FE" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentSkyText" Color="#0369A1" po:Freeze="True"/>
+
     <SolidColorBrush x:Key="KableAccentGreen" Color="#34C759" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentGreenSoft" Color="#F0FDF4" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentGreenSoftBorder" Color="#BBF7D0" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentGreenText" Color="#166534" po:Freeze="True"/>
+
     <SolidColorBrush x:Key="KableAccentYellow" Color="#FF9F0A" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentOrange" Color="#FF9500" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentOrangeSoftBorder" Color="#FED7AA" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentAmber" Color="#D97706" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentAmberDark" Color="#B45309" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentAmberDeep" Color="#92400E" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentAmberSoft" Color="#FFFBEB" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableBannerAmberBg" Color="#FFFDF7" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentWarningSoft" Color="#FEF3C7" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentWarningSoftBorder" Color="#FDE68A" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentWarningButton" Color="#F9E2AF" po:Freeze="True"/>
+
     <SolidColorBrush x:Key="KableAccentRed" Color="#FF3B30" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentDanger" Color="#DC2626" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentDangerSoft" Color="#FEF2F2" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableAccentDangerSoftBorder" Color="#FCA5A5" po:Freeze="True"/>
     <SolidColorBrush x:Key="KableAccentRose" Color="#E11D48" po:Freeze="True"/>
+
+    <SolidColorBrush x:Key="KableTrafficCloseBg" Color="#FF5F56" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficCloseBorder" Color="#E0443E" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficCloseGlyph" Color="#4D0000" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficMinBg" Color="#FFBD2E" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficMinBorder" Color="#DEA123" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficMinGlyph" Color="#664400" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficMaxBg" Color="#27C93F" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficMaxBorder" Color="#1AAB29" po:Freeze="True"/>
+    <SolidColorBrush x:Key="KableTrafficMaxGlyph" Color="#004D00" po:Freeze="True"/>
 
     <!-- BooleanToVisibilityConverter -->
     <BooleanToVisibilityConverter x:Key="BoolToVis"/>

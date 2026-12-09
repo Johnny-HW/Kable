@@ -4,6 +4,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Text;
 using System.Threading;
 using System.Threading.Channels;
@@ -51,7 +52,7 @@ public sealed class TelemetryItemModel : ObservableObject
     internal DateTime LastReceivedUtc;
 }
 
-public partial class TelemetryStreamViewModel : ObservableObject, ICommObserver, IDisposable
+public sealed partial class TelemetryStreamViewModel : ObservableObject, ICommObserver, IDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly ConcurrentDictionary<string, TelemetryItemModel> _itemsMap = new(StringComparer.OrdinalIgnoreCase);
@@ -107,10 +108,10 @@ public partial class TelemetryStreamViewModel : ObservableObject, ICommObserver,
         }
 
         string paramName = !string.IsNullOrEmpty(trace.Tag) ? trace.Tag : trace.DeviceId;
-        string valueStr = trace.ParsedText ?? $"{trace.RawBytes.Length} bytes";
+        string valueStr = trace.ParsedText ?? string.Create(CultureInfo.InvariantCulture, $"{trace.RawBytes.Length} bytes");
         string unit = ResolveUnit(paramName, valueStr, trace.RawBytes);
         var now = DateTime.UtcNow;
-        string formattedTime = now.ToLocalTime().ToString("HH:mm:ss.fff");
+        string formattedTime = now.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
         long generation = Volatile.Read(ref _clearGeneration);
 
         if (_itemsMap.TryGetValue(paramName, out var existing))

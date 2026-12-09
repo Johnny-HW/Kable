@@ -22,27 +22,24 @@
         </Grid.RowDefinitions>
 
         <!-- 1. Context Sub-Header Bar (Breadcrumbs & Target Engine) -->
-        <Border Grid.Row="0" Background="#FFFFFF" CornerRadius="14" Padding="14,10" Margin="0,0,0,10" BorderBrush="#E2E8F0" BorderThickness="1">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.04" Color="#000000"/>
-            </Border.Effect>
+        <Border Grid.Row="0" Style="{StaticResource KableSurfaceCardStyle}" CornerRadius="14" Padding="14,10" Margin="0,0,0,10">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{loc:Loc CodeGen_BreadcrumbPrefix}" FontSize="11" Foreground="#64748B"/>
-                    <Border Background="#F1F5F9" CornerRadius="6" Padding="6,2" Margin="0,0,8,0">
-                        <TextBlock Text="{loc:Loc CodeGen_TitleBadge}" FontSize="11" FontWeight="Bold" Foreground="#0F172A"/>
+                    <TextBlock Text="{loc:Loc CodeGen_BreadcrumbPrefix}" FontSize="11" Foreground="{StaticResource KableTextSecondary}"/>
+                    <Border Background="{StaticResource KableBgInput}" CornerRadius="6" Padding="6,2" Margin="0,0,8,0">
+                        <TextBlock Text="{loc:Loc CodeGen_TitleBadge}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource KableTextPrimary}"/>
                     </Border>
-                    <Border Background="#EFF6FF" CornerRadius="6" Padding="6,2" Margin="0,0,6,0">
-                        <TextBlock Text="{loc:Loc CodeGen_PackBadge}" FontSize="10" FontWeight="SemiBold" Foreground="#0071E3"/>
+                    <Border Style="{StaticResource KableSoftBluePillStyle}" Margin="0,0,6,0">
+                        <TextBlock Text="{loc:Loc CodeGen_PackBadge}" Style="{StaticResource KableSmallAccentTextStyle}"/>
                     </Border>
-                    <Border Background="#F0FDF4" CornerRadius="6" Padding="6,2">
-                        <TextBlock Text="{loc:Loc CodeGen_ZeroAllocBadge}" FontSize="10" FontWeight="SemiBold" Foreground="#34C759"/>
+                    <Border Background="{StaticResource KableAccentGreenSoft}" CornerRadius="6" Padding="6,2">
+                        <TextBlock Text="{loc:Loc CodeGen_ZeroAllocBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableAccentGreen}"/>
                     </Border>
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="8,3" Margin="0,0,8,0">
-                        <TextBlock Text="{loc:Loc CodeGen_LangBadge}" FontSize="10" FontWeight="Bold" Foreground="#64748B"/>
+                    <Border Background="{StaticResource KableBgDark}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" CornerRadius="8" Padding="8,3" Margin="0,0,8,0">
+                        <TextBlock Text="{loc:Loc CodeGen_LangBadge}" Style="{StaticResource KableSmallUpperLabelStyle}"/>
                     </Border>
                     <Button Content="{loc:Loc Btn_Refresh}" Command="{Binding UpdateStructCodePreviewCommand}" 
                             Style="{StaticResource IosSecondaryButtonStyle}" Padding="12,4"/>
@@ -59,10 +56,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left Pane: Struct Memory Field Map (Zero-GC Layout Inspection) -->
-            <Border Grid.Column="0" Background="#FFFFFF" CornerRadius="16" BorderBrush="#E2E8F0" BorderThickness="1" Padding="14">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.05" Color="#000000"/>
-                </Border.Effect>
+            <Border Grid.Column="0" Style="{StaticResource KableSurfaceCardStyle}" Padding="14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -72,9 +66,9 @@
 
                     <DockPanel Grid.Row="0" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{loc:Loc CodeGen_MemoryMapHeader}" FontSize="11" FontWeight="Bold" Foreground="#1E40AF"/>
-                            <Border Background="#EFF6FF" CornerRadius="6" Padding="6,2" Margin="8,0,0,0">
-                                <TextBlock Text="{loc:Loc CodeGen_TotalBytes}" FontSize="10" FontWeight="SemiBold" Foreground="#0071E3"/>
+                            <TextBlock Text="{loc:Loc CodeGen_MemoryMapHeader}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource KableAccentBlueDark}"/>
+                            <Border Style="{StaticResource KableSoftBluePillStyle}" Margin="8,0,0,0">
+                                <TextBlock Text="{loc:Loc CodeGen_TotalBytes}" Style="{StaticResource KableSmallAccentTextStyle}"/>
                             </Border>
                         </StackPanel>
                     </DockPanel>
@@ -82,91 +76,88 @@
                     <!-- Memory Layout Card Deck -->
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                            <Border Style="{StaticResource KableMemoryFieldCardStyle}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field0_Offset}" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                        <TextBlock Text="{loc:Loc CodeGen_Field0_Name}" FontSize="12" FontWeight="Bold" Foreground="#0F172A" FontFamily="Consolas, -apple-system"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field0_Offset}" Style="{StaticResource KableMicroLabelBoldStyle}"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field0_Name}" Style="{StaticResource KableMonoFieldValueStyle}"/>
                                     </StackPanel>
-                                    <Border DockPanel.Dock="Right" Background="#EFF6FF" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field0_Tag}" FontSize="10" FontWeight="Bold" Foreground="#0071E3" FontFamily="Consolas"/>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource KableSoftBluePillStyle}">
+                                        <TextBlock Text="{loc:Loc CodeGen_Field0_Tag}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource KableAccentBlue}" FontFamily="Consolas"/>
                                     </Border>
                                 </DockPanel>
                             </Border>
 
-                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                            <Border Style="{StaticResource KableMemoryFieldCardStyle}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field1_Offset}" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                        <TextBlock Text="{loc:Loc CodeGen_Field1_Name}" FontSize="12" FontWeight="Bold" Foreground="#0F172A" FontFamily="Consolas, -apple-system"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field1_Offset}" Style="{StaticResource KableMicroLabelBoldStyle}"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field1_Name}" Style="{StaticResource KableMonoFieldValueStyle}"/>
                                     </StackPanel>
-                                    <Border DockPanel.Dock="Right" Background="#F1F5F9" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field1_Tag}" FontSize="10" FontWeight="SemiBold" Foreground="#64748B" FontFamily="Consolas"/>
+                                    <Border DockPanel.Dock="Right" Background="{StaticResource KableBgInput}" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
+                                        <TextBlock Text="{loc:Loc CodeGen_Field1_Tag}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableTextSecondary}" FontFamily="Consolas"/>
                                     </Border>
                                 </DockPanel>
                             </Border>
 
-                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                            <Border Style="{StaticResource KableMemoryFieldCardStyle}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field2_Offset}" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                        <TextBlock Text="{loc:Loc CodeGen_Field2_Name}" FontSize="12" FontWeight="Bold" Foreground="#0F172A" FontFamily="Consolas, -apple-system"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field2_Offset}" Style="{StaticResource KableMicroLabelBoldStyle}"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field2_Name}" Style="{StaticResource KableMonoFieldValueStyle}"/>
                                     </StackPanel>
-                                    <Border DockPanel.Dock="Right" Background="#EFF6FF" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field_Ieee754}" FontSize="10" FontWeight="SemiBold" Foreground="#0071E3" FontFamily="Consolas"/>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource KableSoftBluePillStyle}">
+                                        <TextBlock Text="{loc:Loc CodeGen_Field_Ieee754}" Style="{StaticResource KableMonoTagBlueStyle}"/>
                                     </Border>
                                 </DockPanel>
                             </Border>
 
-                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                            <Border Style="{StaticResource KableMemoryFieldCardStyle}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field3_Offset}" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                        <TextBlock Text="{loc:Loc CodeGen_Field3_Name}" FontSize="12" FontWeight="Bold" Foreground="#0F172A" FontFamily="Consolas, -apple-system"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field3_Offset}" Style="{StaticResource KableMicroLabelBoldStyle}"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field3_Name}" Style="{StaticResource KableMonoFieldValueStyle}"/>
                                     </StackPanel>
-                                    <Border DockPanel.Dock="Right" Background="#EFF6FF" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field_Ieee754}" FontSize="10" FontWeight="SemiBold" Foreground="#0071E3" FontFamily="Consolas"/>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource KableSoftBluePillStyle}">
+                                        <TextBlock Text="{loc:Loc CodeGen_Field_Ieee754}" Style="{StaticResource KableMonoTagBlueStyle}"/>
                                     </Border>
                                 </DockPanel>
                             </Border>
 
-                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="10" Margin="0,0,0,6">
+                            <Border Style="{StaticResource KableMemoryFieldCardStyle}">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field4_Offset}" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                        <TextBlock Text="{loc:Loc CodeGen_Field4_Name}" FontSize="12" FontWeight="Bold" Foreground="#0F172A" FontFamily="Consolas, -apple-system"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field4_Offset}" Style="{StaticResource KableMicroLabelBoldStyle}"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field4_Name}" Style="{StaticResource KableMonoFieldValueStyle}"/>
                                     </StackPanel>
-                                    <Border DockPanel.Dock="Right" Background="#EFF6FF" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field_Ieee754}" FontSize="10" FontWeight="SemiBold" Foreground="#0071E3" FontFamily="Consolas"/>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource KableSoftBluePillStyle}">
+                                        <TextBlock Text="{loc:Loc CodeGen_Field_Ieee754}" Style="{StaticResource KableMonoTagBlueStyle}"/>
                                     </Border>
                                 </DockPanel>
                             </Border>
 
-                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="10">
+                            <Border Style="{StaticResource KableMemoryFieldCardStyle}" Margin="0">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field5_Offset}" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                        <TextBlock Text="{loc:Loc CodeGen_Field5_Name}" FontSize="12" FontWeight="Bold" Foreground="#0F172A" FontFamily="Consolas, -apple-system"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field5_Offset}" Style="{StaticResource KableMicroLabelBoldStyle}"/>
+                                        <TextBlock Text="{loc:Loc CodeGen_Field5_Name}" Style="{StaticResource KableMonoFieldValueStyle}"/>
                                     </StackPanel>
-                                    <Border DockPanel.Dock="Right" Background="#F0FDF4" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
-                                        <TextBlock Text="{loc:Loc CodeGen_Field5_Tag}" FontSize="10" FontWeight="Bold" Foreground="#166534" FontFamily="Consolas"/>
+                                    <Border DockPanel.Dock="Right" Background="{StaticResource KableAccentGreenSoft}" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
+                                        <TextBlock Text="{loc:Loc CodeGen_Field5_Tag}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource KableAccentGreenText}" FontFamily="Consolas"/>
                                     </Border>
                                 </DockPanel>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <Border Grid.Row="2" Background="#F1F5F9" CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
-                        <TextBlock Text="{loc:Loc CodeGen_ZeroAllocFootnote}" FontSize="10" Foreground="#334155" FontWeight="Medium"/>
+                    <Border Grid.Row="2" Background="{StaticResource KableBgInput}" CornerRadius="8" Padding="10,6" Margin="0,8,0,0">
+                        <TextBlock Text="{loc:Loc CodeGen_ZeroAllocFootnote}" FontSize="10" Foreground="{StaticResource KableTextDark}" FontWeight="Medium"/>
                     </Border>
                 </Grid>
             </Border>
 
             <!-- Right Pane: C# Zero-GC Generated Driver Code Card -->
-            <Border Grid.Column="2" Background="#FFFFFF" CornerRadius="16" BorderBrush="#E2E8F0" BorderThickness="1" Padding="14">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.05" Color="#000000"/>
-                </Border.Effect>
+            <Border Grid.Column="2" Style="{StaticResource KableSurfaceCardStyle}" Padding="14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -174,14 +165,14 @@
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{loc:Loc CodeGen_DriverHeader}" FontSize="11" FontWeight="Bold" Foreground="#0071E3"/>
-                            <Border Background="#EFF6FF" CornerRadius="6" Padding="6,2" Margin="8,0,0,0">
-                                <TextBlock Text="{loc:Loc CodeGen_SpanInliningBadge}" FontSize="10" FontWeight="SemiBold" Foreground="#0071E3"/>
+                            <TextBlock Text="{loc:Loc CodeGen_DriverHeader}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource KableAccentBlue}"/>
+                            <Border Style="{StaticResource KableSoftBluePillStyle}" Margin="8,0,0,0">
+                                <TextBlock Text="{loc:Loc CodeGen_SpanInliningBadge}" Style="{StaticResource KableSmallAccentTextStyle}"/>
                             </Border>
                         </StackPanel>
                     </DockPanel>
                     <TextBox Grid.Row="1" Text="{Binding GeneratedCSharpPreview}" 
-                             Background="#F8FAFC" Foreground="#0F172A" FontFamily="Consolas, Courier New" FontSize="12" 
+                             Background="{StaticResource KableBgDark}" Foreground="{StaticResource KableTextPrimary}" FontFamily="Consolas, Courier New" FontSize="12" 
                              BorderThickness="0" Padding="14" IsReadOnly="True" VerticalScrollBarVisibility="Auto">
                         <TextBox.Resources>
                             <Style TargetType="Border">
@@ -194,10 +185,7 @@
         </Grid>
 
         <!-- 3. Bottom Action Bar Card -->
-        <Border Grid.Row="2" Background="#FFFFFF" CornerRadius="16" Padding="18,12" BorderBrush="#E2E8F0" BorderThickness="1">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.06" Color="#000000"/>
-            </Border.Effect>
+        <Border Grid.Row="2" Style="{StaticResource KableSurfaceCardStyle}" Padding="18,12">
             <DockPanel>
                 <TextBlock Text="{loc:Loc CodeGen_FooterDesc}" 
                            Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" FontWeight="Medium" FontSize="12"/>

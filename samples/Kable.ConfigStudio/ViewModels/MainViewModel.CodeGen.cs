@@ -1,6 +1,7 @@
 namespace Kable.ConfigStudio.ViewModels;
 
 using System;
+using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
@@ -15,41 +16,41 @@ public partial class MainViewModel
     {
         TestStatus = "🔬 [오프라인 시뮬레이션] 가상 루프백 패킷 검증 중...";
         TestResultColor = "#89B4FA";
-        TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] {Profile.Transport} 시뮬레이션 프레임 인코딩/디코딩 테스트");
+        TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] {Profile.Transport} 시뮬레이션 프레임 인코딩/디코딩 테스트"));
 
         await Task.Delay(100);
 
         if (Profile.Transport == TransportType.ModbusTcp)
         {
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] MBAP Header 생성 (UnitId={Profile.ModbusUnitId})");
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] TX: [00 01 00 00 00 06 {Profile.ModbusUnitId:X2} 03 {Profile.ModbusTestRegister >> 8:X2} {Profile.ModbusTestRegister & 0xFF:X2} 00 02]");
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] RX: [00 01 00 00 00 07 {Profile.ModbusUnitId:X2} 03 04 04 D2 16 2E] (Mock Regs: [1234, 5678])");
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] MBAP Header 생성 (UnitId={Profile.ModbusUnitId})"));
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] TX: [00 01 00 00 00 06 {Profile.ModbusUnitId:X2} 03 {Profile.ModbusTestRegister >> 8:X2} {Profile.ModbusTestRegister & 0xFF:X2} 00 02]"));
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] RX: [00 01 00 00 00 07 {Profile.ModbusUnitId:X2} 03 04 04 D2 16 2E] (Mock Regs: [1234, 5678])"));
             TestStatus = "🔷 [MOCK 성공] Modbus-TCP FC03 코덱 규격 검증 완료 (가상 루프백)";
         }
         else if (Profile.Transport == TransportType.MelsecSlmp)
         {
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] SLMP 3E Binary 프레임 빌드 (Net={Profile.MelsecNetworkNo}, PC={Profile.MelsecPcNo}, Dev={Profile.MelsecDevice})");
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] TX: [50 00 00 FF FF 03 00 0C 00 10 00 01 04 00 00 E8 03 00 A8 02 00]");
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] RX: [D0 00 00 FF FF 03 00 06 00 00 00 D2 04 2E 16] (EndCode: 0000 OK)");
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] SLMP 3E Binary 프레임 빌드 (Net={Profile.MelsecNetworkNo}, PC={Profile.MelsecPcNo}, Dev={Profile.MelsecDevice})"));
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] TX: [50 00 00 FF FF 03 00 0C 00 10 00 01 04 00 00 E8 03 00 A8 02 00]"));
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] RX: [D0 00 00 FF FF 03 00 06 00 00 00 D2 04 2E 16] (EndCode: 0000 OK)"));
             TestStatus = "🔷 [MOCK 성공] 미쓰비시 SLMP 3E 코덱 규격 검증 완료 (가상 루프백)";
         }
         else if (Profile.Transport == TransportType.Mqtt)
         {
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] MQTT Publish 패킷 구성: ClientId='{Profile.MqttClientId}', Topic='{Profile.MqttTopicPrefix}/test'");
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] Payload: {{\"client\":\"{Profile.MqttClientId}\",\"value\":100.0}}");
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] PUBACK 시뮬레이션 수신 완료");
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] MQTT Publish 패킷 구성: ClientId='{Profile.MqttClientId}', Topic='{Profile.MqttTopicPrefix}/test'"));
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] Payload: {{\"client\":\"{Profile.MqttClientId}\",\"value\":100.0}}"));
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] PUBACK 시뮬레이션 수신 완료"));
             TestStatus = "🔷 [MOCK 성공] MQTT 텔레메트리 직렬화 규격 검증 완료 (가상 루프백)";
         }
         else if (Profile.Transport == TransportType.OpcUa)
         {
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] OPC UA ReadRequest 구성: NodeId='{Profile.OpcNodeId}'");
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] ReadResponse: StatusCode=Good, Value='NORMAL_OPERATING'");
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] OPC UA ReadRequest 구성: NodeId='{Profile.OpcNodeId}'"));
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] ReadResponse: StatusCode=Good, Value='NORMAL_OPERATING'"));
             TestStatus = "🔷 [MOCK 성공] OPC UA 노드 데이터 모델 규격 검증 완료 (가상 루프백)";
         }
         else
         {
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] {Profile.Transport} 기본 프레임 에코 시뮬레이션 성공");
-            TestStatus = $"🔷 [MOCK 성공] {Profile.Transport} 가상 루프백 테스트 완료";
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [MOCK] {Profile.Transport} 기본 프레임 에코 시뮬레이션 성공"));
+            TestStatus = string.Create(CultureInfo.InvariantCulture, $"🔷 [MOCK 성공] {Profile.Transport} 가상 루프백 테스트 완료");
         }
 
         var cmdTx = Encoding.UTF8.GetBytes($"READ_CONFIG {Profile.DeviceName}");
@@ -57,10 +58,11 @@ public partial class MainViewModel
             DateTime.UtcNow, PacketDirection.Tx, TrafficKind.AperiodicCommand,
             "REQ_CFG", cmdTx, $"READ_CONFIG {Profile.DeviceName}", TimeSpan.Zero, LogLevel.Information, Profile.DeviceName));
 
-        var cmdRx = Encoding.UTF8.GetBytes($"CONFIG_DATA STATUS=READY;BAUD={Profile.BaudRate}");
+        string configData = string.Create(CultureInfo.InvariantCulture, $"CONFIG_DATA STATUS=READY;BAUD={Profile.BaudRate}");
+        var cmdRx = Encoding.UTF8.GetBytes(configData);
         Terminal.OnPacketTrace(new PacketTraceRecord(
             DateTime.UtcNow, PacketDirection.Rx, TrafficKind.AperiodicCommand,
-            "RESP_CFG", cmdRx, $"CONFIG_DATA STATUS=READY;BAUD={Profile.BaudRate}", TimeSpan.FromMilliseconds(12.4), LogLevel.Information, Profile.DeviceName));
+            "RESP_CFG", cmdRx, configData, TimeSpan.FromMilliseconds(12.4), LogLevel.Information, Profile.DeviceName));
 
         var telBytes1 = Encoding.UTF8.GetBytes("TEMP: 24.8 C");
         Terminal.OnPacketTrace(new PacketTraceRecord(
@@ -85,69 +87,69 @@ public partial class MainViewModel
     {
         var sb = new StringBuilder();
         sb.AppendLine("# Kable Communication Configuration");
-        sb.AppendLine($"# Generated by Kable.ConfigStudio on {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"# Generated by Kable.ConfigStudio on {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine();
         sb.AppendLine("[device]");
-        sb.AppendLine($"name = \"{Profile.DeviceName}\"");
-        sb.AppendLine($"description = \"{Profile.Description}\"");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"name = \"{Profile.DeviceName}\"");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"description = \"{Profile.Description}\"");
         sb.AppendLine();
         sb.AppendLine("[transport]");
-        sb.AppendLine($"type = \"{Profile.Transport}\"");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"type = \"{Profile.Transport}\"");
 
         switch (Profile.Transport)
         {
             case TransportType.Serial:
-                sb.AppendLine($"port_name = \"{Profile.PortName}\"");
-                sb.AppendLine($"baud_rate = {Profile.BaudRate}");
-                sb.AppendLine($"data_bits = {Profile.DataBits}");
-                sb.AppendLine($"parity = \"{Profile.Parity}\"");
-                sb.AppendLine($"stop_bits = \"{Profile.StopBits}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"port_name = \"{Profile.PortName}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"baud_rate = {Profile.BaudRate}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"data_bits = {Profile.DataBits}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"parity = \"{Profile.Parity}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"stop_bits = \"{Profile.StopBits}\"");
                 break;
 
             case TransportType.Tcp:
-                sb.AppendLine($"host = \"{Profile.HostIp}\"");
-                sb.AppendLine($"port = {Profile.TcpPort}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"host = \"{Profile.HostIp}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"port = {Profile.TcpPort}");
                 break;
 
             case TransportType.NamedPipe:
-                sb.AppendLine($"pipe_name = \"{Profile.PipeName}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"pipe_name = \"{Profile.PipeName}\"");
                 break;
 
             case TransportType.ModbusTcp:
-                sb.AppendLine($"host = \"{Profile.HostIp}\"");
-                sb.AppendLine($"port = {Profile.TcpPort}");
-                sb.AppendLine($"default_unit_id = {Profile.ModbusUnitId}");
-                sb.AppendLine($"test_register = {Profile.ModbusTestRegister}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"host = \"{Profile.HostIp}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"port = {Profile.TcpPort}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"default_unit_id = {Profile.ModbusUnitId}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"test_register = {Profile.ModbusTestRegister}");
                 break;
 
             case TransportType.MelsecSlmp:
-                sb.AppendLine($"host = \"{Profile.HostIp}\"");
-                sb.AppendLine($"port = {Profile.TcpPort}");
-                sb.AppendLine($"network_no = {Profile.MelsecNetworkNo}");
-                sb.AppendLine($"pc_no = {Profile.MelsecPcNo}");
-                sb.AppendLine($"default_device = \"{Profile.MelsecDevice}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"host = \"{Profile.HostIp}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"port = {Profile.TcpPort}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"network_no = {Profile.MelsecNetworkNo}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"pc_no = {Profile.MelsecPcNo}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"default_device = \"{Profile.MelsecDevice}\"");
                 break;
 
             case TransportType.Mqtt:
-                sb.AppendLine($"host = \"{Profile.HostIp}\"");
-                sb.AppendLine($"port = {Profile.TcpPort}");
-                sb.AppendLine($"client_id = \"{Profile.MqttClientId}\"");
-                sb.AppendLine($"topic_prefix = \"{Profile.MqttTopicPrefix}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"host = \"{Profile.HostIp}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"port = {Profile.TcpPort}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"client_id = \"{Profile.MqttClientId}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"topic_prefix = \"{Profile.MqttTopicPrefix}\"");
                 break;
 
             case TransportType.OpcUa:
-                sb.AppendLine($"endpoint_url = \"{Profile.OpcEndpointUrl}\"");
-                sb.AppendLine($"node_id = \"{Profile.OpcNodeId}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"endpoint_url = \"{Profile.OpcEndpointUrl}\"");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"node_id = \"{Profile.OpcNodeId}\"");
                 sb.AppendLine("auto_accept_certificates = false");
                 break;
         }
 
         sb.AppendLine();
         sb.AppendLine("[protocol]");
-        sb.AppendLine($"codec = \"{Profile.Codec}\"");
-        sb.AppendLine($"router = \"{Profile.Router}\"");
-        sb.AppendLine($"timeout_ms = {Profile.TimeoutMs}");
-        sb.AppendLine($"heartbeat_interval_ms = {Profile.HeartbeatIntervalMs}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"codec = \"{Profile.Codec}\"");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"router = \"{Profile.Router}\"");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"timeout_ms = {Profile.TimeoutMs}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"heartbeat_interval_ms = {Profile.HeartbeatIntervalMs}");
 
         GeneratedTomlPreview = sb.ToString();
 
@@ -155,7 +157,7 @@ public partial class MainViewModel
         var csSb = new StringBuilder();
         csSb.AppendLine("// <auto-generated>");
         csSb.AppendLine("// Kable Zero-GC Hotpath Driver Implementation");
-        csSb.AppendLine($"// Generated for device: {Profile.DeviceName} on {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        csSb.AppendLine(CultureInfo.InvariantCulture, $"// Generated for device: {Profile.DeviceName} on {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         csSb.AppendLine("// </auto-generated>");
         csSb.AppendLine("using System;");
         csSb.AppendLine("using System.Buffers;");
@@ -166,8 +168,8 @@ public partial class MainViewModel
         csSb.AppendLine("namespace Kable.Generated.HardwareDrivers;");
         csSb.AppendLine();
         csSb.AppendLine("/// <summary>");
-        csSb.AppendLine($"/// High-speed Zero-GC codec for {Profile.DeviceName}");
-        csSb.AppendLine($"/// Transport: {Profile.Transport} | Codec: {Profile.Codec}");
+        csSb.AppendLine(CultureInfo.InvariantCulture, $"/// High-speed Zero-GC codec for {Profile.DeviceName}");
+        csSb.AppendLine(CultureInfo.InvariantCulture, $"/// Transport: {Profile.Transport} | Codec: {Profile.Codec}");
         csSb.AppendLine("/// </summary>");
         csSb.AppendLine("[StructLayout(LayoutKind.Sequential, Pack = 1)]");
         csSb.AppendLine($"public readonly struct {safeStructPrefix}TelemetryPacket");
@@ -213,13 +215,13 @@ public partial class MainViewModel
 
             TestStatus = $"💾 C# 드라이버 구조체 파일 저장 완료: {filePath}";
             TestResultColor = "#A6E3A1";
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [SAVE] C# Zero-GC 구조체 파일 기록 완료: {filePath}");
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [SAVE] C# Zero-GC 구조체 파일 기록 완료: {filePath}"));
         }
         catch (Exception ex)
         {
             TestStatus = $"🔴 저장 실패: {ex.Message}";
             TestResultColor = "#F38BA8";
-            TraceLog.Add($"[{DateTime.Now:HH:mm:ss.fff}] [SAVE 오류] {ex.Message}");
+            TraceLog.Add(string.Create(CultureInfo.InvariantCulture, $"[{DateTime.Now:HH:mm:ss.fff}] [SAVE 오류] {ex.Message}"));
         }
     }
 

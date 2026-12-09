@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -18,7 +19,7 @@ using Kable.Observability;
 using Kable.UI.Wpf.Services;
 using Kable.UI.Wpf.ViewModels;
 
-public partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserver, IDisposable
+public sealed partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserver, IDisposable
 {
     private readonly Dispatcher _dispatcher;
     private readonly int _maxLogCount;
@@ -88,7 +89,7 @@ public partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserv
         if (Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _isPausedSnapshot) != 0) return;
 
         var raw = trace.RawBytes.ToArray();
-        string ascii = trace.ParsedText ?? Encoding.ASCII.GetString(raw).Replace("\r", "\\r").Replace("\n", "\\n");
+        string ascii = trace.ParsedText ?? Encoding.ASCII.GetString(raw).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
         string filter = Volatile.Read(ref _filterSnapshot);
 
         if (filter.Length > 0 &&
@@ -102,14 +103,14 @@ public partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserv
         var model = new PacketDisplayModel
         {
             SequenceNo = trace.SequenceNo,
-            Timestamp = trace.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff"),
+            Timestamp = trace.TimestampUtc.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture),
             Direction = trace.Direction == PacketDirection.Tx ? "TX ➡" : "RX ⬅",
             DeviceId = trace.DeviceId,
             Kind = trace.Tag.Length > 0 ? trace.Tag : trace.Kind.ToString(),
             Length = raw.Length,
             AsciiPreview = ascii,
             HexDump = HexDumpFormatter.Format(raw),
-            LatencyMs = trace.Latency > TimeSpan.Zero ? $"{trace.Latency.TotalMilliseconds:F1} ms" : "-"
+            LatencyMs = trace.Latency > TimeSpan.Zero ? string.Create(CultureInfo.InvariantCulture, $"{trace.Latency.TotalMilliseconds:F1} ms") : "-"
         };
 
         _pendingPackets.Enqueue(model);
@@ -167,9 +168,9 @@ public partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserv
         void Apply()
         {
             ConnectionState = metrics.State;
-            RttText = metrics.LastRttMs > 0 ? $"{metrics.LastRttMs:F1} ms (avg {metrics.AvgRttMs:F1})" : "- ms";
-            PacketCounterText = $"TX: {metrics.TotalTxPackets:N0} / RX: {metrics.TotalRxPackets:N0}";
-            ErrorRateText = $"Err: {metrics.ErrorRatePercentage:F2}% ({metrics.ErrorPackets:N0})";
+            RttText = metrics.LastRttMs > 0 ? string.Create(CultureInfo.InvariantCulture, $"{metrics.LastRttMs:F1} ms (avg {metrics.AvgRttMs:F1})") : "- ms";
+            PacketCounterText = string.Create(CultureInfo.InvariantCulture, $"TX: {metrics.TotalTxPackets:N0} / RX: {metrics.TotalRxPackets:N0}");
+            ErrorRateText = string.Create(CultureInfo.InvariantCulture, $"Err: {metrics.ErrorRatePercentage:F2}% ({metrics.ErrorPackets:N0})");
 
             StateBadgeColor = metrics.State switch
             {
@@ -225,7 +226,7 @@ public partial class RawPacketLogStreamViewModel : ObservableObject, ICommObserv
 
             if (!string.IsNullOrEmpty(savedPath))
             {
-                StatusMessage = $"Saved {Packets.Count} packets to {Path.GetFileName(savedPath)}";
+                StatusMessage = string.Create(CultureInfo.InvariantCulture, $"Saved {Packets.Count} packets to {Path.GetFileName(savedPath)}");
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)

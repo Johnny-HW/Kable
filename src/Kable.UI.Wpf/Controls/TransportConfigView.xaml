@@ -16,10 +16,10 @@
 
     <Border Style="{StaticResource IosCardBorderStyle}">
         <StackPanel>
-            <TextBlock Text="{loc:Loc Header_TransportSelection}" FontWeight="Bold" FontSize="15" Foreground="{StaticResource KableAccentBlue}" Margin="0,0,0,14"/>
+            <TextBlock Text="{loc:Loc Header_TransportSelection}" Style="{StaticResource KableSectionTitleStyle}"/>
             
             <!-- Transport Segmented Pill Radio Group -->
-            <Border Background="#F8FAFC" CornerRadius="14" Padding="6" Margin="0,0,0,16">
+            <Border Background="{StaticResource KableBgDark}" CornerRadius="14" Padding="6" Margin="0,0,0,16">
                 <WrapPanel Orientation="Horizontal">
                     <RadioButton GroupName="TransportSelection" Content="{loc:Loc Transport_Serial}" Style="{StaticResource TransportRadioBtn}" IsChecked="{Binding IsSerial, Mode=OneWay}" Command="{Binding SelectTransportCommand}" CommandParameter="{x:Static models:TransportType.Serial}"/>
                     <RadioButton GroupName="TransportSelection" Content="{loc:Loc Transport_Tcp}" Style="{StaticResource TransportRadioBtn}" IsChecked="{Binding IsTcp, Mode=OneWay}" Command="{Binding SelectTransportCommand}" CommandParameter="{x:Static models:TransportType.Tcp}"/>
@@ -32,11 +32,11 @@
             </Border>
 
             <!-- Serial Specific Settings -->
-            <Border Background="#F8FAFC" CornerRadius="12" Padding="16" Visibility="{Binding IsSerial, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsSerial, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,10">
-                        <TextBlock Text="{loc:Loc Lbl_SerialPort}" Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" FontWeight="Medium"/>
-                        <Button Content="{loc:Loc Btn_RefreshPorts}" Command="{Binding RefreshComPortsCommand}" DockPanel.Dock="Right" Padding="12,6" Background="#E2E8F0" Foreground="{StaticResource KableAccentBlue}" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0"/>
+                        <TextBlock Text="{loc:Loc Lbl_SerialPort}" Style="{StaticResource KableFormLabelStyle}"/>
+                        <Button Content="{loc:Loc Btn_RefreshPorts}" Command="{Binding RefreshComPortsCommand}" DockPanel.Dock="Right" Padding="12,6" Background="{StaticResource KableBgHover}" Foreground="{StaticResource KableAccentBlue}" FontWeight="SemiBold" Cursor="Hand" BorderThickness="0"/>
                     </DockPanel>
                     <ComboBox Style="{StaticResource IosComboBoxStyle}" ItemsSource="{Binding DetectedComPorts}" SelectedItem="{Binding Profile.PortName}" Margin="0,0,0,10"/>
 
@@ -54,39 +54,39 @@
             </Border>
 
             <!-- TCP Specific Settings -->
-            <Border Background="#F8FAFC" CornerRadius="12" Padding="16" Visibility="{Binding IsTcp, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsTcp, Converter={StaticResource BoolToVis}}">
                 <UniformGrid Columns="2">
                     <StackPanel Margin="0,0,8,0">
-                        <TextBlock Text="{loc:Loc Lbl_Host}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{loc:Loc Lbl_Host}" Style="{StaticResource KableFieldLabelStyle}"/>
                         <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                     </StackPanel>
                     <StackPanel Margin="8,0,0,0">
-                        <TextBlock Text="{loc:Loc Lbl_Port}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{loc:Loc Lbl_Port}" Style="{StaticResource KableFieldLabelStyle}"/>
                         <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                     </StackPanel>
                 </UniformGrid>
             </Border>
 
             <!-- Modbus-TCP Settings -->
-            <Border Background="#F8FAFC" CornerRadius="12" Padding="16" Visibility="{Binding IsModbusTcp, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsModbusTcp, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <UniformGrid Columns="2" Margin="0,0,0,10">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusServerIp}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_ModbusServerIp}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                         <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusTcpPort}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_ModbusTcpPort}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                     </UniformGrid>
                     <UniformGrid Columns="2">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusUnitId}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_ModbusUnitId}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.ModbusUnitId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                         <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusTestRegister}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_ModbusTestRegister}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.ModbusTestRegister, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                     </UniformGrid>
@@ -94,29 +94,29 @@
             </Border>
 
             <!-- Melsec SLMP Settings -->
-            <Border Background="#F8FAFC" CornerRadius="12" Padding="16" Visibility="{Binding IsMelsecSlmp, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsMelsecSlmp, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <UniformGrid Columns="2" Margin="0,0,0,10">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecHostIp}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MelsecHostIp}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                         <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecPort}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MelsecPort}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                     </UniformGrid>
                     <UniformGrid Columns="3">
                         <StackPanel Margin="0,0,6,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecNetworkNo}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MelsecNetworkNo}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.MelsecNetworkNo, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                         <StackPanel Margin="4,0,4,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecPcNo}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MelsecPcNo}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.MelsecPcNo, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                         <StackPanel Margin="6,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecTargetDevice}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MelsecTargetDevice}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.MelsecDevice, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                     </UniformGrid>
@@ -124,25 +124,25 @@
             </Border>
 
             <!-- MQTT Settings -->
-            <Border Background="#F8FAFC" CornerRadius="12" Padding="16" Visibility="{Binding IsMqtt, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsMqtt, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <UniformGrid Columns="2" Margin="0,0,0,10">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttBrokerHost}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MqttBrokerHost}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                         <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttPort}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MqttPort}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                     </UniformGrid>
                     <UniformGrid Columns="2">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttClientId}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MqttClientId}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.MqttClientId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                         <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttTopicPrefix}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Loc Lbl_MqttTopicPrefix}" Style="{StaticResource KableFieldLabelStyle}"/>
                             <TextBox Text="{Binding Profile.MqttTopicPrefix, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                         </StackPanel>
                     </UniformGrid>
@@ -150,19 +150,19 @@
             </Border>
 
             <!-- OPC UA Settings -->
-            <Border Background="#F8FAFC" CornerRadius="12" Padding="16" Visibility="{Binding IsOpcUa, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsOpcUa, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc Lbl_OpcEndpointUrl}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                    <TextBlock Text="{loc:Loc Lbl_OpcEndpointUrl}" Style="{StaticResource KableFieldLabelStyle}"/>
                     <TextBox Text="{Binding Profile.OpcEndpointUrl, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}" Margin="0,0,0,10"/>
-                    <TextBlock Text="{loc:Loc Lbl_OpcTargetNodeId}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                    <TextBlock Text="{loc:Loc Lbl_OpcTargetNodeId}" Style="{StaticResource KableFieldLabelStyle}"/>
                     <TextBox Text="{Binding Profile.OpcNodeId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                 </StackPanel>
             </Border>
 
             <!-- Named Pipe Settings -->
-            <Border Background="#F8FAFC" CornerRadius="12" Padding="16" Visibility="{Binding IsNamedPipe, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsNamedPipe, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc Lbl_PipeName}" Foreground="{StaticResource KableTextSecondary}" Margin="0,0,0,6"/>
+                    <TextBlock Text="{loc:Loc Lbl_PipeName}" Style="{StaticResource KableFieldLabelStyle}"/>
                     <TextBox Text="{Binding Profile.PipeName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
                 </StackPanel>
             </Border>

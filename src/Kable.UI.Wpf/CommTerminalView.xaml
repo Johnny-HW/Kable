@@ -7,22 +7,29 @@
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization"
              mc:Ignorable="d" 
              d:DesignHeight="600" d:DesignWidth="900">
-    <Grid Background="#FFFFFF">
-        <TabControl Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid Background="{StaticResource KableBgCard}">
+        <TabControl Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
             <TabControl.Resources>
                 <Style TargetType="TabItem">
-                    <Setter Property="Background" Value="#F8FAFC"/>
-                    <Setter Property="Foreground" Value="#64748B"/>
+                    <Setter Property="Background" Value="{StaticResource KableBgDark}"/>
+                    <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                     <Setter Property="Padding" Value="16,10"/>
                     <Setter Property="Margin" Value="0,0,4,0"/>
                     <Setter Property="BorderThickness" Value="0"/>
                     <Style.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#FFFFFF"/>
-                            <Setter Property="Foreground" Value="#0071E3"/>
+                            <Setter Property="Background" Value="{StaticResource KableBgCard}"/>
+                            <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
                             <Setter Property="BorderThickness" Value="0,2,0,0"/>
-                            <Setter Property="BorderBrush" Value="#0071E3"/>
+                            <Setter Property="BorderBrush" Value="{StaticResource KableAccentBlue}"/>
                         </Trigger>
                     </Style.Triggers>
                 </Style>

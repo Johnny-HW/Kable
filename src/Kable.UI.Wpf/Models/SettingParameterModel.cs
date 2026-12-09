@@ -1,5 +1,6 @@
 namespace Kable.UI.Wpf.Models;
 
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 public partial class SettingParameterModel : ObservableObject
@@ -38,10 +39,10 @@ public partial class SettingParameterModel : ObservableObject
     public int RawValue => (int)Math.Round(Value * ScaleFactor);
 
     // 자동 환산된 16진수 Hex 포맷 (예: 0x01C2)
-    public string HexRawValue => $"0x{RawValue:X4}";
+    public string HexRawValue => string.Create(CultureInfo.InvariantCulture, $"0x{RawValue:X4}");
 
     // 자동 환산된 전송 프로토콜 페이로드 미리보기
-    public string ConvertedPayloadPreview => $"{CommandPrefix}={Value:F1} (Raw: {HexRawValue} / {RawValue})";
+    public string ConvertedPayloadPreview => string.Create(CultureInfo.InvariantCulture, $"{CommandPrefix}={Value:F1} (Raw: {HexRawValue} / {RawValue})");
 
     partial void OnValueChanged(double value)
     {
@@ -50,7 +51,7 @@ public partial class SettingParameterModel : ObservableObject
         OnPropertyChanged(nameof(ConvertedPayloadPreview));
     }
 
-    public string BuildPayload() => $"{CommandPrefix}={Value:F1} RAW={HexRawValue}";
+    public string BuildPayload() => string.Create(CultureInfo.InvariantCulture, $"{CommandPrefix}={Value:F1} RAW={HexRawValue}");
 
     /// <summary>
     /// Kable.Core의 순수 CommandDefinition 불변 구조체로부터 파라미터 제어 모델 생성

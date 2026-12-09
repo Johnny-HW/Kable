@@ -110,7 +110,7 @@ public sealed class VirtualDeviceSimulator : IDisposable, IAsyncDisposable
 
         if (cts != null)
         {
-            try { cts.Cancel(); }
+            try { await cts.CancelAsync().ConfigureAwait(false); }
             catch (ObjectDisposedException) { }
         }
 

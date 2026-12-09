@@ -4,6 +4,7 @@
         <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.Colors.xaml"/>
         <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.Buttons.xaml"/>
         <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.DataGrid.xaml"/>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.Cards.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- iOS Style Card Border (Clean White Elevation) -->

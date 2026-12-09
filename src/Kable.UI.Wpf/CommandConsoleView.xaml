@@ -11,11 +11,12 @@
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
                 <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/DataTemplates.CommandConsole.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Background="#FFFFFF">
+    <Grid Background="{StaticResource KableBgCard}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /> <!-- 1. Compact Unified Top Toolbar -->
             <RowDefinition Height="*" />     <!-- 2. Master-Detail Work Area (Left: Commands, Right: Log & Hex) -->
@@ -23,50 +24,26 @@
         </Grid.RowDefinitions>
 
         <!-- 1. Compact Unified Top Toolbar -->
-        <Border Grid.Row="0" Background="#F8FAFC" Padding="14,8" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Style="{StaticResource KableToolbarBorderStyle}" Padding="14,8">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <TextBlock Text="{loc:Loc Header_CommandConsole}" Foreground="#0071E3" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                    <Border Background="#E0F2FE" CornerRadius="6" Padding="6,2" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Loc Header_CommandSubTitle}" Foreground="#0369A1" FontSize="11" FontWeight="SemiBold"/>
+                    <TextBlock Text="{loc:Loc Header_CommandConsole}" Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <Border Background="{StaticResource KableAccentSkySoft}" CornerRadius="6" Padding="6,2" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <TextBlock Text="{loc:Loc Header_CommandSubTitle}" Foreground="{StaticResource KableAccentSkyText}" FontSize="11" FontWeight="SemiBold"/>
                     </Border>
                     <Button Content="{loc:Loc Btn_Pause}" Command="{Binding TogglePauseCommand}" 
-                            Padding="12,5" Margin="0,0,6,0" Background="#F1F5F9" Foreground="#334155" FontWeight="SemiBold" FontSize="11" BorderThickness="0" Cursor="Hand">
-                        <Button.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="6"/>
-                            </Style>
-                        </Button.Resources>
-                    </Button>
+                            Style="{StaticResource KableCompactPillButtonStyle}" Margin="0,0,6,0"/>
                     <Button Content="{loc:Loc Btn_Clear}" Command="{Binding ClearLogsCommand}" 
-                            Padding="12,5" Margin="0,0,8,0" Background="#F1F5F9" Foreground="#64748B" FontWeight="SemiBold" FontSize="11" BorderThickness="0" Cursor="Hand">
-                        <Button.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="6"/>
-                            </Style>
-                        </Button.Resources>
-                    </Button>
+                            Style="{StaticResource KableCompactPillButtonStyle}" Margin="0,0,8,0" Foreground="{StaticResource KableTextSecondary}"/>
                     <Button Content="{loc:Loc Btn_ExportLog}" Command="{Binding ExportToFileCommand}" 
-                            Padding="12,5" Margin="0,0,12,0" Background="#EFF6FF" Foreground="#0071E3" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand">
-                        <Button.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="6"/>
-                            </Style>
-                        </Button.Resources>
-                    </Button>
+                            Style="{StaticResource KableCompactPillButtonStyle}" Margin="0,0,12,0" Background="{StaticResource KableAccentBlueSoft}" Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold"/>
                 </StackPanel>
 
                 <!-- Right: Packet Log Quick Filter -->
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <TextBlock Text="{loc:Loc Lbl_Filter}" Foreground="#64748B" FontSize="11" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="{loc:Loc Lbl_Filter}" Foreground="{StaticResource KableTextSecondary}" FontSize="11" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Width="160" 
-                             Background="#FFFFFF" Foreground="#0F172A" BorderBrush="#CBD5E1" BorderThickness="1" Padding="8,4" FontSize="11">
-                        <TextBox.Resources>
-                            <Style TargetType="Border">
-                                <Setter Property="CornerRadius" Value="6"/>
-                            </Style>
-                        </TextBox.Resources>
-                    </TextBox>
+                             Style="{StaticResource KableCompactTextBoxStyle}" Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderHighlight}"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -83,7 +60,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- LEFT PANE: Searchable Command Panel -->
-            <Border Grid.Column="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="0,0,1,0">
+            <Border Grid.Column="0" Background="{StaticResource KableBgDark}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/> <!-- Search & Filter Bar -->
@@ -91,25 +68,19 @@
                     </Grid.RowDefinitions>
 
                     <!-- Command Search Box -->
-                    <Border Grid.Row="0" Background="#FFFFFF" Padding="12,10" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1">
+                    <Border Grid.Row="0" Background="{StaticResource KableBgCard}" Padding="12,10" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,0,0,1">
                         <StackPanel>
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="{loc:Loc Header_CommandPresets}" FontWeight="Bold" FontSize="12" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Loc Header_CommandPresets}" Style="{StaticResource KableCardTitleTextStyle}" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding FilteredSettingParameters.Count, StringFormat='{}{0} items'}" 
-                                           DockPanel.Dock="Right" Foreground="#64748B" FontSize="11" VerticalAlignment="Center"/>
+                                           DockPanel.Dock="Right" Foreground="{StaticResource KableTextSecondary}" FontSize="11" VerticalAlignment="Center"/>
                             </DockPanel>
                             <Grid>
                                 <TextBox Text="{Binding CommandSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                         Background="#F1F5F9" Foreground="#0F172A" BorderBrush="#CBD5E1" BorderThickness="1" Padding="28,6,8,6" FontSize="12">
-                                     <TextBox.Resources>
-                                         <Style TargetType="Border">
-                                             <Setter Property="CornerRadius" Value="8"/>
-                                         </Style>
-                                     </TextBox.Resources>
-                                 </TextBox>
-                                <TextBlock Text="🔍" Foreground="#94A3B8" VerticalAlignment="Center" Margin="8,0,0,0" IsHitTestVisible="False"/>
+                                         Style="{StaticResource KableCompactTextBoxStyle}" BorderBrush="{StaticResource KableBorderHighlight}" Padding="28,6,8,6" FontSize="12"/>
+                                <TextBlock Text="🔍" Foreground="{StaticResource KableTextDim}" VerticalAlignment="Center" Margin="8,0,0,0" IsHitTestVisible="False"/>
                                 <TextBlock Text="{loc:Loc Lbl_SearchCommands}" 
-                                           Foreground="#94A3B8" VerticalAlignment="Center" Margin="30,0,0,0" IsHitTestVisible="False" FontSize="11">
+                                           Foreground="{StaticResource KableTextDim}" VerticalAlignment="Center" Margin="30,0,0,0" IsHitTestVisible="False" FontSize="11">
                                      <TextBlock.Style>
                                          <Style TargetType="TextBlock">
                                              <Setter Property="Visibility" Value="Collapsed"/>
@@ -134,7 +105,7 @@
             </Border>
 
             <!-- SPLITTER -->
-            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#E2E8F0" ResizeDirection="Columns" Cursor="SizeWE"/>
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="{StaticResource KableBorderColor}" ResizeDirection="Columns" Cursor="SizeWE"/>
 
             <!-- RIGHT PANE: Packet List (Top) + Hex Dump (Bottom) -->
             <Grid Grid.Column="2">
@@ -148,21 +119,21 @@
                 <controls:PacketLogGrid Grid.Row="0"/>
 
                 <!-- Row Splitter -->
-                <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" Background="#E2E8F0" ResizeDirection="Rows" Cursor="SizeNS"/>
+                <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" Background="{StaticResource KableBorderColor}" ResizeDirection="Rows" Cursor="SizeNS"/>
 
                 <!-- Hex Dump / Inspector -->
-                <Border Grid.Row="2" Background="#F8FAFC" Padding="10" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+                <Border Grid.Row="2" Background="{StaticResource KableBgDark}" Padding="10" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <DockPanel Grid.Row="0" Margin="0,0,0,4">
-                            <TextBlock Text="{loc:Loc Header_HexInspectorByte}" FontWeight="Bold" FontSize="11" Foreground="#475569"/>
-                            <TextBlock Text="{Binding SelectedPacket.Length, StringFormat='Total: {0} Bytes'}" DockPanel.Dock="Right" FontSize="10" Foreground="#94A3B8"/>
+                            <TextBlock Text="{loc:Loc Header_HexInspectorByte}" FontWeight="Bold" FontSize="11" Foreground="{StaticResource KableTextMuted}"/>
+                            <TextBlock Text="{Binding SelectedPacket.Length, StringFormat='Total: {0} Bytes'}" DockPanel.Dock="Right" FontSize="10" Foreground="{StaticResource KableTextDim}"/>
                         </DockPanel>
                         <TextBox Grid.Row="1" Text="{Binding SelectedPacket.HexDump, Mode=OneWay, FallbackValue='Select a packet from the list to inspect byte details.'}" 
-                                 FontFamily="Consolas, Courier New" FontSize="12" Foreground="#0F172A"
+                                 FontFamily="Consolas, Courier New" FontSize="12" Foreground="{StaticResource KableTextPrimary}"
                                  Background="Transparent" BorderThickness="0"
                                  IsReadOnly="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
                     </Grid>
@@ -171,27 +142,16 @@
         </Grid>
 
         <!-- 3. Manual Command Injection Bar -->
-        <Border Grid.Row="2" Background="#FFFFFF" Padding="12,8" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{StaticResource KableBgCard}" Padding="12,8" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
             <DockPanel>
-                <TextBlock Text="{loc:Loc Lbl_ManualSend}" FontWeight="Bold" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock Text="{loc:Loc Lbl_ManualSend}" FontWeight="Bold" FontSize="11" Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <Button Content="{loc:Loc Btn_SendManual}" Command="{Binding SendManualCommandCommand}" 
+                        Style="{StaticResource KableCompactPillButtonStyle}"
                         DockPanel.Dock="Right" Padding="14,6" Margin="8,0,0,0"
-                        Background="#0071E3" Foreground="White" FontWeight="SemiBold" FontSize="11" BorderThickness="0" Cursor="Hand">
-                    <Button.Resources>
-                        <Style TargetType="Border">
-                            <Setter Property="CornerRadius" Value="6"/>
-                        </Style>
-                    </Button.Resources>
-                </Button>
+                        Background="{StaticResource KableAccentBlue}" Foreground="{StaticResource KableWhite}"/>
                 <TextBox Text="{Binding ManualCommandText, UpdateSourceTrigger=PropertyChanged}" 
-                         Background="#F1F5F9" Foreground="#0F172A" BorderBrush="#E2E8F0" BorderThickness="1" Padding="8,5"
-                         FontFamily="Consolas, Courier New" FontSize="12">
-                    <TextBox.Resources>
-                        <Style TargetType="Border">
-                            <Setter Property="CornerRadius" Value="6"/>
-                        </Style>
-                    </TextBox.Resources>
-                </TextBox>
+                         Style="{StaticResource KableCompactTextBoxStyle}" Padding="8,5"
+                         FontFamily="Consolas, Courier New" FontSize="12"/>
             </DockPanel>
         </Border>
     </Grid>

@@ -156,4 +156,48 @@
         </Style.Triggers>
     </Style>
 
+    <Style x:Key="KableCellBoldPrimaryStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+    <Style x:Key="KableCellSemiBoldBodyStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource KableTextBody}"/>
+    </Style>
+
+    <Style x:Key="KableCellUnitSecondaryStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+
+    <Style x:Key="KableCellNumericRightBlueStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+        <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="Margin" Value="0,0,12,0"/>
+    </Style>
+
+    <Style x:Key="KableCellNumericRightPrimaryStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="Margin" Value="0,0,12,0"/>
+    </Style>
+
+    <Style x:Key="KableCellMonoBlueBoldStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
+        <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="FontSize" Value="13"/>
+    </Style>
+
+    <Style x:Key="KableCellMonoAmberRightStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
+        <Setter Property="Foreground" Value="{StaticResource KableAccentAmber}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="Margin" Value="0,0,16,0"/>
+    </Style>
+
+    <Style x:Key="KableCellMonoDimStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
+        <Setter Property="Foreground" Value="{StaticResource KableTextDim}"/>
+    </Style>
+
 </ResourceDictionary>
