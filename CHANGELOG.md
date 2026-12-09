@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.0.1] - 2026-12-09
+
+### Fixed
+- **FIFO semaphore disposal race**: Guarded `ResponseRouter<TMessage>` FIFO `SemaphoreSlim` acquisition/release and `KableSession` FIFO request unwinding against `ObjectDisposedException` when concurrent `DisposeAsync()` completes before queued/active request continuations finish `EndFifo()`.
+
+---
+
 ## [3.0.0] - 2026-12-09
 
 ### Breaking Changes

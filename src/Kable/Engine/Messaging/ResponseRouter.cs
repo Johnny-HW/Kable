@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Codecs;
+using Kable.Exceptions;
 
 internal readonly struct CidReservation<TMessage> : IEquatable<CidReservation<TMessage>>
 {
@@ -48,6 +49,7 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
     private readonly FifoRequestSlot<TMessage> _fifoSlot;
     private readonly CidSlotPool<TMessage> _cidPool;
     private Exception? _terminalReason;
+    private int _disposed;
 
     internal ResponseRouter(IProtocolCodec<TMessage> codec, TimeProvider? timeProvider = null, Action? onFifoAbort = null)
     {
@@ -68,13 +70,31 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
         return false;
     }
 
-    internal bool TryAcquireFifoFast() => _fifo.Wait(0);
+    internal bool TryAcquireFifoFast()
+    {
+        if (Volatile.Read(ref _disposed) != 0) throw new DeviceDisconnectedException("Session has been disposed.");
+        try { return _fifo.Wait(0); }
+        catch (ObjectDisposedException ex) { throw new DeviceDisconnectedException("Session has been disposed.", ex); }
+    }
 
-    internal Task WaitForFifoAsync(CancellationToken ct) => _fifo.WaitAsync(ct);
+    internal async Task WaitForFifoAsync(CancellationToken ct)
+    {
+        if (Volatile.Read(ref _disposed) != 0) throw new DeviceDisconnectedException("Session has been disposed.");
+        try { await _fifo.WaitAsync(ct).ConfigureAwait(false); }
+        catch (ObjectDisposedException ex) { throw new DeviceDisconnectedException("Session has been disposed.", ex); }
+    }
 
     internal FifoRequestSlot<TMessage> BeginFifo(TimeSpan timeout, CancellationToken callerCt, bool abortAsyncOnCancel = false)
     {
-        _fifoSlot.Begin(timeout, callerCt, abortAsyncOnCancel);
+        if (Volatile.Read(ref _disposed) != 0) throw new DeviceDisconnectedException("Session has been disposed.");
+        try
+        {
+            _fifoSlot.Begin(timeout, callerCt, abortAsyncOnCancel);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            throw new DeviceDisconnectedException("Session has been disposed.", ex);
+        }
         var reason = Volatile.Read(ref _terminalReason);
         if (reason != null) _fifoSlot.TryFail(reason);
         return _fifoSlot;
@@ -83,7 +103,11 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
     internal FifoSlotOutcome EndFifo()
     {
         var outcome = _fifoSlot.End();
-        _fifo.Release();
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            try { _fifo.Release(); }
+            catch (ObjectDisposedException) { /* Concurrent DisposeAsync tore down the router while unwinding. */ }
+        }
         return outcome;
     }
 
@@ -175,6 +199,7 @@ internal sealed class ResponseRouter<TMessage> : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _fifoSlot.Dispose();
         _cidPool.Dispose();
         _fifo.Dispose();

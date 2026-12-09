@@ -84,15 +84,33 @@ public sealed partial class KableSession<TMessage>
         if (!_responses.TryAcquireFifoFast())
         {
             using var timeoutCts = CreateRequestDeadline(timeout);
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+            CancellationTokenSource linkedCts;
             try
             {
-                await _responses.WaitForFifoAsync(linkedCts.Token).ConfigureAwait(false);
+                linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token, _lifecycle.SessionToken);
             }
-            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+            catch (ObjectDisposedException ex)
             {
                 _healthTracker.RecordError(1);
-                throw CreateTimeoutError(request, timeout);
+                throw new DeviceDisconnectedException("Hardware connection has been disconnected.", ex);
+            }
+
+            using (linkedCts)
+            {
+                try
+                {
+                    await _responses.WaitForFifoAsync(linkedCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+                {
+                    _healthTracker.RecordError(1);
+                    throw CreateTimeoutError(request, timeout);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    _healthTracker.RecordError(1);
+                    throw new DeviceDisconnectedException("Hardware connection has been disconnected.");
+                }
             }
         }
 
@@ -183,6 +201,12 @@ public sealed partial class KableSession<TMessage>
             {
                 _healthTracker.RecordError(1);
                 throw new DeviceDisconnectedException("Hardware connection has been disconnected.", cce);
+            }
+
+            if (ex is ObjectDisposedException ode && !IsConnected)
+            {
+                _healthTracker.RecordError(1);
+                throw new DeviceDisconnectedException("Session has been disposed.", ode);
             }
 
             System.Diagnostics.Debug.WriteLine($"[KableSession] FIFO request faulted: {ex.Message}");
