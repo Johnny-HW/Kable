@@ -40,7 +40,11 @@ public sealed partial class SharedMemoryServerListener
             try
             {
                 if (_active != null) await _active.DisposeAsync().ConfigureAwait(false);
+#if !NETSTANDARD2_0
+                if (_pending != null) await _pending.DisposeAsync().ConfigureAwait(false);
+#else
                 _pending?.Dispose();
+#endif
             }
             finally
             {

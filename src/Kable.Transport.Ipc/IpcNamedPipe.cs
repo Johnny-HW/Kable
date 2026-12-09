@@ -55,11 +55,18 @@ public sealed class IpcNamedPipeConnectionContext : IConnectionContext
         {
             if (_isDisposed != 0) return;
             _isDisposed = 1;
-            try { _cts.Cancel(); }
-            catch (Exception error) { cancellationError = error; }
         }
         try
         {
+            try
+            {
+#if !NETSTANDARD2_0
+                await _cts.CancelAsync().ConfigureAwait(false);
+#else
+                _cts.Cancel();
+#endif
+            }
+            catch (Exception error) { cancellationError = error; }
             try { await Input.CompleteAsync().ConfigureAwait(false); } catch (Exception) { /* PipeReader already completed */ }
             try { await Output.CompleteAsync().ConfigureAwait(false); } catch (Exception) { /* PipeWriter already completed */ }
 #if NETSTANDARD2_0
@@ -116,7 +123,11 @@ public sealed class IpcNamedPipeClientFactory : IConnectionFactory
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[IpcNamedPipeConnectionFactory] ConnectAsync failed: {ex.Message}");
+#if !NETSTANDARD2_0
+            await pipeStream.DisposeAsync().ConfigureAwait(false);
+#else
             pipeStream.Dispose();
+#endif
             throw;
         }
     }
@@ -153,7 +164,7 @@ public sealed class IpcNamedPipeServerListener : IConnectionListener
             pipeOptions |= System.IO.Pipes.PipeOptions.CurrentUserOnly;
         }
 #endif
-        var serverStream = new NamedPipeServerStream(
+        NamedPipeServerStream? serverStream = new(
             _pipeName,
             PipeDirection.InOut,
             NamedPipeServerStream.MaxAllowedServerInstances,
@@ -187,12 +198,13 @@ public sealed class IpcNamedPipeServerListener : IConnectionListener
                 if (_stopped) throw new OperationCanceledException("Listener stopped.");
                 _currentServerStream = null; // Ownership passes to the returned context.
             }
-            return new IpcNamedPipeConnectionContext(serverStream, _pipeName);
+            var result = new IpcNamedPipeConnectionContext(serverStream, _pipeName);
+            serverStream = null;
+            return result;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[IpcNamedPipeServerListener] AcceptAsync failed: {ex.Message}");
-            serverStream.Dispose();
             throw;
         }
         finally
@@ -201,6 +213,14 @@ public sealed class IpcNamedPipeServerListener : IConnectionListener
             {
                 if (ReferenceEquals(_currentServerStream, serverStream)) _currentServerStream = null;
                 DisposeStoppedSource();
+            }
+            if (serverStream != null)
+            {
+#if !NETSTANDARD2_0
+                await serverStream.DisposeAsync().ConfigureAwait(false);
+#else
+                serverStream.Dispose();
+#endif
             }
         }
     }

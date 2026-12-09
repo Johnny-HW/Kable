@@ -25,10 +25,9 @@ public sealed class SharedMemoryClientFactory : IConnectionFactory
 #if NETCOREAPP2_1_OR_GREATER || NET5_0_OR_GREATER
         pipeOptions |= PipeOptions.CurrentUserOnly;
 #endif
-        var pipe = new NamedPipeClientStream(".", SharedMemoryHandshake.ControlName(_channelName),
+        NamedPipeClientStream? pipe = new(".", SharedMemoryHandshake.ControlName(_channelName),
             PipeDirection.InOut, pipeOptions);
         SharedMemoryConnectionContext? context = null;
-        bool published = false;
         try
         {
             await pipe.ConnectAsync(timeout.Token).ConfigureAwait(false);
@@ -37,8 +36,10 @@ public sealed class SharedMemoryClientFactory : IConnectionFactory
             context = SharedMemoryTransport.ConnectClientEndpoint(SharedMemoryHandshake.SessionName(_channelName, generation));
             await SharedMemoryCompat.WriteAsync(pipe, new byte[] { 1 }, timeout.Token).ConfigureAwait(false);
             context.AttachControlPipe(pipe, generation);
-            published = true;
-            return context;
+            pipe = null;
+            var result = context;
+            context = null;
+            return result;
         }
         catch (OperationCanceledException error) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
         {
@@ -46,11 +47,15 @@ public sealed class SharedMemoryClientFactory : IConnectionFactory
         }
         finally
         {
-            if (!published)
+            if (pipe != null)
             {
+#if !NETSTANDARD2_0
+                await pipe.DisposeAsync().ConfigureAwait(false);
+#else
                 pipe.Dispose();
-                if (context != null) await context.DisposeAsync().ConfigureAwait(false);
+#endif
             }
+            if (context != null) await context.DisposeAsync().ConfigureAwait(false);
         }
     }
 }
