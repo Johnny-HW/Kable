@@ -210,7 +210,7 @@ public sealed class FifoSoakTests
             System.Diagnostics.Debug.WriteLine(ex.Message);
         }
         try { await consumerTask; }
-        catch (Exception ex) when (ex is OperationCanceledException or System.IO.IOException or ObjectDisposedException)
+        catch (Exception ex) when (ex is OperationCanceledException or Kable.Exceptions.DeviceDisconnectedException or System.IO.IOException or ObjectDisposedException)
         {
             System.Diagnostics.Debug.WriteLine(ex.Message);
         }
