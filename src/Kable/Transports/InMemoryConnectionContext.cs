@@ -109,9 +109,16 @@ public sealed class InMemoryConnectionContext : IConnectionContext
         lock (_lifetime)
         {
             _isDisposed = 1;
-            try { _cts.Cancel(); }
-            catch (Exception error) { cancellationError = error; }
         }
+        try
+        {
+#if !NETSTANDARD2_0
+            await _cts.CancelAsync().ConfigureAwait(false);
+#else
+            _cts.Cancel();
+#endif
+        }
+        catch (Exception error) { cancellationError = error; }
         try
         {
             await _inboundPipe.Reader.CompleteAsync().ConfigureAwait(false);

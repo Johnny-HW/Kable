@@ -88,12 +88,25 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
     private async Task CloseCoreAsync(CancellationToken ct, bool disposing)
     {
         ct.ThrowIfCancellationRequested();
+        CancellationTokenSource? active;
         lock (_stateSync)
         {
             if (_disposed && !disposing) return;
             if (disposing) _disposed = true;
             _closing++;
-            _active?.Cancel();
+            active = _active;
+        }
+        if (active != null)
+        {
+            try
+            {
+#if !NETSTANDARD2_0
+                await active.CancelAsync().ConfigureAwait(false);
+#else
+                active.Cancel();
+#endif
+            }
+            catch (ObjectDisposedException) { /* Operation completed concurrently before close could cancel it. */ }
         }
         bool entered = false;
         try

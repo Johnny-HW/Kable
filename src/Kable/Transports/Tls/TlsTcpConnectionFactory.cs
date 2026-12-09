@@ -57,14 +57,23 @@ public sealed class TlsTcpConnectionFactory : IConnectionFactory
         }
         catch (Exception) when (token.IsCancellationRequested)
         {
-            stream?.Dispose(); client.Dispose();
+#if !NETSTANDARD2_0
+            if (stream != null) await stream.DisposeAsync().ConfigureAwait(false);
+#else
+            stream?.Dispose();
+#endif
+            client.Dispose();
             if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
             throw new TimeoutException("TCP/TLS connection or handshake timed out.");
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[TlsTcpConnectionFactory] ConnectAsync failed: {ex.Message}");
+#if !NETSTANDARD2_0
+            if (stream != null) await stream.DisposeAsync().ConfigureAwait(false);
+#else
             stream?.Dispose();
+#endif
             client.Dispose();
             throw;
         }

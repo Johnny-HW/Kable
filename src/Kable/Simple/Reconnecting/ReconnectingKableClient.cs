@@ -198,7 +198,11 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
     private async Task DisposeCoreAsync()
     {
         Interlocked.Exchange(ref _disposed, 1);
+#if !NETSTANDARD2_0
+        await _lifetime.CancelAsync().ConfigureAwait(false);
+#else
         _lifetime.Cancel();
+#endif
         try
         {
             await RecoveryTask.ConfigureAwait(false);

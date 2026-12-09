@@ -206,9 +206,13 @@ public sealed partial class KableSession<TMessage>
             // 스트림 종료(소비자 조기 break 또는 예외) 시 전용 CTS를 Cancel하여 채널 대기자 즉시 취소
             try
             {
+#if !NETSTANDARD2_0
+                await streamCts.CancelAsync().ConfigureAwait(false);
+#else
                 streamCts.Cancel();
+#endif
             }
-            catch (ObjectDisposedException) { }
+            catch (ObjectDisposedException) { /* Stream CTS already disposed during teardown. */ }
 
             // 남은 대기 Task 예외 관찰 및 완료 대기
             if (pendingAlarmTask != null)

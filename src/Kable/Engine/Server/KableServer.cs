@@ -70,7 +70,11 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
 
     private async Task StopCoreAsync(TimeSpan timeout)
     {
+#if !NETSTANDARD2_0
+        await _serverCts.CancelAsync().ConfigureAwait(false);
+#else
         _serverCts.Cancel();
+#endif
         _listener.Stop();
         if (_acceptLoopTask != null) await _acceptLoopTask.ConfigureAwait(false);
         var sessions = _registry.Sessions;
@@ -87,7 +91,11 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
             var delay = Task.Delay(timeout, deadline.Token);
             if (await Task.WhenAny(all, delay).ConfigureAwait(false) == delay)
                 foreach (var session in sessions) session.Disconnect("Shutdown drain deadline elapsed");
+#if !NETSTANDARD2_0
+            await deadline.CancelAsync().ConfigureAwait(false);
+#else
             deadline.Cancel();
+#endif
         }
         await all.ConfigureAwait(false);
     }

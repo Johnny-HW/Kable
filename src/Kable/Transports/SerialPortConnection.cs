@@ -75,7 +75,11 @@ public sealed class SerialPortConnectionContext : IConnectionContext
             try { await Output.CompleteAsync().ConfigureAwait(false); }
             finally
             {
+#if !NETSTANDARD2_0
+                try { if (_ownsStream) await _stream.DisposeAsync().ConfigureAwait(false); }
+#else
                 try { if (_ownsStream) _stream.Dispose(); }
+#endif
                 finally
                 {
                     _port.Dispose();

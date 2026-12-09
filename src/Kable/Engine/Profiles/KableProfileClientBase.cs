@@ -239,7 +239,11 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable, ID
         _client.Disconnected -= OnClientDisconnected;
         try
         {
+#if !NETSTANDARD2_0
+            await _cts.CancelAsync().ConfigureAwait(false);
+#else
             _cts.Cancel();
+#endif
             try
             {
                 await _client.DisposeAsync().ConfigureAwait(false);

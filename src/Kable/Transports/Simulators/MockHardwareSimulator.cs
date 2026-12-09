@@ -143,7 +143,11 @@ public sealed class MockHardwareSimulator : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+#if !NETSTANDARD2_0
+        await _cts.CancelAsync().ConfigureAwait(false);
+#else
         _cts.Cancel();
+#endif
         if (_processingLoopTask != null)
         {
             try

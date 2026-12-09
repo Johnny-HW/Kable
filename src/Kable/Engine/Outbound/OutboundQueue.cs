@@ -198,7 +198,11 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
             }
         }
 
+#if !NETSTANDARD2_0
+        if (disposeRegOutsideLock) reg.Unregister();
+#else
         if (disposeRegOutsideLock) reg.Dispose();
+#endif
         return new ValueTask<bool>(this, version);
     }
 
