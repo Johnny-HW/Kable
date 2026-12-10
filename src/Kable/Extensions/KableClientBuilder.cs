@@ -48,16 +48,11 @@ public sealed class KableClientBuilder<TMessage>
         switch (options.GetTransportKind())
         {
             case KableTransportKind.Tcp:
-                UseTcp(options.Host, options.Port, connectTimeout);
+                UseTcp(options.Host, options.Port, options.ToTcpTransportOptions(connectTimeout));
                 break;
 
             case KableTransportKind.SerialPort:
-                UseSerialPort(
-                    options.PortName,
-                    options.BaudRate,
-                    options.GetParity(),
-                    options.DataBits,
-                    options.GetStopBits());
+                UseSerialPort(options.ToSerialPortOptions());
                 break;
 
             case KableTransportKind.NamedPipe:
@@ -98,6 +93,13 @@ public sealed class KableClientBuilder<TMessage>
         return this;
     }
 
+    public KableClientBuilder<TMessage> UseTcp(string host, int port, TcpTransportOptions options)
+    {
+        if (options is null) throw new ArgumentNullException(nameof(options));
+        _factory = new TcpConnectionFactory(host, port, options);
+        return this;
+    }
+
     public KableClientBuilder<TMessage> UseSerialPort(
         string portName,
         int baudRate = 9600,
@@ -106,6 +108,13 @@ public sealed class KableClientBuilder<TMessage>
         StopBits stopBits = StopBits.One)
     {
         _factory = new SerialPortConnectionFactory(portName, baudRate, parity, dataBits, stopBits);
+        return this;
+    }
+
+    public KableClientBuilder<TMessage> UseSerialPort(SerialPortOptions options)
+    {
+        if (options is null) throw new ArgumentNullException(nameof(options));
+        _factory = new SerialPortConnectionFactory(options);
         return this;
     }
 

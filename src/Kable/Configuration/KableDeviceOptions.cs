@@ -2,6 +2,7 @@ namespace Kable.Configuration;
 
 using System;
 using System.IO.Ports;
+using Kable.Transports;
 
 /// <summary>
 /// Kable 통신 장비 연결 및 프로토콜 기본 설정을 담는 불변 POCO 설정 모델입니다.
@@ -28,6 +29,12 @@ public record KableDeviceOptions
     #region TCP Settings
     public string Host { get; init; } = "127.0.0.1";
     public int Port { get; init; } = 9000;
+    public bool TcpNoDelay { get; init; } = true;
+    public bool EnableTcpKeepAlive { get; init; } = false;
+    public int TcpKeepAliveTimeMs { get; init; } = 5000;
+    public int TcpKeepAliveIntervalMs { get; init; } = 1000;
+    public int TcpKeepAliveRetryCount { get; init; } = 3;
+    public TcpTransportOptions? TcpOptions { get; init; }
     #endregion
 
     #region Serial Settings
@@ -36,6 +43,13 @@ public record KableDeviceOptions
     public string Parity { get; init; } = "None";
     public int DataBits { get; init; } = 8;
     public string StopBits { get; init; } = "One";
+    public bool DtrEnable { get; init; } = false;
+    public bool RtsEnable { get; init; } = false;
+    public string Handshake { get; init; } = "None";
+    public bool DiscardBuffersOnOpen { get; init; } = true;
+    public int ReconnectCooldownMs { get; init; } = 0;
+    public bool AbortOnSerialError { get; init; } = false;
+    public SerialPortOptions? SerialOptions { get; init; }
     #endregion
 
     #region NamedPipe Settings
@@ -78,5 +92,62 @@ public record KableDeviceOptions
         if (Enum.TryParse<StopBits>(StopBits, true, out var result))
             return result;
         return System.IO.Ports.StopBits.One;
+    }
+
+    /// <summary>
+    /// 문자열 흐름 제어(Handshake)를 열거형으로 변환합니다.
+    /// </summary>
+    public Handshake GetHandshake()
+    {
+        if (Enum.TryParse<Handshake>(Handshake, true, out var result))
+            return result;
+        return System.IO.Ports.Handshake.None;
+    }
+
+    /// <summary>
+    /// 현재 TCP 관련 설정을 <see cref="TcpTransportOptions"/>로 변환합니다.
+    /// </summary>
+    public TcpTransportOptions ToTcpTransportOptions(int connectTimeoutMs = 0)
+    {
+        if (TcpOptions is not null)
+        {
+            return TcpOptions;
+        }
+
+        return new TcpTransportOptions
+        {
+            NoDelay = TcpNoDelay,
+            ConnectTimeout = connectTimeoutMs > 0 ? TimeSpan.FromMilliseconds(connectTimeoutMs) : TimeSpan.Zero,
+            EnableKeepAlive = EnableTcpKeepAlive,
+            KeepAliveTime = TimeSpan.FromMilliseconds(TcpKeepAliveTimeMs),
+            KeepAliveInterval = TimeSpan.FromMilliseconds(TcpKeepAliveIntervalMs),
+            KeepAliveRetryCount = TcpKeepAliveRetryCount
+        };
+    }
+
+    /// <summary>
+    /// 현재 시리얼 포트 관련 설정을 <see cref="SerialPortOptions"/>로 변환합니다.
+    /// </summary>
+    public SerialPortOptions ToSerialPortOptions()
+    {
+        if (SerialOptions is not null)
+        {
+            return SerialOptions;
+        }
+
+        return new SerialPortOptions
+        {
+            PortName = PortName,
+            BaudRate = BaudRate,
+            Parity = GetParity(),
+            DataBits = DataBits,
+            StopBits = GetStopBits(),
+            DtrEnable = DtrEnable,
+            RtsEnable = RtsEnable,
+            Handshake = GetHandshake(),
+            DiscardBuffersOnOpen = DiscardBuffersOnOpen,
+            ReconnectCooldown = ReconnectCooldownMs > 0 ? TimeSpan.FromMilliseconds(ReconnectCooldownMs) : TimeSpan.Zero,
+            AbortOnSerialError = AbortOnSerialError
+        };
     }
 }
