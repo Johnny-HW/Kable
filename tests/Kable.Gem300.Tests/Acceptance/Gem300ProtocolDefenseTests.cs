@@ -3,6 +3,7 @@ namespace Kable.Gem300.Tests.Acceptance;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -50,6 +51,9 @@ public sealed class Gem300ProtocolDefenseTests
 
         if (timeoutKind == "T7")
         {
+            var protocolErrors = new ConcurrentQueue<HsmsProtocolErrorEventArgs>();
+            server.ProtocolError += (_, e) => protocolErrors.Enqueue(e);
+
             await using var ctx1 = new FaultInjectionConnectionContext();
             listener.EnqueuePeer(ctx1);
             var unselectedSession = new KableSession<HsmsMessage>(
@@ -65,8 +69,13 @@ public sealed class Gem300ProtocolDefenseTests
 
             await unselectedClient.ConnectAsync();
             unselectedClient.IsConnected.Should().BeTrue();
-            clock.Advance(TimeSpan.FromSeconds(6));
-            await Gem300AcceptancePair.WaitUntilAsync(() => !unselectedClient.IsConnected);
+            await Gem300AcceptancePair.WaitUntilAsync(() => server.ActiveSessionCount == 1);
+            await Gem300AcceptancePair.WaitUntilAsync(() =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                return !unselectedClient.IsConnected && server.ActiveSessionCount == 0;
+            });
+            protocolErrors.Should().Contain(e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7);
         }
         else
         {
