@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Spooling;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -169,5 +170,37 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
         await Assert.ThrowsAsync<ObjectDisposedException>(() => store.EnqueueAsync(6, 11, ReadOnlyMemory<byte>.Empty));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => store.PeekBatchAsync(1));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => store.GetStatsAsync());
+    }
+
+    [Fact]
+    public async Task ExternalConnectionFactory_RespectsOwnsConnectionFlag()
+    {
+        await using var sharedConn = new SqliteConnection("Data Source=:memory:");
+        await sharedConn.OpenAsync();
+
+        await using (var unownedStore = new SqliteGemSpoolStore(() => sharedConn, ownsConnection: false, maxSpoolCount: 10))
+        {
+            Assert.True(await unownedStore.EnqueueAsync(6, 11, new byte[] { 0x11, 0x22 }));
+            var stats = await unownedStore.GetStatsAsync();
+            Assert.Equal(1, stats.Count);
+        }
+
+        // External connection remains open when ownsConnection is false
+        Assert.Equal(System.Data.ConnectionState.Open, sharedConn.State);
+
+        await using (var verifyStore = new SqliteGemSpoolStore(() => sharedConn, ownsConnection: false, maxSpoolCount: 10))
+        {
+            var batch = await verifyStore.PeekBatchAsync(5);
+            var record = Assert.Single(batch);
+            Assert.Equal(new byte[] { 0x11, 0x22 }, record.Body.ToArray());
+        }
+
+        var ownedConn = new SqliteConnection("Data Source=:memory:");
+        await using (var ownedStore = new SqliteGemSpoolStore(() => ownedConn, ownsConnection: true, maxSpoolCount: 10))
+        {
+            Assert.True(await ownedStore.EnqueueAsync(5, 1, new byte[] { 0x33 }));
+        }
+
+        Assert.Equal(System.Data.ConnectionState.Closed, ownedConn.State);
     }
 }

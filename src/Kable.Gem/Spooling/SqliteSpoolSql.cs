@@ -220,4 +220,12 @@ internal static class SqliteSpoolSql
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
     }
+
+    public static string BuildConnectionString(string databasePath)
+        => new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false
+        }.ConnectionString;
 }
