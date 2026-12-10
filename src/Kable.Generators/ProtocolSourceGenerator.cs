@@ -97,6 +97,9 @@ namespace Kable.Generators
 
         // 4. Protocol pack AdditionalFiles (complete types). Handwritten [DeviceCommand] stays on this path.
         ProtocolPack.ProtocolPackSyntaxProvider.Register(context);
+
+        // 5. S7 DataBlock struct/class codec generation ([S7DataBlock] / [S7Field]).
+        S7.S7DataBlockSyntaxProvider.Register(context);
     }
 
     private static bool IsCandidateType(SyntaxNode node)
@@ -183,7 +186,7 @@ namespace Kable.Generators
         return null;
     }
 
-    private static ImmutableArray<ContainingTypeInfo> CollectContainingTypes(INamedTypeSymbol symbol)
+    internal static ImmutableArray<ContainingTypeInfo> CollectContainingTypes(INamedTypeSymbol symbol)
     {
         var builder = ImmutableArray.CreateBuilder<ContainingTypeInfo>();
         var current = symbol.ContainingType;
@@ -203,21 +206,21 @@ namespace Kable.Generators
         return builder.ToImmutable();
     }
 
-    private static bool HasPartialModifier(TypeDeclarationSyntax syntax)
+    internal static bool HasPartialModifier(TypeDeclarationSyntax syntax)
         => syntax.Modifiers.Any(static m => m.IsKind(SyntaxKind.PartialKeyword));
 
-    private static string GetTypeKind(INamedTypeSymbol symbol)
+    internal static string GetTypeKind(INamedTypeSymbol symbol)
         => symbol.IsRecord
             ? (symbol.IsValueType ? "record struct" : "record")
             : (symbol.IsValueType ? "struct" : "class");
 
-    private static string FormatTypeParameters(INamedTypeSymbol symbol)
+    internal static string FormatTypeParameters(INamedTypeSymbol symbol)
     {
         if (symbol.TypeParameters.IsEmpty) return string.Empty;
         return "<" + string.Join(", ", symbol.TypeParameters.Select(static tp => tp.Name)) + ">";
     }
 
-    private static string BuildHintName(
+    internal static string BuildHintName(
         string @namespace,
         ImmutableArray<ContainingTypeInfo> containingTypes,
         INamedTypeSymbol symbol)
