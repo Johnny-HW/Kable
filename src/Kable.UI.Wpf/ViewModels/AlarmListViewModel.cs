@@ -13,6 +13,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kable.Core;
 using Kable.Observability;
+using Kable.UI.Wpf.Services;
 
 public sealed class AlarmDisplayModel : ObservableObject
 {
@@ -56,8 +57,8 @@ public partial class AlarmListViewModel : ObservableObject, ICommObserver
         string alarmCode = !string.IsNullOrEmpty(trace.Tag) ? trace.Tag : "ALM_COMM_EVT";
         string severity = trace.Level >= LogLevel.Critical ? "CRITICAL" :
                           trace.Level >= LogLevel.Error ? "ERROR" : "WARNING";
-        string color = severity == "CRITICAL" ? "#F38BA8" :
-                       severity == "ERROR" ? "#FAB387" : "#F9E2AF";
+        string color = string.Equals(severity, "CRITICAL", StringComparison.Ordinal) ? "#F38BA8" :
+                       string.Equals(severity, "ERROR", StringComparison.Ordinal) ? "#FAB387" : "#F9E2AF";
 
         var model = new AlarmDisplayModel
         {
@@ -100,17 +101,7 @@ public partial class AlarmListViewModel : ObservableObject, ICommObserver
             || alarm.State.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void DispatchToUi(Action action)
-    {
-        if (_dispatcher.CheckAccess())
-        {
-            action();
-        }
-        else
-        {
-            _dispatcher.BeginInvoke(action);
-        }
-    }
+    private void DispatchToUi(Action action) => _dispatcher.DispatchOrRun(action);
 
     [RelayCommand]
     public void ClearAlarms()

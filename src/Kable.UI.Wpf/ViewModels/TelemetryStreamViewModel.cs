@@ -15,6 +15,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Kable.Core;
 using Kable.Observability;
+using Kable.UI.Wpf.Services;
 
 public sealed class TelemetryItemModel : ObservableObject
 {
@@ -116,49 +117,71 @@ public sealed partial class TelemetryStreamViewModel : ObservableObject, ICommOb
 
         if (_itemsMap.TryGetValue(paramName, out var existing))
         {
-            long count = Interlocked.Increment(ref existing.UpdateCount);
-            var elapsed = (now - existing.LastReceivedUtc).TotalSeconds;
-            double hz = elapsed > 0.001 ? Math.Round(1.0 / elapsed, 1) : existing.FrequencyHz;
-            existing.LastReceivedUtc = now;
-
-            DispatchToUi(() =>
-            {
-                if (Volatile.Read(ref _clearGeneration) != generation) return;
-                existing.FrequencyHz = hz;
-                existing.Value = valueStr;
-                if (!string.IsNullOrEmpty(unit)) existing.Unit = unit;
-                existing.LastUpdated = formattedTime;
-                if (!string.IsNullOrWhiteSpace(FilterText)) _telemetryView.Refresh();
-            });
-            _ = count;
+            UpdateExistingTelemetryItem(existing, paramName, valueStr, unit, now, formattedTime, generation);
         }
         else
         {
-            var newItem = new TelemetryItemModel
-            {
-                ParameterName = paramName,
-                Value = valueStr,
-                Unit = string.IsNullOrEmpty(unit) ? "-" : unit,
-                FrequencyHz = 0,
-                LastUpdated = formattedTime,
-                LastReceivedUtc = now,
-                UpdateCount = 1
-            };
-
-            if (_itemsMap.TryAdd(paramName, newItem))
-            {
-                DispatchToUi(() =>
-                {
-                    if (Volatile.Read(ref _clearGeneration) != generation) return;
-                    if (_itemsMap.TryGetValue(paramName, out var current) && ReferenceEquals(current, newItem))
-                    {
-                        TelemetryItems.Add(newItem);
-                    }
-                });
-            }
+            AddNewTelemetryItem(paramName, valueStr, unit, now, formattedTime, generation);
         }
 
         return unit;
+    }
+
+    private void UpdateExistingTelemetryItem(
+        TelemetryItemModel existing,
+        string paramName,
+        string valueStr,
+        string unit,
+        DateTime now,
+        string formattedTime,
+        long generation)
+    {
+        _ = Interlocked.Increment(ref existing.UpdateCount);
+        var elapsed = (now - existing.LastReceivedUtc).TotalSeconds;
+        double hz = elapsed > 0.001 ? Math.Round(1.0 / elapsed, 1) : existing.FrequencyHz;
+        existing.LastReceivedUtc = now;
+
+        DispatchToUi(() =>
+        {
+            if (Volatile.Read(ref _clearGeneration) != generation) return;
+            existing.FrequencyHz = hz;
+            existing.Value = valueStr;
+            if (!string.IsNullOrEmpty(unit)) existing.Unit = unit;
+            existing.LastUpdated = formattedTime;
+            if (!string.IsNullOrWhiteSpace(FilterText)) _telemetryView.Refresh();
+        });
+    }
+
+    private void AddNewTelemetryItem(
+        string paramName,
+        string valueStr,
+        string unit,
+        DateTime now,
+        string formattedTime,
+        long generation)
+    {
+        var newItem = new TelemetryItemModel
+        {
+            ParameterName = paramName,
+            Value = valueStr,
+            Unit = string.IsNullOrEmpty(unit) ? "-" : unit,
+            FrequencyHz = 0,
+            LastUpdated = formattedTime,
+            LastReceivedUtc = now,
+            UpdateCount = 1
+        };
+
+        if (_itemsMap.TryAdd(paramName, newItem))
+        {
+            DispatchToUi(() =>
+            {
+                if (Volatile.Read(ref _clearGeneration) != generation) return;
+                if (_itemsMap.TryGetValue(paramName, out var current) && ReferenceEquals(current, newItem))
+                {
+                    TelemetryItems.Add(newItem);
+                }
+            });
+        }
     }
 
     partial void OnFilterTextChanged(string value)
@@ -201,17 +224,7 @@ public sealed partial class TelemetryStreamViewModel : ObservableObject, ICommOb
         return string.Empty;
     }
 
-    private void DispatchToUi(Action action)
-    {
-        if (_dispatcher.CheckAccess())
-        {
-            action();
-        }
-        else
-        {
-            _dispatcher.BeginInvoke(action);
-        }
-    }
+    private void DispatchToUi(Action action) => _dispatcher.DispatchOrRun(action);
 
     [RelayCommand]
     public void ClearTelemetry()

@@ -126,7 +126,7 @@ public sealed partial class RawPacketLogStreamViewModel : ObservableObject, ICom
         if (Volatile.Read(ref _disposed) != 0) return;
         if (!_dispatcher.CheckAccess())
         {
-            _dispatcher.BeginInvoke(FlushPending);
+            _dispatcher.DispatchAsync(FlushPending);
             return;
         }
 
@@ -182,8 +182,7 @@ public sealed partial class RawPacketLogStreamViewModel : ObservableObject, ICom
             };
         }
 
-        if (_dispatcher.CheckAccess()) Apply();
-        else _dispatcher.BeginInvoke(Apply);
+        _dispatcher.DispatchOrRun(Apply);
     }
 
     [RelayCommand]
@@ -201,8 +200,7 @@ public sealed partial class RawPacketLogStreamViewModel : ObservableObject, ICom
             StatusMessage = "Logs cleared";
         }
 
-        if (_dispatcher.CheckAccess()) ClearUi();
-        else _dispatcher.BeginInvoke(ClearUi);
+        _dispatcher.DispatchOrRun(ClearUi);
     }
 
     [RelayCommand]
@@ -239,13 +237,6 @@ public sealed partial class RawPacketLogStreamViewModel : ObservableObject, ICom
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        if (_dispatcher.CheckAccess())
-        {
-            _flushTimer.Stop();
-        }
-        else if (!_dispatcher.HasShutdownStarted)
-        {
-            _dispatcher.BeginInvoke(() => _flushTimer.Stop());
-        }
+        _dispatcher.DispatchOrRun(() => _flushTimer.Stop());
     }
 }

@@ -147,7 +147,7 @@ public partial class CommandConsoleViewModel : ObservableObject, ICommObserver
             LatencyMs = trace.Latency > TimeSpan.Zero ? string.Create(CultureInfo.InvariantCulture, $"{trace.Latency.TotalMilliseconds:F1} ms") : "-"
         };
 
-        _dispatcher.BeginInvoke(() =>
+        _dispatcher.DispatchAsync(() =>
         {
             if (Packets.Count >= _maxLogCount)
             {

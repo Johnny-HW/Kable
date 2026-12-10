@@ -70,10 +70,10 @@ public sealed class VirtualDeviceSimulator : IDisposable, IAsyncDisposable
         {
             if (_cts != null && !_cts.IsCancellationRequested) return;
 
-            var cts = new CancellationTokenSource();
-            var token = cts.Token;
-            _cts = cts;
-            _simulationTask = Task.Run(() => RunSimulationLoopAsync(cts, token), CancellationToken.None);
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            var token = _cts.Token;
+            _simulationTask = Task.Run(() => RunSimulationLoopAsync(token), CancellationToken.None);
         }
 
         StateChanged?.Invoke(true);
@@ -86,8 +86,6 @@ public sealed class VirtualDeviceSimulator : IDisposable, IAsyncDisposable
         {
             if (_cts == null) return;
             cts = _cts;
-            _cts = null;
-            _simulationTask = null;
         }
 
         try { cts.Cancel(); }
@@ -97,15 +95,13 @@ public sealed class VirtualDeviceSimulator : IDisposable, IAsyncDisposable
 
     public async Task StopAsync()
     {
-        CancellationTokenSource? cts;
         Task? running;
+        CancellationTokenSource? cts;
         lock (_gate)
         {
             if (_cts == null && _simulationTask == null) return;
             cts = _cts;
             running = _simulationTask;
-            _cts = null;
-            _simulationTask = null;
         }
 
         if (cts != null)
@@ -118,6 +114,16 @@ public sealed class VirtualDeviceSimulator : IDisposable, IAsyncDisposable
         {
             try { await running.ConfigureAwait(false); }
             catch (OperationCanceledException) { }
+        }
+
+        lock (_gate)
+        {
+            if (ReferenceEquals(_cts, cts))
+            {
+                _cts?.Dispose();
+                _cts = null;
+                _simulationTask = null;
+            }
         }
 
         StateChanged?.Invoke(false);
@@ -150,89 +156,101 @@ public sealed class VirtualDeviceSimulator : IDisposable, IAsyncDisposable
         return _catalogProvider().ToArray();
     }
 
-    private async Task RunSimulationLoopAsync(CancellationTokenSource ownedCts, CancellationToken token)
+    private async Task RunSimulationLoopAsync(CancellationToken token)
     {
         var itemLastSent = new Dictionary<string, DateTime>(StringComparer.Ordinal);
-        try
+        while (!token.IsCancellationRequested)
         {
-            while (!token.IsCancellationRequested)
+            var now = DateTime.UtcNow;
+            double speed = SpeedMultiplier;
+            string deviceId = _deviceIdProvider();
+            var catalog = await SnapshotCatalogAsync(token).ConfigureAwait(false);
+
+            EmitDueTelemetryItems(catalog, itemLastSent, now, speed, deviceId, token);
+            if (!token.IsCancellationRequested)
             {
-                var now = DateTime.UtcNow;
-                double speed = SpeedMultiplier;
-                string deviceId = _deviceIdProvider();
-                var catalog = await SnapshotCatalogAsync(token).ConfigureAwait(false);
+                MaybeEmitSpontaneousAlarm(now, deviceId);
+            }
 
-                foreach (var item in catalog)
-                {
-                    if (token.IsCancellationRequested) break;
-                    if (!item.IsEnabled) continue;
-
-                    if (item.Kind == TrafficKind.PeriodicTelemetry)
-                    {
-                        double effectiveInterval = Math.Max(40.0, Math.Max(100, item.IntervalMs) / speed);
-                        if (!itemLastSent.TryGetValue(item.Id, out var last) || (now - last).TotalMilliseconds >= effectiveInterval)
-                        {
-                            itemLastSent[item.Id] = now;
-
-                            double noise = (Random.Shared.NextDouble() - 0.5) * 0.8;
-                            double simulatedVal = Math.Round(item.SimulatedBaseValue + noise, 2);
-
-                            string textPayload = simulatedVal.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                            string rawLine = string.IsNullOrEmpty(item.Unit)
-                                ? $"{item.Name}: {textPayload}"
-                                : $"{item.Name}: {textPayload} {item.Unit}";
-                            var raw = Encoding.UTF8.GetBytes(rawLine);
-
-                            _terminal.OnPacketTrace(new PacketTraceRecord(
-                                now,
-                                PacketDirection.Rx,
-                                TrafficKind.PeriodicTelemetry,
-                                item.Name,
-                                raw,
-                                textPayload,
-                                TimeSpan.FromMilliseconds(Random.Shared.Next(1, 4)),
-                                LogLevel.Information,
-                                deviceId));
-                        }
-                    }
-                }
-
-                if (!token.IsCancellationRequested && Random.Shared.Next(0, 120) == 7)
-                {
-                    var almText = "ALM_WARN: Flow Sensor Jitter detected";
-                    var almBytes = Encoding.UTF8.GetBytes(almText);
-                    _terminal.OnPacketTrace(new PacketTraceRecord(
-                        now,
-                        PacketDirection.Rx,
-                        TrafficKind.SpontaneousAlarm,
-                        "FLOW_JITTER",
-                        almBytes,
-                        almText,
-                        TimeSpan.Zero,
-                        LogLevel.Warning,
-                        deviceId));
-                }
-
-                int tickMs = Math.Clamp((int)Math.Round(100.0 / speed), 20, 250);
-                try
-                {
-                    await Task.Delay(tickMs, token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
+            int tickMs = Math.Clamp((int)Math.Round(100.0 / speed), 20, 250);
+            try
+            {
+                await Task.Delay(tickMs, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException) when (token.IsCancellationRequested)
+            {
+                break;
             }
         }
-        finally
+    }
+
+    private void EmitDueTelemetryItems(
+        PacketCatalogItem[] catalog,
+        Dictionary<string, DateTime> itemLastSent,
+        DateTime now,
+        double speed,
+        string deviceId,
+        CancellationToken token)
+    {
+        foreach (var item in catalog)
         {
-            ownedCts.Dispose();
+            if (token.IsCancellationRequested) break;
+            if (!item.IsEnabled || item.Kind != TrafficKind.PeriodicTelemetry) continue;
+
+            double effectiveInterval = Math.Max(40.0, Math.Max(100, item.IntervalMs) / speed);
+            if (itemLastSent.TryGetValue(item.Id, out var last) && (now - last).TotalMilliseconds < effectiveInterval) continue;
+
+            itemLastSent[item.Id] = now;
+            double noise = (Random.Shared.NextDouble() - 0.5) * 0.8;
+            double simulatedVal = Math.Round(item.SimulatedBaseValue + noise, 2);
+            string textPayload = simulatedVal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string rawLine = string.IsNullOrEmpty(item.Unit)
+                ? $"{item.Name}: {textPayload}"
+                : $"{item.Name}: {textPayload} {item.Unit}";
+
+            _terminal.OnPacketTrace(new PacketTraceRecord(
+                now,
+                PacketDirection.Rx,
+                TrafficKind.PeriodicTelemetry,
+                item.Name,
+                Encoding.UTF8.GetBytes(rawLine),
+                textPayload,
+                TimeSpan.FromMilliseconds(Random.Shared.Next(1, 4)),
+                LogLevel.Information,
+                deviceId));
         }
+    }
+
+    private void MaybeEmitSpontaneousAlarm(DateTime now, string deviceId)
+    {
+        if (Random.Shared.Next(0, 120) != 7) return;
+
+        const string almText = "ALM_WARN: Flow Sensor Jitter detected";
+        _terminal.OnPacketTrace(new PacketTraceRecord(
+            now,
+            PacketDirection.Rx,
+            TrafficKind.SpontaneousAlarm,
+            "FLOW_JITTER",
+            Encoding.UTF8.GetBytes(almText),
+            almText,
+            TimeSpan.Zero,
+            LogLevel.Warning,
+            deviceId));
     }
 
     public void Dispose()
     {
         Stop();
+        lock (_gate)
+        {
+            _cts?.Dispose();
+            _cts = null;
+            _simulationTask = null;
+        }
     }
 
     public async ValueTask DisposeAsync()
