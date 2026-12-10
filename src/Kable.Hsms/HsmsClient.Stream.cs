@@ -123,7 +123,7 @@ public sealed partial class HsmsClient
         {
             _isSelected = false;
             RecordDisconnectedTimestamp();
-            CancelAndClearWatchdogsNoWait();
+            await CancelAndClearWatchdogsAsync().ConfigureAwait(false);
         }
     }
 
@@ -198,15 +198,15 @@ public sealed partial class HsmsClient
                 byte status = _isSelected ? (byte)1 : (byte)0;
                 await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, status, header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = true;
-                CancelT7WatchdogNoWait();
+                await CancelT7WatchdogAsync().ConfigureAwait(false);
                 StartLinktestLoop(session);
                 break;
 
             case HsmsSType.DeselectReq:
                 await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, 0, header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = false;
-                CancelLinktestLoopNoWait();
-                StartT7Watchdog(session);
+                await CancelLinktestLoopAsync().ConfigureAwait(false);
+                await StartT7WatchdogAsync(session).ConfigureAwait(false);
                 break;
 
             case HsmsSType.RejectReq:
@@ -219,7 +219,7 @@ public sealed partial class HsmsClient
 
             case HsmsSType.SeparateReq:
                 _isSelected = false;
-                CancelLinktestLoopNoWait();
+                await CancelLinktestLoopAsync().ConfigureAwait(false);
                 break;
         }
     }

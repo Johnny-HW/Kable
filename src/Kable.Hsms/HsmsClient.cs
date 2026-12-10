@@ -1,6 +1,7 @@
 namespace Kable.Hsms;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Engine;
@@ -21,10 +22,16 @@ public sealed partial class HsmsClient : IHsmsClient
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HsmsClient>? _logger;
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in OnDisconnectingAsync via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "HsmsClient implements IAsyncDisposable and disposes CTS fields asynchronously.")]
     private CancellationTokenSource? _streamCts;
     private Task? _streamTask;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in OnDisconnectingAsync via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "HsmsClient implements IAsyncDisposable and disposes CTS fields asynchronously.")]
     private CancellationTokenSource? _t7Cts;
     private Task? _t7Task;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in OnDisconnectingAsync via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "HsmsClient implements IAsyncDisposable and disposes CTS fields asynchronously.")]
     private CancellationTokenSource? _linktestCts;
     private Task? _linktestTask;
     private long _lastDisconnectedTimestamp;
@@ -92,7 +99,7 @@ public sealed partial class HsmsClient : IHsmsClient
                 }
                 else
                 {
-                    StartT7Watchdog(session);
+                    await StartT7WatchdogAsync(session).ConfigureAwait(false);
                 }
             },
             onConnectFailedAsync: async () =>

@@ -2,6 +2,7 @@ namespace Kable.Hsms;
 
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -40,21 +41,36 @@ public sealed partial class HsmsServer : IAsyncDisposable
         : this((options ?? throw new ArgumentNullException(nameof(options))).Value, logger) { }
 
     public HsmsServer(HsmsOptions options, ILogger<HsmsServer>? logger = null)
-        : this(CreateTcpListener(options), options, logger) { }
+        : this(options, logger, listener: null) { }
 
     public HsmsServer(IConnectionListener listener, HsmsOptions options, ILogger<HsmsServer>? logger = null)
+        : this(options, logger, listener ?? throw new ArgumentNullException(nameof(listener))) { }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to KableServer via WithListener, which disposes the listener.")]
+    private HsmsServer(HsmsOptions options, ILogger<HsmsServer>? logger, IConnectionListener? listener)
     {
-        ArgumentNullException.ThrowIfNull(listener);
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _timeProvider = options.TimeProvider ?? TimeProvider.System;
         _logger = logger;
-        Port = listener is TcpConnectionListener tcp && tcp.LocalEndPoint is IPEndPoint ep ? ep.Port : options.Port;
 
-        _server = new KableServerBuilder<HsmsMessage>()
-            .WithListener(listener)
-            .UseCodec(() => new HsmsCodec(_options.MaxMessageSize, _options.T8NetworkIntercharacterTimeout, _timeProvider))
-            .Build();
+        IConnectionListener activeListener = listener ?? CreateTcpListener(options);
+        try
+        {
+            Port = activeListener is TcpConnectionListener tcp && tcp.LocalEndPoint is IPEndPoint ep ? ep.Port : options.Port;
+            _server = new KableServerBuilder<HsmsMessage>()
+                .WithListener(activeListener)
+                .UseCodec(() => new HsmsCodec(_options.MaxMessageSize, _options.T8NetworkIntercharacterTimeout, _timeProvider))
+                .Build();
+        }
+        catch
+        {
+            if (listener is null)
+            {
+                activeListener.Stop();
+            }
+            throw;
+        }
 
         _server.ClientConnected += OnClientConnected;
         _server.ClientDisconnected += OnClientDisconnected;

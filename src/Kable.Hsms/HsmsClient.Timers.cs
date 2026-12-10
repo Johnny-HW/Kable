@@ -42,8 +42,8 @@ public sealed partial class HsmsClient
         }
 
         using var timeoutCts = new CancellationTokenSource();
-        await using var timer = _timeProvider.CreateTimer(
-            static state => ((CancellationTokenSource)state!).Cancel(),
+        var timer = _timeProvider.CreateTimer(
+            CancelTimeoutCallback,
             timeoutCts,
             timeout,
             Timeout.InfiniteTimeSpan);
@@ -53,22 +53,35 @@ public sealed partial class HsmsClient
         {
             return await session.RequestAsync<HsmsMessage>(request, timeout, linked.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             throw new DeviceTimeoutException(
                 $"HSMS control request {request} timed out after {timeout.TotalMilliseconds:F0} ms.",
-                timeout);
+                timeout,
+                ex);
+        }
+        finally
+        {
+            await timer.DisposeAsync().ConfigureAwait(false);
         }
     }
 
-    private void StartT7Watchdog(IDeviceSession<HsmsMessage> session)
+    private static void CancelTimeoutCallback(object? state)
+        => _ = ((CancellationTokenSource)state!).CancelAsync();
+
+    private async Task StartT7WatchdogAsync(IDeviceSession<HsmsMessage> session)
     {
         if (_options.T7NotSelectedTimeout <= TimeSpan.Zero || _isSelected)
         {
             return;
         }
 
-        CancelT7WatchdogNoWait();
+        if (_t7Cts != null)
+        {
+            await _t7Cts.CancelAsync().ConfigureAwait(false);
+            _t7Cts.Dispose();
+        }
+
         var cts = new CancellationTokenSource();
         _t7Cts = cts;
         var token = cts.Token;
@@ -182,20 +195,23 @@ public sealed partial class HsmsClient
         ProtocolError?.Invoke(this, args);
     }
 
-    private void CancelT7WatchdogNoWait()
-    {
-        _t7Cts?.Cancel();
-    }
+    private Task CancelT7WatchdogAsync()
+        => _t7Cts?.CancelAsync() ?? Task.CompletedTask;
 
-    private void CancelLinktestLoopNoWait()
-    {
-        _linktestCts?.Cancel();
-    }
+    private Task CancelLinktestLoopAsync()
+        => _linktestCts?.CancelAsync() ?? Task.CompletedTask;
 
-    private void CancelAndClearWatchdogsNoWait()
+    private async Task CancelAndClearWatchdogsAsync()
     {
-        _t7Cts?.Cancel();
-        _linktestCts?.Cancel();
+        if (_t7Cts != null)
+        {
+            await _t7Cts.CancelAsync().ConfigureAwait(false);
+        }
+
+        if (_linktestCts != null)
+        {
+            await _linktestCts.CancelAsync().ConfigureAwait(false);
+        }
     }
 
     private async Task StopBackgroundLoopsAsync()
