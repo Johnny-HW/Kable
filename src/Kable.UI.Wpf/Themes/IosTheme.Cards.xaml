@@ -1,65 +1,36 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    mc:Ignorable="po">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.Colors.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
-    <!-- Reusable Surface & Card Borders -->
-    <Style x:Key="KableSurfaceCardStyle" TargetType="Border">
+    <!-- Frozen DropShadowEffect Tokens -->
+    <DropShadowEffect x:Key="KableSubtleShadow" BlurRadius="8" ShadowDepth="1" Opacity="0.04" Color="{StaticResource KableShadowColor}" po:Freeze="True"/>
+    <DropShadowEffect x:Key="KableSoftShadow" BlurRadius="14" ShadowDepth="2" Opacity="0.05" Color="{StaticResource KableShadowColor}" po:Freeze="True"/>
+    <DropShadowEffect x:Key="KableCardShadow" BlurRadius="16" ShadowDepth="3" Opacity="0.06" Color="{StaticResource KableShadowColor}" po:Freeze="True"/>
+    <DropShadowEffect x:Key="KablePopupShadow" BlurRadius="20" ShadowDepth="4" Opacity="0.12" Color="{StaticResource KableShadowColor}" po:Freeze="True"/>
+    <DropShadowEffect x:Key="KableWindowShadow" BlurRadius="20" ShadowDepth="6" Opacity="0.10" Color="{StaticResource KableShadowColor}" po:Freeze="True"/>
+
+    <!-- Reusable Surface & Card Borders (BasedOn Hierarchy) -->
+    <Style x:Key="KableCardBorderBaseStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource KableBgCard}"/>
         <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}"/>
         <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="12"/>
+    </Style>
+
+    <Style x:Key="KableSurfaceCardStyle" TargetType="Border" BasedOn="{StaticResource KableCardBorderBaseStyle}">
         <Setter Property="CornerRadius" Value="16"/>
-        <Setter Property="Effect">
-            <Setter.Value>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.05" Color="{StaticResource KableShadowColor}"/>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Effect" Value="{StaticResource KableSoftShadow}"/>
     </Style>
 
     <Style x:Key="KableSubCardBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource KableBgDark}"/>
         <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Padding" Value="16"/>
-    </Style>
-
-    <Style x:Key="KableMemoryFieldCardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource KableBgDark}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="10"/>
-        <Setter Property="Padding" Value="10"/>
-        <Setter Property="Margin" Value="0,0,0,6"/>
-    </Style>
-
-    <Style x:Key="KableMetricChipBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource KableBgCard}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="8"/>
-        <Setter Property="Padding" Value="10,4"/>
-        <Setter Property="Margin" Value="0,0,6,0"/>
-    </Style>
-
-    <Style x:Key="KableInterlockCardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource KableBgCard}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="12"/>
-        <Setter Property="Padding" Value="12,10"/>
-        <Setter Property="Effect">
-            <Setter.Value>
-                <DropShadowEffect BlurRadius="8" ShadowDepth="1" Opacity="0.04" Color="{StaticResource KableShadowColor}"/>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="KableChannelHudCardStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource KableBgDark}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="12"/>
-        <Setter Property="Padding" Value="12,8"/>
     </Style>
 
     <Style x:Key="KableToolbarBorderStyle" TargetType="Border">
@@ -76,54 +47,35 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <Style x:Key="KableLegendChipStyle" TargetType="Border">
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="6"/>
-        <Setter Property="Padding" Value="6,2"/>
+    <!-- Reusable Typography Styles (BasedOn Hierarchy) -->
+    <Style x:Key="KableSecondaryTextBaseStyle" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
     </Style>
 
-    <Style x:Key="KableStatusBadgeBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource KableBgInput}"/>
-        <Setter Property="CornerRadius" Value="6"/>
-        <Setter Property="Padding" Value="6,3"/>
+    <Style x:Key="KableFormLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource KableSecondaryTextBaseStyle}">
+        <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <!-- Reusable Typography Styles -->
+    <Style x:Key="KableFieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource KableSecondaryTextBaseStyle}">
+        <Setter Property="Margin" Value="0,0,0,6"/>
+    </Style>
+
+    <Style x:Key="KableMicroLabelBoldStyle" TargetType="TextBlock" BasedOn="{StaticResource KableSecondaryTextBaseStyle}">
+        <Setter Property="FontSize" Value="9"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+    <Style x:Key="KableSmallUpperLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource KableSecondaryTextBaseStyle}">
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
     <Style x:Key="KableSectionTitleStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="15"/>
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
         <Setter Property="Margin" Value="0,0,0,14"/>
-    </Style>
-
-    <Style x:Key="KableFormLabelStyle" TargetType="TextBlock">
-        <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
-        <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-
-    <Style x:Key="KableFieldLabelStyle" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
-        <Setter Property="Margin" Value="0,0,0,6"/>
-    </Style>
-
-    <Style x:Key="KableMicroLabelBoldStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="9"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
-    </Style>
-
-    <Style x:Key="KableMicroLabelSemiBoldStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="9"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
-    </Style>
-
-    <Style x:Key="KableSmallUpperLabelStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="10"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
     </Style>
 
     <Style x:Key="KableSmallAccentTextStyle" TargetType="TextBlock">
@@ -132,78 +84,10 @@
         <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
     </Style>
 
-    <Style x:Key="KableMonoTagBlueStyle" TargetType="TextBlock" BasedOn="{StaticResource KableSmallAccentTextStyle}">
-        <Setter Property="FontFamily" Value="Consolas"/>
-    </Style>
-
     <Style x:Key="KableCardTitleTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="Foreground" Value="{StaticResource KableTextPrimary}"/>
-    </Style>
-
-    <Style x:Key="KableMonoFieldValueStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCardTitleTextStyle}">
-        <Setter Property="FontFamily" Value="Consolas, -apple-system"/>
-    </Style>
-
-    <Style x:Key="KableHeroMonoValueStyle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="Consolas, -apple-system"/>
-        <Setter Property="FontSize" Value="16"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextPrimary}"/>
-        <Setter Property="Margin" Value="0,2,0,0"/>
-    </Style>
-
-    <Style x:Key="KableInterlockDescTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="10"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
-        <Setter Property="Margin" Value="0,2,0,6"/>
-        <Setter Property="TextWrapping" Value="Wrap"/>
-    </Style>
-
-    <!-- Compact Toolbar Pill Button & Input -->
-    <Style x:Key="KableCompactPillButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource KableBgInput}"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextDark}"/>
-        <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="FontSize" Value="11"/>
-        <Setter Property="Padding" Value="12,5"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="8"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="KableCompactTextBoxStyle" TargetType="TextBox">
-        <Setter Property="Background" Value="{StaticResource KableBgInput}"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextPrimary}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="Padding" Value="8,4"/>
-        <Setter Property="FontSize" Value="11"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="TextBox">
-                    <Border Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="8">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center"/>
-                    </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
     </Style>
 
 </ResourceDictionary>

@@ -1,6 +1,7 @@
 namespace Kable.Transports;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Pipelines;
 using System.IO.Ports;
@@ -35,6 +36,7 @@ public sealed class SerialPortConnectionContext : IConnectionContext
     {
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Ownership of guardedStream transfers to StreamConnectionLifetime; disposed on constructor failure.")]
     internal SerialPortConnectionContext(
         SerialPort port,
         Stream stream,
@@ -56,20 +58,16 @@ public sealed class SerialPortConnectionContext : IConnectionContext
         EndpointDescription = $"Serial {port.PortName} ({port.BaudRate},{port.DataBits},{port.Parity},{port.StopBits})";
 
         var guardedStream = new SerialFaultNormalizingStream(port, stream, ownsStream);
-        bool transferred = false;
         try
         {
             Input = PipeReader.Create(guardedStream, new StreamPipeReaderOptions(leaveOpen: true));
             Output = PipeWriter.Create(guardedStream, new StreamPipeWriterOptions(leaveOpen: true));
             _lifetime = new StreamConnectionLifetime(guardedStream, Input, Output, ClosePort);
-            transferred = true;
         }
-        finally
+        catch
         {
-            if (!transferred)
-            {
-                guardedStream.Close();
-            }
+            guardedStream.Dispose();
+            throw;
         }
 
         _port.ErrorReceived += OnPortErrorReceived;
@@ -77,6 +75,7 @@ public sealed class SerialPortConnectionContext : IConnectionContext
 
     public void Abort(string reason) => _lifetime.Abort();
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "SerialPortConnectionContext owns the SerialPort passed to its constructor and disposes it on teardown.")]
     public async ValueTask DisposeAsync()
     {
         _port.ErrorReceived -= OnPortErrorReceived;
@@ -111,7 +110,10 @@ public sealed class SerialPortConnectionContext : IConnectionContext
     private void ClosePort()
     {
         try { _port.Close(); }
-        catch (Exception) { /* Serial port already closed or physical cable unplugged */ }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            /* Serial port already closed or physical cable unplugged */
+        }
         finally
         {
             if (Interlocked.Exchange(ref _closedNotified, 1) == 0)
@@ -209,6 +211,7 @@ public sealed class SerialPortConnectionContext : IConnectionContext
             catch (Exception ex) when (ShouldNormalize(ex) && !cancellationToken.IsCancellationRequested) { throw WrapDisconnect(ex); }
         }
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Owns inner stream when ownsInner is true.")]
         public override async ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0 && ownsInner)
@@ -220,6 +223,7 @@ public sealed class SerialPortConnectionContext : IConnectionContext
         }
 #endif
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Owns inner stream when ownsInner is true.")]
         protected override void Dispose(bool disposing)
         {
             if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0 && ownsInner)

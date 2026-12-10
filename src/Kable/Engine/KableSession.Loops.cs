@@ -29,7 +29,7 @@ public sealed partial class KableSession<TMessage>
                     _healthTracker.RecordRx(1);
                     try { await DispatchMessageAsync(message).ConfigureAwait(false); }
                     catch (KableException) { throw; }
-                    catch (Exception error)
+                    catch (Exception error) when (error is not OutOfMemoryException)
                     {
                         _observer?.OnPacketTrace(new PacketTraceRecord(DateTime.UtcNow, PacketDirection.Rx,
                             TrafficKind.SpontaneousAlarm, "DISPATCH_MESSAGE_FAULT", ReadOnlyMemory<byte>.Empty,
@@ -45,7 +45,7 @@ public sealed partial class KableSession<TMessage>
         {
             // Normal cooperative cancellation
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _healthTracker.RecordError(1);
             _observer?.OnPacketTrace(new PacketTraceRecord(
@@ -152,7 +152,7 @@ public sealed partial class KableSession<TMessage>
             cmd.ReleaseUnqueued();
             return (true, null);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             OnConnectionClosed(new DeviceDisconnectedException("Heartbeat failed.", ex));
             return (false, pendingPing);

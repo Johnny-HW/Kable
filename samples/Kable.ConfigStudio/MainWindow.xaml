@@ -18,10 +18,7 @@
     </Window.DataContext>
 
     <!-- Outer Window Drop Shadow & Rounded Border -->
-    <Border Margin="8" Background="{StaticResource KableBgDark}" CornerRadius="14" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="20" ShadowDepth="6" Opacity="0.10" Color="{StaticResource KableShadowColor}"/>
-        </Border.Effect>
+    <Border Margin="8" Background="{StaticResource KableBgDark}" CornerRadius="14" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" Effect="{StaticResource KableWindowShadow}">
 
         <Grid>
             <Grid.RowDefinitions>
@@ -36,53 +33,37 @@
                 <DockPanel LastChildFill="True" Margin="14,0">
                     <!-- Left: Traffic Light Window Buttons (Red Close, Yellow Min, Green Max) -->
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Red Close Button -->
-                        <Button Click="CloseButton_Click" Width="13" Height="13" Margin="0,0,8,0" Cursor="Hand" ToolTip="Close">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border x:Name="circle" Background="{StaticResource KableTrafficCloseBg}" CornerRadius="7" BorderBrush="{StaticResource KableTrafficCloseBorder}" BorderThickness="0.5">
-                                        <TextBlock Text="✕" FontSize="8" Foreground="{StaticResource KableTrafficCloseGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="sym" Property="Visibility" Value="Visible"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Button.Template>
-                        </Button>
-
-                        <!-- Yellow Minimize Button -->
-                        <Button Click="MinimizeButton_Click" Width="13" Height="13" Margin="0,0,8,0" Cursor="Hand" ToolTip="Minimize">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border x:Name="circle" Background="{StaticResource KableTrafficMinBg}" CornerRadius="7" BorderBrush="{StaticResource KableTrafficMinBorder}" BorderThickness="0.5">
-                                        <TextBlock Text="–" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableTrafficMinGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="sym" Property="Visibility" Value="Visible"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Button.Template>
-                        </Button>
-
-                        <!-- Green Maximize Button -->
-                        <Button Click="MaximizeButton_Click" Width="13" Height="13" Margin="0,0,14,0" Cursor="Hand" ToolTip="Maximize">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border x:Name="circle" Background="{StaticResource KableTrafficMaxBg}" CornerRadius="7" BorderBrush="{StaticResource KableTrafficMaxBorder}" BorderThickness="0.5">
-                                        <TextBlock Text="+" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableTrafficMaxGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden" x:Name="sym"/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="sym" Property="Visibility" Value="Visible"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Button.Template>
-                        </Button>
+                        <StackPanel.Resources>
+                            <Style TargetType="Button">
+                                <Setter Property="Width" Value="13"/>
+                                <Setter Property="Height" Value="13"/>
+                                <Setter Property="Margin" Value="0,0,8,0"/>
+                                <Setter Property="Cursor" Value="Hand"/>
+                                <Setter Property="BorderThickness" Value="0.5"/>
+                                <Setter Property="FontSize" Value="9"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="7" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                                                <ContentPresenter x:Name="PART_Symbol" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="PART_Symbol" Property="Visibility" Value="Visible"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </StackPanel.Resources>
+                        <Button Click="CloseButton_Click" ToolTip="Close"
+                                Background="{StaticResource KableTrafficCloseBg}" BorderBrush="{StaticResource KableTrafficCloseBorder}" Foreground="{StaticResource KableTrafficCloseGlyph}" Content="✕" FontSize="8" FontWeight="Normal"/>
+                        <Button Click="MinimizeButton_Click" ToolTip="Minimize"
+                                Background="{StaticResource KableTrafficMinBg}" BorderBrush="{StaticResource KableTrafficMinBorder}" Foreground="{StaticResource KableTrafficMinGlyph}" Content="–"/>
+                        <Button Click="MaximizeButton_Click" ToolTip="Maximize" Margin="0,0,14,0"
+                                Background="{StaticResource KableTrafficMaxBg}" BorderBrush="{StaticResource KableTrafficMaxBorder}" Foreground="{StaticResource KableTrafficMaxGlyph}" Content="+"/>
 
                         <TextBlock Text="🔌 DEMO" FontWeight="Bold" FontSize="13" Foreground="{StaticResource KableTextPrimary}" VerticalAlignment="Center"/>
                         <TextBlock Text=" — Kable Hardware Communication Studio" FontSize="11" Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" Margin="6,1,0,0"/>
@@ -146,28 +127,15 @@
                         <TextBlock Text="{Binding TestStatus}" Foreground="{Binding TestResultColor}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
 
                         <!-- Simulation Streaming Toggle Button -->
-                        <Button Command="{Binding ToggleSimulationCommand}" 
-                                Padding="12,6" Margin="0,0,8,0" FontWeight="Bold" FontSize="11" Cursor="Hand" BorderThickness="0">
-                            <Button.Style>
-                                <Style TargetType="Button">
-                                    <Setter Property="Background" Value="{StaticResource KableBgInput}"/>
-                                    <Setter Property="Foreground" Value="{StaticResource KableTextDark}"/>
-                                    <Setter Property="Content" Value="{loc:Loc Btn_StartSim}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsSimulatorRunning}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource KableAccentGreen}"/>
-                                            <Setter Property="Foreground" Value="{StaticResource KableWhite}"/>
-                                            <Setter Property="Content" Value="{loc:Loc Btn_StreamingActive}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <Button.Resources>
-                                <Style TargetType="Border">
-                                    <Setter Property="CornerRadius" Value="8"/>
-                                </Style>
-                            </Button.Resources>
-                        </Button>
+                        <controls:SimulationToggleButton Margin="0,0,8,0"
+                                                         Command="{Binding ToggleSimulationCommand}"
+                                                         IsRunning="{Binding IsSimulatorRunning}"
+                                                         IdleText="{loc:Loc Btn_StartSim}"
+                                                         RunningText="{loc:Loc Btn_StreamingActive}"
+                                                         IdleBackground="{StaticResource KableBgInput}"
+                                                         IdleForeground="{StaticResource KableTextDark}"
+                                                         RunningBackground="{StaticResource KableAccentGreen}"
+                                                         RunningForeground="{StaticResource KableWhite}"/>
 
                         <!-- Simulation Speed Multiplier Pill -->
                         <Button Command="{Binding CycleSimulationSpeedCommand}"

@@ -3,48 +3,37 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:vm="clr-namespace:Kable.UI.Wpf.ViewModels"
              xmlns:controls="clr-namespace:Kable.UI.Wpf.Controls"
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization"
              mc:Ignorable="d" 
              d:DesignHeight="650" d:DesignWidth="850">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
     </UserControl.Resources>
     <Grid Background="{StaticResource KableBgCard}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /> <!-- 1. Toolbar -->
-            <RowDefinition Height="1.2*" />  <!-- 2. Telemetry In-Place Grid -->
-            <RowDefinition Height="Auto" /> <!-- Splitter -->
-            <RowDefinition Height="*" />    <!-- 3. Reusable Raw Packet Stream Split Log -->
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="1.2*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- 1. Toolbar -->
-        <Border Grid.Row="0" Style="{StaticResource KableToolbarBorderStyle}">
-            <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                    <TextBlock Text="{loc:Loc Header_PeriodicTelemetry}" Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <Button Content="{loc:Loc Btn_Pause}" 
-                            Command="{Binding TogglePauseCommand}" 
+        <controls:FilterToolbarControl Grid.Row="0"
+                                       Title="{loc:Loc Header_PeriodicTelemetry}"
+                                       TitleForeground="{StaticResource KableAccentBlue}"
+                                       FilterText="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}">
+            <controls:FilterToolbarControl.LeftContent>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="{loc:Loc Btn_Pause}" Command="{Binding TogglePauseCommand}"
                             Style="{StaticResource KableCompactPillButtonStyle}"
                             Padding="12,6" Margin="0,0,6,0"/>
-                    <Button Content="{loc:Loc Btn_Clear}" 
-                            Command="{Binding ClearTelemetryCommand}" 
+                    <Button Content="{loc:Loc Btn_Clear}" Command="{Binding ClearTelemetryCommand}"
                             Style="{StaticResource KableCompactPillButtonStyle}"
                             Padding="12,6" Margin="0,0,12,0" Foreground="{StaticResource KableTextSecondary}"/>
                 </StackPanel>
-
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                    <TextBlock Text="{loc:Loc Lbl_Filter}" Style="{StaticResource KableFormLabelStyle}" Margin="0,0,8,0"/>
-                    <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Width="180" 
-                             Style="{StaticResource KableCompactTextBoxStyle}"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
+            </controls:FilterToolbarControl.LeftContent>
+        </controls:FilterToolbarControl>
 
         <!-- 2. Telemetry In-Place Current Value Grid -->
         <DataGrid Grid.Row="1" ItemsSource="{Binding TelemetryItems}"
@@ -54,13 +43,17 @@
                 <DataGridTextColumn Header="{loc:Loc Col_Parameter}" Binding="{Binding ParameterName}" Width="240"
                                     ElementStyle="{StaticResource KableCellBoldPrimaryStyle}"/>
                 <DataGridTextColumn Header="{loc:Loc Col_Value}" Binding="{Binding Value}" Width="*"
-                                    ElementStyle="{StaticResource KableCellMonoBlueBoldStyle}"/>
+                                    Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold" FontSize="13"
+                                    ElementStyle="{StaticResource KableCellMonoBaseStyle}"/>
                 <DataGridTextColumn Header="{loc:Loc Col_Unit}" Binding="{Binding Unit}" Width="90"
-                                    ElementStyle="{StaticResource KableCellUnitSecondaryStyle}"/>
+                                    Foreground="{StaticResource KableTextSecondary}"
+                                    ElementStyle="{StaticResource KableCellMediumTextStyle}"/>
                 <DataGridTextColumn Header="{loc:Loc Col_Frequency}" Binding="{Binding FrequencyHz, StringFormat='{}{0:F1} Hz'}" Width="130"
-                                    ElementStyle="{StaticResource KableCellMonoAmberRightStyle}"/>
+                                    Foreground="{StaticResource KableAccentAmber}" FontWeight="Bold" FontFamily="Consolas, Courier New"
+                                    ElementStyle="{StaticResource KableCellNumericRightBaseStyle}"/>
                 <DataGridTextColumn Header="{loc:Loc Col_LastUpdated}" Binding="{Binding LastUpdated}" Width="140"
-                                    ElementStyle="{StaticResource KableCellMonoDimStyle}"/>
+                                    Foreground="{StaticResource KableTextDim}"
+                                    ElementStyle="{StaticResource KableCellMonoBaseStyle}"/>
             </DataGrid.Columns>
         </DataGrid>
 

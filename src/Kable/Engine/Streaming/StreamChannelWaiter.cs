@@ -65,7 +65,6 @@ internal static class StreamChannelWaiter<TMessage>
 
         await DrainPendingWaitTaskAsync(pendingAlarmTask, "alarm").ConfigureAwait(false);
         await DrainPendingWaitTaskAsync(pendingTelemTask, "telemetry").ConfigureAwait(false);
-        streamCts.Dispose();
     }
 
     private static async ValueTask DrainPendingWaitTaskAsync(Task<bool>? pendingTask, string channelLabel)

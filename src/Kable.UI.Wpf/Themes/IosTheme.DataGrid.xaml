@@ -17,12 +17,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="DataGridColumnHeader">
-                    <Border Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                          VerticalAlignment="Center"/>
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
@@ -61,15 +57,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="DataGridRow">
-                    <Border x:Name="DGR_Border"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="6"
-                            Margin="4,1">
-                        <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"
-                                                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
-                                                VerticalAlignment="Center"/>
+                    <Border x:Name="DGR_Border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Margin="4,1">
+                        <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -106,7 +95,7 @@
         <Setter Property="CellStyle" Value="{StaticResource IosDataGridCellStyle}"/>
     </Style>
 
-    <!-- Shared DataGrid Cell TextBlock Styles (BasedOn Hierarchy — zero inline style duplication) -->
+    <!-- Shared DataGrid Cell TextBlock Styles (BasedOn Hierarchy) -->
     <Style x:Key="KableCellTextBaseStyle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource KableTextPrimary}"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -117,6 +106,15 @@
         <Setter Property="Foreground" Value="{StaticResource KableTextBody}"/>
     </Style>
 
+    <Style x:Key="KableCellBoldPrimaryStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+    <Style x:Key="KableCellNumericRightBaseStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+        <Setter Property="Margin" Value="0,0,12,0"/>
+    </Style>
+
     <Style x:Key="KableCellMonoBaseStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
         <Setter Property="FontFamily" Value="Consolas, Courier New"/>
     </Style>
@@ -125,27 +123,7 @@
         <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
     </Style>
 
-    <Style x:Key="KableCellMonoCenteredStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoSecondaryStyle}">
-        <Setter Property="HorizontalAlignment" Value="Center"/>
-    </Style>
-
-    <Style x:Key="KableCellMonoMutedStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
-        <Setter Property="Foreground" Value="{StaticResource KableTextMuted}"/>
-    </Style>
-
-    <Style x:Key="KableCellMonoBytesStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoSecondaryStyle}">
-        <Setter Property="HorizontalAlignment" Value="Right"/>
-        <Setter Property="Margin" Value="0,0,8,0"/>
-    </Style>
-
-    <Style x:Key="KableCellMonoLatencyStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
-        <Setter Property="Foreground" Value="{StaticResource KableAccentAmber}"/>
-        <Setter Property="HorizontalAlignment" Value="Right"/>
-        <Setter Property="Margin" Value="0,0,8,0"/>
-    </Style>
-
-    <Style x:Key="KableCellDirectionStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
-        <Setter Property="FontWeight" Value="Bold"/>
+    <Style x:Key="KableCellDirectionStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellBoldPrimaryStyle}">
         <Style.Triggers>
             <Trigger Property="Text" Value="TX ➡">
                 <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
@@ -154,50 +132,6 @@
                 <Setter Property="Foreground" Value="{StaticResource KableAccentGreen}"/>
             </Trigger>
         </Style.Triggers>
-    </Style>
-
-    <Style x:Key="KableCellBoldPrimaryStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
-        <Setter Property="FontWeight" Value="Bold"/>
-    </Style>
-
-    <Style x:Key="KableCellSemiBoldBodyStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{StaticResource KableTextBody}"/>
-    </Style>
-
-    <Style x:Key="KableCellUnitSecondaryStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
-        <Setter Property="Foreground" Value="{StaticResource KableTextSecondary}"/>
-        <Setter Property="FontWeight" Value="Medium"/>
-    </Style>
-
-    <Style x:Key="KableCellNumericRightBlueStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
-        <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="HorizontalAlignment" Value="Right"/>
-        <Setter Property="Margin" Value="0,0,12,0"/>
-    </Style>
-
-    <Style x:Key="KableCellNumericRightPrimaryStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="HorizontalAlignment" Value="Right"/>
-        <Setter Property="Margin" Value="0,0,12,0"/>
-    </Style>
-
-    <Style x:Key="KableCellMonoBlueBoldStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
-        <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="FontSize" Value="13"/>
-    </Style>
-
-    <Style x:Key="KableCellMonoAmberRightStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
-        <Setter Property="Foreground" Value="{StaticResource KableAccentAmber}"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="HorizontalAlignment" Value="Right"/>
-        <Setter Property="Margin" Value="0,0,16,0"/>
-    </Style>
-
-    <Style x:Key="KableCellMonoDimStyle" TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
-        <Setter Property="Foreground" Value="{StaticResource KableTextDim}"/>
     </Style>
 
 </ResourceDictionary>

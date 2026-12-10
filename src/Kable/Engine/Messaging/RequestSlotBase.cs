@@ -1,6 +1,7 @@
 namespace Kable.Engine.Messaging;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Threading.Tasks.Sources;
@@ -61,6 +62,7 @@ internal abstract class RequestSlotBase<TMessage> : IValueTaskSource<TMessage>, 
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Previous registration is detached and unregistered in End()/Dispose() outside the lock.")]
     protected void BeginLocked(TimeSpan timeout, CancellationToken callerCt)
     {
         if (_disposed) throw new ObjectDisposedException(SlotName);
@@ -140,6 +142,7 @@ internal abstract class RequestSlotBase<TMessage> : IValueTaskSource<TMessage>, 
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Registration is copied under lock and unregistered outside the lock to prevent callback deadlocks.")]
     public FifoSlotOutcome End()
     {
         CancellationTokenRegistration reg;
@@ -172,6 +175,15 @@ internal abstract class RequestSlotBase<TMessage> : IValueTaskSource<TMessage>, 
 
     public void Dispose()
     {
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Registration is copied under lock and disposed outside the lock to prevent callback deadlocks.")]
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing) return;
+
         CancellationTokenRegistration reg;
         lock (_lock)
         {

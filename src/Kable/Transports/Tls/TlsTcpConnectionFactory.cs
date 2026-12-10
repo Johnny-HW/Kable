@@ -1,6 +1,7 @@
 namespace Kable.Transports.Tls;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
@@ -32,10 +33,10 @@ public sealed class TlsTcpConnectionFactory : IConnectionFactory
             token.ThrowIfCancellationRequested();
             return await ConnectAndAuthenticateAsync(token).ConfigureAwait(false);
         }
-        catch (Exception) when (token.IsCancellationRequested)
+        catch (Exception ex) when (token.IsCancellationRequested)
         {
             ct.ThrowIfCancellationRequested();
-            throw new TimeoutException("TCP/TLS connection or handshake timed out.");
+            throw new TimeoutException("TCP/TLS connection or handshake timed out.", ex);
         }
         catch (Exception ex)
         {
@@ -44,9 +45,11 @@ public sealed class TlsTcpConnectionFactory : IConnectionFactory
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Ownership of TcpClient, NetworkStream, and SslStream transfers to TlsConnectionContext; disposed on failure.")]
     private async Task<TlsConnectionContext> ConnectAndAuthenticateAsync(CancellationToken token)
     {
         var client = new TcpClient { NoDelay = true };
+        NetworkStream? networkStream = null;
         SslStream? stream = null;
         try
         {
@@ -54,7 +57,8 @@ public sealed class TlsTcpConnectionFactory : IConnectionFactory
             using (token.Register(client.Dispose))
             {
                 await client.ConnectAsync(_host, _port).ConfigureAwait(false);
-                stream = new SslStream(client.GetStream(), false, _options.RemoteCertificateValidation);
+                networkStream = client.GetStream();
+                stream = new SslStream(networkStream, false, _options.RemoteCertificateValidation);
                 await stream.AuthenticateAsClientAsync(_options.TargetHost, _options.ClientCertificates,
                     _options.Protocols, _options.CheckCertificateRevocation).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
@@ -64,7 +68,8 @@ public sealed class TlsTcpConnectionFactory : IConnectionFactory
             await using (token.Register(client.Dispose).ConfigureAwait(false))
             {
                 await client.ConnectAsync(_host, _port, token).ConfigureAwait(false);
-                stream = new SslStream(client.GetStream(), false, _options.RemoteCertificateValidation);
+                networkStream = client.GetStream();
+                stream = new SslStream(networkStream, false, _options.RemoteCertificateValidation);
                 await stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
                 {
                     TargetHost = _options.TargetHost, ClientCertificates = _options.ClientCertificates,
@@ -86,6 +91,14 @@ public sealed class TlsTcpConnectionFactory : IConnectionFactory
                     await stream.DisposeAsync().ConfigureAwait(false);
 #else
                     stream.Dispose();
+#endif
+                }
+                else if (networkStream != null)
+                {
+#if !NETSTANDARD2_0
+                    await networkStream.DisposeAsync().ConfigureAwait(false);
+#else
+                    networkStream.Dispose();
 #endif
                 }
             }

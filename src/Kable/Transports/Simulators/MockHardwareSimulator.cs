@@ -4,6 +4,7 @@ using System;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -141,6 +142,7 @@ public sealed class MockHardwareSimulator : IAsyncDisposable
         return true;
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "MockHardwareSimulator owns the server-side InMemoryConnectionContext and disposes it on teardown.")]
     public async ValueTask DisposeAsync()
     {
 #if !NETSTANDARD2_0

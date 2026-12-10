@@ -80,7 +80,7 @@ internal sealed class SessionStreamMultiplexer<TMessage>
 
     private async IAsyncEnumerable<TMessage> GetStreamInternalAsync([EnumeratorCancellation] CancellationToken ct = default)
     {
-        var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _sessionToken);
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _sessionToken);
         var token = streamCts.Token;
         Task<bool>? pendingAlarmTask = null;
         Task<bool>? pendingTelemTask = null;

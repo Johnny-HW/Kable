@@ -1,6 +1,7 @@
 namespace Kable.Simple;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Ports;
 using System.Text;
 using System.Threading;
@@ -77,7 +78,7 @@ public static partial class KableSimple
                     {
                         LineReceived?.Invoke(line);
                     }
-                    catch (Exception handlerEx)
+                    catch (Exception handlerEx) when (handlerEx is not OutOfMemoryException)
                     {
                         // 사용자 이벤트 핸들러 예외를 삼키지 않고 ErrorOccurred 및 옵저버로 보고
                         ReportError("USER_HANDLER_FAULT", handlerEx);
@@ -88,7 +89,7 @@ public static partial class KableSimple
             {
                 // 정상 취소 / 종료
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // 소켓 리셋, 프로토콜 위반, 타임아웃 등 통신 장애
                 terminationReason = ex;
@@ -100,7 +101,7 @@ public static partial class KableSimple
                 {
                     Disconnected?.Invoke(terminationReason);
                 }
-                catch (Exception disconnectEx)
+                catch (Exception disconnectEx) when (disconnectEx is not OutOfMemoryException)
                 {
                     ReportError("DISCONNECT_HANDLER_FAULT", disconnectEx);
                 }
@@ -117,7 +118,7 @@ public static partial class KableSimple
             {
                 ErrorOccurred?.Invoke(ex);
             }
-            catch (Exception handlerEx)
+            catch (Exception handlerEx) when (handlerEx is not OutOfMemoryException)
             {
                 // ErrorOccurred 핸들러 자체 오류는 무한 재귀를 막기 위해 ErrorOccurred를 재호출하지 않고 observer에 직접 기록
                 _observer?.OnPacketTrace(new PacketTraceRecord(
@@ -128,6 +129,7 @@ public static partial class KableSimple
             }
         }
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "KableSimpleClient owns the underlying IDeviceSession created for it and disposes it on client teardown.")]
         public async ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;

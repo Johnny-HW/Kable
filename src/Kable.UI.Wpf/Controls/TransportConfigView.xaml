@@ -3,21 +3,18 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+             xmlns:controls="clr-namespace:Kable.UI.Wpf.Controls"
              xmlns:models="clr-namespace:Kable.UI.Wpf.Models"
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization"
              mc:Ignorable="d">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
     </UserControl.Resources>
 
     <Border Style="{StaticResource IosCardBorderStyle}">
         <StackPanel>
             <TextBlock Text="{loc:Loc Header_TransportSelection}" Style="{StaticResource KableSectionTitleStyle}"/>
-            
+
             <!-- Transport Segmented Pill Radio Group -->
             <Border Background="{StaticResource KableBgDark}" CornerRadius="14" Padding="6" Margin="0,0,0,16">
                 <WrapPanel Orientation="Horizontal">
@@ -55,70 +52,31 @@
 
             <!-- TCP Specific Settings -->
             <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsTcp, Converter={StaticResource BoolToVis}}">
-                <UniformGrid Columns="2">
-                    <StackPanel Margin="0,0,8,0">
-                        <TextBlock Text="{loc:Loc Lbl_Host}" Style="{StaticResource KableFieldLabelStyle}"/>
-                        <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                    </StackPanel>
-                    <StackPanel Margin="8,0,0,0">
-                        <TextBlock Text="{loc:Loc Lbl_Port}" Style="{StaticResource KableFieldLabelStyle}"/>
-                        <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                    </StackPanel>
-                </UniformGrid>
+                <controls:DualFieldRowControl LeftLabel="{loc:Loc Lbl_Host}" LeftText="{Binding Profile.HostIp}"
+                                              RightLabel="{loc:Loc Lbl_Port}" RightText="{Binding Profile.TcpPort}"/>
             </Border>
 
             <!-- Modbus-TCP Settings -->
             <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsModbusTcp, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <UniformGrid Columns="2" Margin="0,0,0,10">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusServerIp}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusTcpPort}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                    </UniformGrid>
-                    <UniformGrid Columns="2">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusUnitId}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.ModbusUnitId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_ModbusTestRegister}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.ModbusTestRegister, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                    </UniformGrid>
+                    <controls:DualFieldRowControl RowMargin="0,0,0,10"
+                                                  LeftLabel="{loc:Loc Lbl_ModbusServerIp}" LeftText="{Binding Profile.HostIp}"
+                                                  RightLabel="{loc:Loc Lbl_ModbusTcpPort}" RightText="{Binding Profile.TcpPort}"/>
+                    <controls:DualFieldRowControl LeftLabel="{loc:Loc Lbl_ModbusUnitId}" LeftText="{Binding Profile.ModbusUnitId}"
+                                                  RightLabel="{loc:Loc Lbl_ModbusTestRegister}" RightText="{Binding Profile.ModbusTestRegister}"/>
                 </StackPanel>
             </Border>
 
             <!-- Melsec SLMP Settings -->
             <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsMelsecSlmp, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <UniformGrid Columns="2" Margin="0,0,0,10">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecHostIp}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecPort}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                    </UniformGrid>
+                    <controls:DualFieldRowControl RowMargin="0,0,0,10"
+                                                  LeftLabel="{loc:Loc Lbl_MelsecHostIp}" LeftText="{Binding Profile.HostIp}"
+                                                  RightLabel="{loc:Loc Lbl_MelsecPort}" RightText="{Binding Profile.TcpPort}"/>
                     <UniformGrid Columns="3">
-                        <StackPanel Margin="0,0,6,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecNetworkNo}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.MelsecNetworkNo, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Margin="4,0,4,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecPcNo}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.MelsecPcNo, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Margin="6,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MelsecTargetDevice}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.MelsecDevice, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
+                        <controls:LabeledFieldControl Margin="0,0,6,0" Label="{loc:Loc Lbl_MelsecNetworkNo}" Text="{Binding Profile.MelsecNetworkNo}"/>
+                        <controls:LabeledFieldControl Margin="4,0,4,0" Label="{loc:Loc Lbl_MelsecPcNo}" Text="{Binding Profile.MelsecPcNo}"/>
+                        <controls:LabeledFieldControl Margin="6,0,0,0" Label="{loc:Loc Lbl_MelsecTargetDevice}" Text="{Binding Profile.MelsecDevice}"/>
                     </UniformGrid>
                 </StackPanel>
             </Border>
@@ -126,45 +84,25 @@
             <!-- MQTT Settings -->
             <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsMqtt, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <UniformGrid Columns="2" Margin="0,0,0,10">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttBrokerHost}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.HostIp, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttPort}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.TcpPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                    </UniformGrid>
-                    <UniformGrid Columns="2">
-                        <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttClientId}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.MqttClientId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                        <StackPanel Margin="8,0,0,0">
-                            <TextBlock Text="{loc:Loc Lbl_MqttTopicPrefix}" Style="{StaticResource KableFieldLabelStyle}"/>
-                            <TextBox Text="{Binding Profile.MqttTopicPrefix, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                        </StackPanel>
-                    </UniformGrid>
+                    <controls:DualFieldRowControl RowMargin="0,0,0,10"
+                                                  LeftLabel="{loc:Loc Lbl_MqttBrokerHost}" LeftText="{Binding Profile.HostIp}"
+                                                  RightLabel="{loc:Loc Lbl_MqttPort}" RightText="{Binding Profile.TcpPort}"/>
+                    <controls:DualFieldRowControl LeftLabel="{loc:Loc Lbl_MqttClientId}" LeftText="{Binding Profile.MqttClientId}"
+                                                  RightLabel="{loc:Loc Lbl_MqttTopicPrefix}" RightText="{Binding Profile.MqttTopicPrefix}"/>
                 </StackPanel>
             </Border>
 
             <!-- OPC UA Settings -->
             <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsOpcUa, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
-                    <TextBlock Text="{loc:Loc Lbl_OpcEndpointUrl}" Style="{StaticResource KableFieldLabelStyle}"/>
-                    <TextBox Text="{Binding Profile.OpcEndpointUrl, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}" Margin="0,0,0,10"/>
-                    <TextBlock Text="{loc:Loc Lbl_OpcTargetNodeId}" Style="{StaticResource KableFieldLabelStyle}"/>
-                    <TextBox Text="{Binding Profile.OpcNodeId, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
+                    <controls:LabeledFieldControl Margin="0,0,0,10" Label="{loc:Loc Lbl_OpcEndpointUrl}" Text="{Binding Profile.OpcEndpointUrl}"/>
+                    <controls:LabeledFieldControl Label="{loc:Loc Lbl_OpcTargetNodeId}" Text="{Binding Profile.OpcNodeId}"/>
                 </StackPanel>
             </Border>
 
             <!-- Named Pipe Settings -->
             <Border Style="{StaticResource KableSubCardBorderStyle}" Visibility="{Binding IsNamedPipe, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                    <TextBlock Text="{loc:Loc Lbl_PipeName}" Style="{StaticResource KableFieldLabelStyle}"/>
-                    <TextBox Text="{Binding Profile.PipeName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource IosTextBoxStyle}"/>
-                </StackPanel>
+                <controls:LabeledFieldControl Label="{loc:Loc Lbl_PipeName}" Text="{Binding Profile.PipeName}"/>
             </Border>
         </StackPanel>
     </Border>

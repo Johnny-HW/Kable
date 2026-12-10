@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:ui="clr-namespace:Kable.UI.Wpf;assembly=Kable.UI.Wpf"
+             xmlns:localControls="clr-namespace:Kable.ConfigStudio.Controls"
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization;assembly=Kable.UI.Wpf"
              mc:Ignorable="d" 
              d:DesignHeight="780" d:DesignWidth="1100">
@@ -20,10 +21,7 @@
         <!-- 1. System Safety Status & Hardware Interlocks Section -->
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
             <!-- Safety Status Frosted Amber Banner -->
-            <Border Background="{StaticResource KableBannerAmberBg}" BorderBrush="{StaticResource KableAccentOrangeSoftBorder}" BorderThickness="1" CornerRadius="16" Padding="14,12" Margin="0,0,0,10">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.05" Color="{StaticResource KableShadowColor}"/>
-                </Border.Effect>
+            <Border Background="{StaticResource KableBannerAmberBg}" BorderBrush="{StaticResource KableAccentOrangeSoftBorder}" BorderThickness="1" CornerRadius="16" Padding="14,12" Margin="0,0,0,10" Effect="{StaticResource KableSoftShadow}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="36" Height="36" CornerRadius="10" Background="{StaticResource KableAccentWarningSoft}" BorderBrush="{StaticResource KableAccentWarningSoftBorder}" BorderThickness="1" Margin="0,0,12,0">
@@ -41,12 +39,19 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- 4 Safety Metrics Strip (matching design_alarms.html) -->
+                    <!-- 4 Safety Metrics Strip -->
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <StackPanel.Resources>
+                            <Style TargetType="Border" BasedOn="{StaticResource KableCardBorderBaseStyle}">
+                                <Setter Property="CornerRadius" Value="8"/>
+                                <Setter Property="Padding" Value="10,4"/>
+                                <Setter Property="Margin" Value="0,0,6,0"/>
+                            </Style>
+                        </StackPanel.Resources>
                         <!-- Metric 1: E-Stop Chain -->
-                        <Border Style="{StaticResource KableMetricChipBorderStyle}">
+                        <Border>
                             <StackPanel>
-                                <TextBlock Text="E-Stop Chain" Style="{StaticResource KableMicroLabelSemiBoldStyle}"/>
+                                <TextBlock Text="E-Stop Chain" Style="{StaticResource KableMicroLabelBoldStyle}" FontWeight="SemiBold"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
                                     <Ellipse Width="6" Height="6" Fill="{StaticResource KableAccentGreen}" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding EStopChainStatus}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource KableAccentGreen}"/>
@@ -55,25 +60,25 @@
                         </Border>
 
                         <!-- Metric 2: System MTBF -->
-                        <Border Style="{StaticResource KableMetricChipBorderStyle}">
+                        <Border>
                             <StackPanel>
-                                <TextBlock Text="System MTBF" Style="{StaticResource KableMicroLabelSemiBoldStyle}"/>
+                                <TextBlock Text="System MTBF" Style="{StaticResource KableMicroLabelBoldStyle}" FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding MtbfHours}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource KableTextPrimary}" FontFamily="Consolas, -apple-system" Margin="0,1,0,0"/>
                             </StackPanel>
                         </Border>
 
                         <!-- Metric 3: Active Faults -->
-                        <Border Style="{StaticResource KableMetricChipBorderStyle}">
+                        <Border>
                             <StackPanel>
-                                <TextBlock Text="Active Faults" Style="{StaticResource KableMicroLabelSemiBoldStyle}"/>
+                                <TextBlock Text="Active Faults" Style="{StaticResource KableMicroLabelBoldStyle}" FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding ActiveFaultsSummary}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource KableAccentAmber}" Margin="0,1,0,0"/>
                             </StackPanel>
                         </Border>
 
                         <!-- Metric 4: Audit Signature -->
-                        <Border Style="{StaticResource KableMetricChipBorderStyle}" Margin="0">
+                        <Border Margin="0">
                             <StackPanel>
-                                <TextBlock Text="Audit Signature" Style="{StaticResource KableMicroLabelSemiBoldStyle}"/>
+                                <TextBlock Text="Audit Signature" Style="{StaticResource KableMicroLabelBoldStyle}" FontWeight="SemiBold"/>
                                 <TextBlock Text="{Binding AuditSignature}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableAccentBlue}" FontFamily="Consolas, -apple-system" Margin="0,1,0,0"/>
                             </StackPanel>
                         </Border>
@@ -81,68 +86,34 @@
                 </DockPanel>
             </Border>
 
-            <!-- 4 Industrial Interlock Safety Cards (Exact match to design_alarms.html) -->
+            <!-- 4 Industrial Interlock Safety Cards -->
             <UniformGrid Columns="4">
-                <!-- Card 1: Vacuum Seal Interlock (Warning) -->
-                <Border Style="{StaticResource KableInterlockCardStyle}" BorderBrush="{StaticResource KableAccentOrangeSoftBorder}" Margin="0,0,6,0">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,4">
-                            <TextBlock Text="INTERLOCK 0x01" Style="{StaticResource KableMicroLabelBoldStyle}"/>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource KableAccentWarningSoft}" CornerRadius="6" Padding="5,1">
-                                <TextBlock Text="{Binding LiveVacuumSealPa}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableAccentAmberDark}"/>
-                            </Border>
-                        </DockPanel>
-                        <TextBlock Text="Vacuum Seal Guard" Style="{StaticResource KableCardTitleTextStyle}"/>
-                        <TextBlock Text="Baratron Dual-Capacitance Gauge. Limit 10.0 Pa" Style="{StaticResource KableInterlockDescTextStyle}"/>
-                        <!-- Progress Bar & Deviation -->
-                        <ProgressBar Value="{Binding LiveVacuumProgress}" Maximum="100" Height="4" Foreground="{StaticResource KableAccentOrange}" Background="{StaticResource KableBgInput}" BorderThickness="0" Margin="0,0,0,4"/>
-                        <DockPanel Margin="0,2,0,0">
-                            <TextBlock Text="🔒 N2 auto-lockout ACTIVE" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource KableAccentAmber}" DockPanel.Dock="Left"/>
-                            <TextBlock Text="Inspect" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableAccentBlue}" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
-                        </DockPanel>
-                    </StackPanel>
-                </Border>
+                <localControls:InterlockStatusCard Code="INTERLOCK 0x01" Title="Vacuum Seal Guard"
+                                                   Description="Baratron Dual-Capacitance Gauge. Limit 10.0 Pa"
+                                                   BadgeText="{Binding LiveVacuumSealPa}" BadgeBackground="{StaticResource KableAccentWarningSoft}" BadgeForeground="{StaticResource KableAccentAmberDark}"
+                                                   ProgressValue="{Binding LiveVacuumProgress}" ProgressForeground="{StaticResource KableAccentOrange}"
+                                                   FooterLeftText="🔒 N2 auto-lockout ACTIVE" FooterLeftForeground="{StaticResource KableAccentAmber}"
+                                                   FooterRightText="Inspect" FooterRightForeground="{StaticResource KableAccentBlue}"
+                                                   CardBorderBrush="{StaticResource KableAccentOrangeSoftBorder}" CardMargin="0,0,6,0"/>
 
-                <!-- Card 2: Chamber Thermal Limit (Normal) -->
-                <Border Style="{StaticResource KableInterlockCardStyle}" Margin="3,0,3,0">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,4">
-                            <TextBlock Text="INTERLOCK 0x02" Style="{StaticResource KableMicroLabelBoldStyle}"/>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource KableAccentGreenSoft}" CornerRadius="6" Padding="5,1">
-                                <TextBlock Text="{Binding LiveChamberThermalStatus}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableAccentGreenText}"/>
-                            </Border>
-                        </DockPanel>
-                        <TextBlock Text="Chamber Thermal" Style="{StaticResource KableCardTitleTextStyle}"/>
-                        <TextBlock Text="Max Limit: 120.0 °C. RTD PT100 Sensor nominal" Style="{StaticResource KableInterlockDescTextStyle}"/>
-                        <ProgressBar Value="{Binding LiveChamberThermalProgress}" Maximum="100" Height="4" Foreground="{StaticResource KableAccentGreen}" Background="{StaticResource KableBgInput}" BorderThickness="0" Margin="0,0,0,4"/>
-                        <DockPanel Margin="0,2,0,0">
-                            <TextBlock Text="✓ Thermal loop verified" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource KableAccentGreenText}" DockPanel.Dock="Left"/>
-                            <TextBlock Text="CH-B1" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource KableTextDim}" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
-                        </DockPanel>
-                    </StackPanel>
-                </Border>
+                <localControls:InterlockStatusCard Code="INTERLOCK 0x02" Title="Chamber Thermal"
+                                                   Description="Max Limit: 120.0 °C. RTD PT100 Sensor nominal"
+                                                   BadgeText="{Binding LiveChamberThermalStatus}" BadgeBackground="{StaticResource KableAccentGreenSoft}" BadgeForeground="{StaticResource KableAccentGreenText}"
+                                                   ProgressValue="{Binding LiveChamberThermalProgress}" ProgressForeground="{StaticResource KableAccentGreen}"
+                                                   FooterLeftText="✓ Thermal loop verified" FooterLeftForeground="{StaticResource KableAccentGreenText}"
+                                                   FooterRightText="CH-B1" FooterRightForeground="{StaticResource KableTextDim}"
+                                                   CardBorderBrush="{StaticResource KableBorderColor}" CardMargin="3,0,3,0"/>
 
-                <!-- Card 3: Wafer Arm Robotic E-Stop (Safe) -->
-                <Border Style="{StaticResource KableInterlockCardStyle}" Margin="3,0,3,0">
-                    <StackPanel>
-                        <DockPanel Margin="0,0,0,4">
-                            <TextBlock Text="INTERLOCK 0x03" Style="{StaticResource KableMicroLabelBoldStyle}"/>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource KableAccentGreenSoft}" CornerRadius="6" Padding="5,1">
-                                <TextBlock Text="Safe • Dual PLe" FontSize="9" FontWeight="Bold" Foreground="{StaticResource KableAccentGreenText}"/>
-                            </Border>
-                        </DockPanel>
-                        <TextBlock Text="Wafer Arm E-Stop" Style="{StaticResource KableCardTitleTextStyle}"/>
-                        <TextBlock Text="Optical curtain clear. CAT4 Relay: ENERGIZED" Style="{StaticResource KableInterlockDescTextStyle}"/>
-                        <ProgressBar Value="10" Maximum="100" Height="4" Foreground="{StaticResource KableAccentGreen}" Background="{StaticResource KableBgInput}" BorderThickness="0" Margin="0,0,0,4"/>
-                        <DockPanel Margin="0,2,0,0">
-                            <TextBlock Text="🛡️ Safety Gate Synced" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource KableAccentGreenText}" DockPanel.Dock="Left"/>
-                            <TextBlock Text="ARM-RT4" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource KableTextDim}" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
-                        </DockPanel>
-                    </StackPanel>
-                </Border>
+                <localControls:InterlockStatusCard Code="INTERLOCK 0x03" Title="Wafer Arm E-Stop"
+                                                   Description="Optical curtain clear. CAT4 Relay: ENERGIZED"
+                                                   BadgeText="Safe • Dual PLe" BadgeBackground="{StaticResource KableAccentGreenSoft}" BadgeForeground="{StaticResource KableAccentGreenText}"
+                                                   ProgressValue="10" ProgressForeground="{StaticResource KableAccentGreen}"
+                                                   FooterLeftText="🛡️ Safety Gate Synced" FooterLeftForeground="{StaticResource KableAccentGreenText}"
+                                                   FooterRightText="ARM-RT4" FooterRightForeground="{StaticResource KableTextDim}"
+                                                   CardBorderBrush="{StaticResource KableBorderColor}" CardMargin="3,0,3,0"/>
 
-                <!-- Card 4: Master Bypass & Security PIN (from design_alarms.html) -->
-                <Border Style="{StaticResource KableInterlockCardStyle}" Margin="6,0,0,0">
+                <!-- Card 4: Master Bypass & Security PIN -->
+                <Border Style="{StaticResource KableCardBorderBaseStyle}" Padding="12,10" Effect="{StaticResource KableSubtleShadow}" Margin="6,0,0,0">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,4">
                             <TextBlock Text="SECURITY MODULE" Style="{StaticResource KableMicroLabelBoldStyle}"/>

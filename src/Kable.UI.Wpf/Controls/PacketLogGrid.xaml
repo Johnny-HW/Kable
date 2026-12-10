@@ -3,31 +3,40 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
     </UserControl.Resources>
     <DataGrid ItemsSource="{Binding Packets}"
               SelectedItem="{Binding SelectedPacket}"
               IsReadOnly="True"
               Style="{StaticResource IosDataGridStyle}">
         <DataGrid.Columns>
-            <DataGridTextColumn Header="{loc:Loc Col_Seq}" Binding="{Binding SequenceNo}" Width="55"
-                                ElementStyle="{StaticResource KableCellMonoCenteredStyle}"/>
+            <DataGridTextColumn Header="{loc:Loc Col_Seq}" Binding="{Binding SequenceNo}" Width="55">
+                <DataGridTextColumn.ElementStyle>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoSecondaryStyle}">
+                        <Setter Property="HorizontalAlignment" Value="Center"/>
+                    </Style>
+                </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="{loc:Loc Col_Time}" Binding="{Binding Timestamp}" Width="95"
-                                ElementStyle="{StaticResource KableCellMonoMutedStyle}"/>
+                                Foreground="{StaticResource KableTextMuted}"
+                                ElementStyle="{StaticResource KableCellMonoBaseStyle}"/>
             <DataGridTextColumn Header="{loc:Loc Col_Dir}" Binding="{Binding Direction}" Width="70"
                                 ElementStyle="{StaticResource KableCellDirectionStyle}"/>
             <DataGridTextColumn Header="{loc:Loc Col_Device}" Binding="{Binding DeviceId}" Width="90"
                                 ElementStyle="{StaticResource KableCellMediumTextStyle}"/>
             <DataGridTextColumn Header="{loc:Loc Col_Type}" Binding="{Binding Kind}" Width="120"
                                 ElementStyle="{StaticResource KableCellTextBaseStyle}"/>
-            <DataGridTextColumn Header="{loc:Loc Col_Bytes}" Binding="{Binding Length}" Width="60"
-                                ElementStyle="{StaticResource KableCellMonoBytesStyle}"/>
+            <DataGridTextColumn Header="{loc:Loc Col_Bytes}" Binding="{Binding Length}" Width="60">
+                <DataGridTextColumn.ElementStyle>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoSecondaryStyle}">
+                        <Setter Property="HorizontalAlignment" Value="Right"/>
+                        <Setter Property="Margin" Value="0,0,8,0"/>
+                    </Style>
+                </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="{loc:Loc Col_Latency}" Binding="{Binding LatencyMs}" Width="75"
-                                ElementStyle="{StaticResource KableCellMonoLatencyStyle}"/>
+                                Foreground="{StaticResource KableAccentAmber}" FontFamily="Consolas, Courier New"
+                                ElementStyle="{StaticResource KableCellNumericRightBaseStyle}"/>
             <DataGridTextColumn Header="{loc:Loc Col_PayloadPreview}" Binding="{Binding AsciiPreview}" Width="*"
                                 ElementStyle="{StaticResource KableCellMonoBaseStyle}"/>
         </DataGrid.Columns>

@@ -1,0 +1,28 @@
+<UserControl x:Class="Kable.UI.Wpf.Controls.MemoryFieldCardControl"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
+    </UserControl.Resources>
+
+    <Border Background="{StaticResource KableBgDark}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" CornerRadius="10" Padding="10" Margin="{Binding CardMargin, ElementName=Root}">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Left">
+                <TextBlock Text="{Binding OffsetText, ElementName=Root}" Style="{StaticResource KableMicroLabelBoldStyle}"/>
+                <TextBlock Text="{Binding FieldName, ElementName=Root}" Style="{StaticResource KableCardTitleTextStyle}" FontFamily="Consolas, -apple-system"/>
+            </StackPanel>
+            <Border DockPanel.Dock="Right"
+                    Background="{Binding TagBackground, ElementName=Root}"
+                    CornerRadius="6"
+                    Padding="6,2"
+                    VerticalAlignment="Center">
+                <TextBlock Text="{Binding TagText, ElementName=Root}"
+                           FontSize="10"
+                           FontWeight="{Binding TagFontWeight, ElementName=Root}"
+                           Foreground="{Binding TagForeground, ElementName=Root}"
+                           FontFamily="Consolas"/>
+            </Border>
+        </DockPanel>
+    </Border>
+</UserControl>

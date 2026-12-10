@@ -1,6 +1,7 @@
 namespace Kable.Transports.Tls;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -30,12 +31,15 @@ public sealed class TlsConnectionContext : IConnectionContext
         _lifetime = new StreamConnectionLifetime(stream, Input, Output, _client.Dispose);
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Ownership of NetworkStream and SslStream transfers to TlsConnectionContext; disposed on handshake failure.")]
     public static async Task<TlsConnectionContext> AcceptAsync(TcpClient client, TlsServerOptions options, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var stream = new SslStream(client.GetStream(), false, options.RemoteCertificateValidation);
+        var networkStream = client.GetStream();
+        SslStream? stream = null;
         try
         {
+            stream = new SslStream(networkStream, false, options.RemoteCertificateValidation);
 #if NETSTANDARD2_0
             using (ct.Register(client.Dispose))
 #else
@@ -61,11 +65,22 @@ public sealed class TlsConnectionContext : IConnectionContext
         }
         catch (Exception ex)
         {
+            if (stream != null)
+            {
 #if !NETSTANDARD2_0
-            await stream.DisposeAsync().ConfigureAwait(false);
+                await stream.DisposeAsync().ConfigureAwait(false);
 #else
-            stream.Dispose();
+                stream.Dispose();
 #endif
+            }
+            else
+            {
+#if !NETSTANDARD2_0
+                await networkStream.DisposeAsync().ConfigureAwait(false);
+#else
+                networkStream.Dispose();
+#endif
+            }
             if (ex is OperationCanceledException || ct.IsCancellationRequested)
             {
                 throw new OperationCanceledException(ct);

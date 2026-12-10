@@ -2,6 +2,7 @@ namespace Kable.Engine.Lifecycle;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -58,6 +59,7 @@ internal static class SessionTeardownHelper
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Teardown helper intentionally disposes session-owned resources.")]
     internal static void DisposeQuietly(IDisposable disposable, string label)
     {
         try { disposable.Dispose(); }

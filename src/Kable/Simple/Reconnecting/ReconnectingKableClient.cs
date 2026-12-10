@@ -129,13 +129,13 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
                         break;
                     }
                     catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
-                    catch (Exception error) { ReportError(error); }
+                    catch (Exception error) when (error is not OutOfMemoryException) { ReportError(error); }
                 }
                 if (!restored) return;
             }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception error) { ReportError(error); }
+        catch (Exception error) when (error is not OutOfMemoryException) { ReportError(error); }
     }
 
     private void Attach(IKableSimpleClient client)
@@ -164,7 +164,7 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
         foreach (Action<T> handler in handlers.GetInvocationList())
         {
             try { handler(value); }
-            catch (Exception error) { ReportError(error); }
+            catch (Exception error) when (error is not OutOfMemoryException) { ReportError(error); }
         }
     }
 
@@ -174,7 +174,7 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
         foreach (Action handler in handlers.GetInvocationList())
         {
             try { handler(); }
-            catch (Exception error) { ReportError(error); }
+            catch (Exception error) when (error is not OutOfMemoryException) { ReportError(error); }
         }
     }
 
@@ -186,7 +186,7 @@ public sealed class ReconnectingKableClient : IAsyncDisposable
         foreach (Action<Exception> handler in handlers.GetInvocationList())
         {
             try { handler(error); }
-            catch (Exception handlerError) { Volatile.Write(ref _lastError, handlerError); }
+            catch (Exception handlerError) when (handlerError is not OutOfMemoryException) { Volatile.Write(ref _lastError, handlerError); }
         }
     }
 

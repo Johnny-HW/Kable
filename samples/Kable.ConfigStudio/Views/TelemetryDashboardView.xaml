@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:ui="clr-namespace:Kable.UI.Wpf;assembly=Kable.UI.Wpf"
+             xmlns:localControls="clr-namespace:Kable.ConfigStudio.Controls"
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization;assembly=Kable.UI.Wpf"
              mc:Ignorable="d" 
              d:DesignHeight="700" d:DesignWidth="1000">
@@ -31,7 +32,7 @@
                             <TextBlock Text="⚡ REAL-TIME OSCILLOSCOPE" Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold" FontSize="11"/>
                         </Border>
                         <!-- Channel Legends -->
-                        <Border Style="{StaticResource KableLegendChipStyle}" Background="{StaticResource KableAccentBlueSoft}" BorderBrush="{StaticResource KableAccentBlueSoftBorder}" Margin="0,0,6,0">
+                        <Border BorderThickness="1" CornerRadius="6" Padding="6,2" VerticalAlignment="Center" Background="{StaticResource KableAccentBlueSoft}" BorderBrush="{StaticResource KableAccentBlueSoftBorder}" Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource KableAccentBlue}" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                 <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableAccentBlueDark}">
@@ -39,7 +40,7 @@
                                 </TextBlock>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource KableLegendChipStyle}" Background="{StaticResource KableAccentGreenSoft}" BorderBrush="{StaticResource KableAccentGreenSoftBorder}" Margin="0,0,6,0">
+                        <Border BorderThickness="1" CornerRadius="6" Padding="6,2" VerticalAlignment="Center" Background="{StaticResource KableAccentGreenSoft}" BorderBrush="{StaticResource KableAccentGreenSoftBorder}" Margin="0,0,6,0">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource KableAccentGreen}" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                 <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableAccentGreenText}">
@@ -47,7 +48,7 @@
                                 </TextBlock>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource KableLegendChipStyle}" Background="{StaticResource KableAccentAmberSoft}" BorderBrush="{StaticResource KableAccentWarningSoftBorder}">
+                        <Border BorderThickness="1" CornerRadius="6" Padding="6,2" VerticalAlignment="Center" Background="{StaticResource KableAccentAmberSoft}" BorderBrush="{StaticResource KableAccentWarningSoftBorder}">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="7" Height="7" Fill="{StaticResource KableAccentOrange}" Margin="0,0,4,0" VerticalAlignment="Center"/>
                                 <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableAccentAmberDeep}">
@@ -125,44 +126,15 @@
 
                 <!-- 3 Channel Quick Cards (Squircle HUD Cards) -->
                 <UniformGrid Grid.Row="2" Columns="3" Margin="0,10,0,0">
-                    <!-- CH1 Card -->
-                    <Border Style="{StaticResource KableChannelHudCardStyle}" Margin="0,0,6,0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="CH1: CHAMBER TEMP" Style="{StaticResource KableSmallUpperLabelStyle}"/>
-                                <TextBlock Text="{Binding LiveChamberTemp}" Style="{StaticResource KableHeroMonoValueStyle}"/>
-                            </StackPanel>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource KableAccentBlueSoft}" CornerRadius="6" Padding="6,3" VerticalAlignment="Center">
-                                <TextBlock Text="Live ±0.2%" Style="{StaticResource KableSmallAccentTextStyle}"/>
-                            </Border>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- CH2 Card -->
-                    <Border Style="{StaticResource KableChannelHudCardStyle}" Margin="3,0,3,0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="CH2: SUPPLY PRESSURE" Style="{StaticResource KableSmallUpperLabelStyle}"/>
-                                <TextBlock Text="{Binding LiveLinePressure}" Style="{StaticResource KableHeroMonoValueStyle}"/>
-                            </StackPanel>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource KableAccentGreenSoft}" CornerRadius="6" Padding="6,3" VerticalAlignment="Center">
-                                <TextBlock Text="1.0 kHz" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableAccentGreen}"/>
-                            </Border>
-                        </DockPanel>
-                    </Border>
-
-                    <!-- CH3 Card -->
-                    <Border Style="{StaticResource KableChannelHudCardStyle}" Margin="6,0,0,0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Left">
-                                <TextBlock Text="CH3: CHEMICAL FLOW" Style="{StaticResource KableSmallUpperLabelStyle}"/>
-                                <TextBlock Text="{Binding LiveFlowRate}" Style="{StaticResource KableHeroMonoValueStyle}"/>
-                            </StackPanel>
-                            <Border DockPanel.Dock="Right" Background="{StaticResource KableAccentAmberSoft}" CornerRadius="6" Padding="6,3" VerticalAlignment="Center">
-                                <TextBlock Text="Stable" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource KableAccentAmber}"/>
-                            </Border>
-                        </DockPanel>
-                    </Border>
+                    <localControls:ChannelHudCard ChannelLabel="CH1: CHAMBER TEMP" ChannelValue="{Binding LiveChamberTemp}"
+                                                  BadgeText="Live ±0.2%" BadgeBackground="{StaticResource KableAccentBlueSoft}" BadgeForeground="{StaticResource KableAccentBlue}"
+                                                  CardMargin="0,0,6,0"/>
+                    <localControls:ChannelHudCard ChannelLabel="CH2: SUPPLY PRESSURE" ChannelValue="{Binding LiveLinePressure}"
+                                                  BadgeText="1.0 kHz" BadgeBackground="{StaticResource KableAccentGreenSoft}" BadgeForeground="{StaticResource KableAccentGreen}"
+                                                  CardMargin="3,0,3,0"/>
+                    <localControls:ChannelHudCard ChannelLabel="CH3: CHEMICAL FLOW" ChannelValue="{Binding LiveFlowRate}"
+                                                  BadgeText="Stable" BadgeBackground="{StaticResource KableAccentAmberSoft}" BadgeForeground="{StaticResource KableAccentAmber}"
+                                                  CardMargin="6,0,0,0"/>
                 </UniformGrid>
             </Grid>
         </Border>
