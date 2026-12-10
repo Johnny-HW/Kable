@@ -4,8 +4,6 @@ using System;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Kable.Mqtt;
-using MQTTnet;
-using MQTTnet.Client;
 
 public static class MqttServiceCollectionExtensions
 {
@@ -20,10 +18,7 @@ public static class MqttServiceCollectionExtensions
             var options = sp.GetRequiredService<IOptions<MqttOptions>>();
             var logger = sp.GetService<ILogger<MqttTelemetryPublisher>>();
 
-            var factory = new MqttFactory();
-            var client = factory.CreateMqttClient();
-
-            return new MqttTelemetryPublisher(client, options, logger, ownsClient: true);
+            return MqttTelemetryPublisher.CreateOwned(options, logger);
         });
 
         return services;

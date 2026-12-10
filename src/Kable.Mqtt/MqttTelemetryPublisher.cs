@@ -1,6 +1,7 @@
 namespace Kable.Mqtt;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Mqtt.Outbox;
@@ -21,6 +22,9 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
     private readonly string _topicPrefix;
     private readonly ILogger<MqttTelemetryPublisher>? _logger;
     private readonly bool _ownsClient;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in DisposeCoreAsync via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "MqttTelemetryPublisher implements IMqttTelemetryPublisher (IAsyncDisposable) and disposes owned IMqttClient asynchronously.")]
+    private readonly IMqttClient? _ownedClient;
     private readonly MqttOfflineOutbox? _outbox;
     private readonly bool _enableAutoReconnect;
     private readonly TimeSpan _reconnectInitialDelay;
@@ -85,18 +89,16 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
     }
 
     private MqttTelemetryPublisher(
-        IMqttClient client,
+        IMqttClient? client,
         MqttClientOptions options,
         MqttOptions? mqttOptions,
         string topicPrefix,
         ILogger<MqttTelemetryPublisher>? logger,
         bool ownsClient)
     {
-        _client = client ?? throw new ArgumentNullException(nameof(client));
-        _options = options ?? throw new ArgumentNullException(nameof(options));
+        ArgumentNullException.ThrowIfNull(options);
         _topicPrefix = (topicPrefix ?? throw new ArgumentNullException(nameof(topicPrefix))).TrimEnd('/');
         _logger = logger;
-        _ownsClient = ownsClient;
 
         if (mqttOptions != null)
         {
@@ -116,8 +118,36 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
             _timeProvider = TimeProvider.System;
         }
 
+        if (client == null)
+        {
+            _ownedClient = new MqttFactory().CreateMqttClient();
+            _client = _ownedClient;
+            _ownsClient = true;
+        }
+        else
+        {
+            _client = client;
+            _ownsClient = ownsClient;
+        }
+        _options = options;
+
         _client.DisconnectedAsync += OnClientDisconnectedAsync;
         _client.ConnectedAsync += OnClientConnectedAsync;
+    }
+
+    internal static MqttTelemetryPublisher CreateOwned(
+        IOptions<MqttOptions> options,
+        ILogger<MqttTelemetryPublisher>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var value = options.Value;
+        return new MqttTelemetryPublisher(
+            client: null,
+            BuildClientOptions(value),
+            value,
+            value.TopicPrefix,
+            logger,
+            ownsClient: true);
     }
 
     public static MqttTelemetryPublisher CreateTcp(
@@ -127,16 +157,13 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
         string topicPrefix = "kable/telemetry",
         ILogger<MqttTelemetryPublisher>? logger = null)
     {
-        var factory = new MqttFactory();
-        var client = factory.CreateMqttClient();
-
         var options = new MqttClientOptionsBuilder()
             .WithTcpServer(host, port)
             .WithClientId(clientId)
             .WithCleanSession(true)
             .Build();
 
-        return new MqttTelemetryPublisher(client, options, topicPrefix, logger, ownsClient: true);
+        return new MqttTelemetryPublisher(client: null, options, null, topicPrefix, logger, ownsClient: true);
     }
 
     public async Task StartAsync(CancellationToken ct = default)
