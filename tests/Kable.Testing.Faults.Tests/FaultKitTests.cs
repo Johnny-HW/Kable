@@ -159,6 +159,31 @@ public sealed class FaultKitTests
         latePlan.DelayedCount.Should().Be(1);
     }
 
+    [Fact]
+    public async Task CoalesceFaultPlan_TightLoopBinaryWritesWithoutDelimiter_NeverHangs()
+    {
+        var coalesce = new CoalesceFaultPlan(frameCount: 2, frameDelimiter: null);
+        await using var context = new FaultInjectionConnectionContext(coalesce);
+        byte[] frame = [0x01, 0x02, 0x03, 0x04];
+
+        for (int i = 0; i < 20; i++)
+        {
+            await context.WriteInboundAsync(frame);
+        }
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        int totalRead = 0;
+        while (totalRead < 80)
+        {
+            var read = await context.Input.ReadAsync(cts.Token);
+            totalRead += (int)read.Buffer.Length;
+            context.Input.AdvanceTo(read.Buffer.End);
+        }
+
+        totalRead.Should().Be(80);
+        coalesce.CoalescedFlushes.Should().Be(10);
+    }
+
     internal static async Task<string> ReadAsciiLineAsync(System.IO.Pipelines.PipeReader reader)
     {
         while (true)

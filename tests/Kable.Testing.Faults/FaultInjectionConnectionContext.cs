@@ -1,25 +1,25 @@
 namespace Kable.Testing.Faults;
 
 using System;
-using System.Buffers;
-using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using Kable.Core;
 
-public sealed class FaultInjectionConnectionContext : IConnectionContext
+public sealed partial class FaultInjectionConnectionContext : IConnectionContext
 {
     private readonly Pipe _sessionInboundPipe;
     private readonly Pipe _sessionOutboundPipe;
     private readonly Pipe _peerInboundPipe;
     private readonly Pipe _peerOutboundPipe;
-    private readonly IReadOnlyList<IFaultPlan> _faultPlans;
+    private readonly Channel<ReadOnlyMemory<byte>> _inboundWrites;
+    private readonly IFaultPlan[] _faultPlans;
     private readonly CancellationTokenSource _cts = new();
-    private readonly SemaphoreSlim _inboundWriteGate = new(1, 1);
     private readonly object _lifetime = new();
     private readonly Task _inboundPumpTask;
     private readonly Task _outboundPumpTask;
+    private readonly Task _peerOutputForwardTask;
     private Task? _disposeTask;
     private int _isDisposed;
     private bool _aborted;
@@ -34,12 +34,12 @@ public sealed class FaultInjectionConnectionContext : IConnectionContext
     public CancellationToken ConnectionClosed { get; }
 
     public FaultInjectionConnectionContext(params IFaultPlan[] faultPlans)
-        : this((IReadOnlyList<IFaultPlan>)faultPlans)
+        : this((System.Collections.Generic.IReadOnlyList<IFaultPlan>)faultPlans)
     {
     }
 
     public FaultInjectionConnectionContext(
-        IReadOnlyList<IFaultPlan> faultPlans,
+        System.Collections.Generic.IReadOnlyList<IFaultPlan> faultPlans,
         string? connectionId = null,
         string endpointDescription = "Fault-Injection Simulator",
         PipeOptions? pipeOptions = null)
@@ -58,13 +58,11 @@ public sealed class FaultInjectionConnectionContext : IConnectionContext
         _sessionOutboundPipe = new Pipe(options);
         _peerInboundPipe = new Pipe(options);
         _peerOutboundPipe = new Pipe(options);
+        _inboundWrites = Channel.CreateUnbounded<ReadOnlyMemory<byte>>(
+            new UnboundedChannelOptions { SingleReader = true });
 
-        _inboundPumpTask = PumpAsync(
-            FaultDirection.Inbound,
-            _peerOutboundPipe.Reader,
-            _sessionInboundPipe.Writer,
-            _cts.Token);
-
+        _inboundPumpTask = PumpInboundWritesAsync(_cts.Token);
+        _peerOutputForwardTask = ForwardPeerOutputAsync(_cts.Token);
         _outboundPumpTask = PumpAsync(
             FaultDirection.Outbound,
             _sessionOutboundPipe.Reader,
@@ -72,32 +70,45 @@ public sealed class FaultInjectionConnectionContext : IConnectionContext
             _cts.Token);
     }
 
-    public async ValueTask WriteInboundAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default)
+    public ValueTask WriteInboundAsync(ReadOnlyMemory<byte> payload, CancellationToken ct = default)
     {
-        if (Volatile.Read(ref _isDisposed) != 0)
+        if (ct.IsCancellationRequested)
         {
-            throw new ObjectDisposedException(nameof(FaultInjectionConnectionContext));
+            return ValueTask.FromCanceled(ct);
         }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, ConnectionClosed);
-        await _inboundWriteGate.WaitAsync(linked.Token);
-        try
+        byte[] copy = payload.IsEmpty ? Array.Empty<byte>() : payload.ToArray();
+        lock (_lifetime)
         {
-            if (Volatile.Read(ref _isDisposed) != 0)
+            if (_isDisposed != 0)
             {
-                throw new ObjectDisposedException(nameof(FaultInjectionConnectionContext));
+                return ValueTask.FromException(new ObjectDisposedException(nameof(FaultInjectionConnectionContext)));
             }
 
-            await _peerOutboundPipe.Writer.WriteAsync(payload, linked.Token);
+            if (_aborted || _cts.IsCancellationRequested)
+            {
+                return ValueTask.FromException(new OperationCanceledException(ConnectionClosed));
+            }
+
+            // Preserve discrete write boundaries instead of letting System.IO.Pipelines merge rapid writes.
+            _inboundWrites.Writer.TryWrite(copy);
         }
-        finally
-        {
-            _inboundWriteGate.Release();
-        }
+
+        return ValueTask.CompletedTask;
     }
 
-    public ValueTask CompleteInboundAsync(Exception? exception = null) =>
-        _peerOutboundPipe.Writer.CompleteAsync(exception);
+    public async ValueTask CompleteInboundAsync(Exception? exception = null)
+    {
+        try
+        {
+            await _peerOutboundPipe.Writer.CompleteAsync(exception);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        _inboundWrites.Writer.TryComplete(exception);
+    }
 
     public void Abort(string reason)
     {
@@ -110,16 +121,14 @@ public sealed class FaultInjectionConnectionContext : IConnectionContext
 
             _aborted = true;
             AbortReason = reason;
+            _inboundWrites.Writer.TryComplete();
             try
             {
                 _cts.Cancel();
             }
             finally
             {
-                _sessionInboundPipe.Reader.CancelPendingRead();
-                _sessionOutboundPipe.Writer.CancelPendingFlush();
-                _peerInboundPipe.Reader.CancelPendingRead();
-                _peerOutboundPipe.Writer.CancelPendingFlush();
+                CancelPendingPipeOperations();
             }
         }
     }
@@ -137,19 +146,15 @@ public sealed class FaultInjectionConnectionContext : IConnectionContext
         lock (_lifetime)
         {
             _isDisposed = 1;
+            _inboundWrites.Writer.TryComplete();
         }
 
         await _cts.CancelAsync();
-        _sessionInboundPipe.Reader.CancelPendingRead();
-        _sessionOutboundPipe.Writer.CancelPendingFlush();
-        _peerInboundPipe.Reader.CancelPendingRead();
-        _peerOutboundPipe.Writer.CancelPendingFlush();
+        CancelPendingPipeOperations();
 
+        await AwaitPumpSafeAsync(_peerOutputForwardTask);
         await AwaitPumpSafeAsync(_inboundPumpTask);
         await AwaitPumpSafeAsync(_outboundPumpTask);
-
-        await _inboundWriteGate.WaitAsync();
-        _inboundWriteGate.Release();
 
         await _sessionInboundPipe.Reader.CompleteAsync();
         await _sessionOutboundPipe.Writer.CompleteAsync();
@@ -160,8 +165,15 @@ public sealed class FaultInjectionConnectionContext : IConnectionContext
         await _peerInboundPipe.Writer.CompleteAsync();
         await _peerOutboundPipe.Reader.CompleteAsync();
 
-        _inboundWriteGate.Dispose();
         _cts.Dispose();
+    }
+
+    private void CancelPendingPipeOperations()
+    {
+        _sessionInboundPipe.Reader.CancelPendingRead();
+        _sessionOutboundPipe.Writer.CancelPendingFlush();
+        _peerInboundPipe.Reader.CancelPendingRead();
+        _peerOutboundPipe.Writer.CancelPendingFlush();
     }
 
     private static async Task AwaitPumpSafeAsync(Task pumpTask)
@@ -172,93 +184,9 @@ public sealed class FaultInjectionConnectionContext : IConnectionContext
         }
         catch (OperationCanceledException)
         {
-            // Expected during Abort or DisposeAsync.
         }
         catch (ObjectDisposedException)
         {
-            // Expected if pipe was already completed during teardown.
         }
-    }
-
-    private async Task PumpAsync(
-        FaultDirection direction,
-        PipeReader source,
-        PipeWriter destination,
-        CancellationToken ct)
-    {
-        FaultForwardDelegate pipeline = BuildPipeline(direction, destination);
-
-        try
-        {
-            while (!ct.IsCancellationRequested)
-            {
-                ReadResult result = await source.ReadAsync(ct);
-                ReadOnlySequence<byte> buffer = result.Buffer;
-
-                if (!buffer.IsEmpty)
-                {
-                    if (buffer.IsSingleSegment)
-                    {
-                        await pipeline(buffer.First, ct);
-                    }
-                    else
-                    {
-                        byte[] combined = buffer.ToArray();
-                        await pipeline(combined, ct);
-                    }
-                }
-
-                source.AdvanceTo(buffer.End);
-                if (result.IsCompleted || result.IsCanceled)
-                {
-                    break;
-                }
-            }
-
-            if (!ct.IsCancellationRequested)
-            {
-                for (int i = 0; i < _faultPlans.Count; i++)
-                {
-                    await _faultPlans[i].OnCompleteAsync(direction, destination, ct);
-                }
-
-                await destination.CompleteAsync();
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // Normal shutdown.
-        }
-        catch (FaultTerminatedException)
-        {
-            // Fault plan explicitly completed destination (e.g., simulated TCP RST).
-        }
-    }
-
-    private FaultForwardDelegate BuildPipeline(FaultDirection direction, PipeWriter destination)
-    {
-        FaultForwardDelegate current = (payload, token) => WriteToDestinationAsync(destination, payload, token);
-
-        for (int i = _faultPlans.Count - 1; i >= 0; i--)
-        {
-            IFaultPlan plan = _faultPlans[i];
-            FaultForwardDelegate next = current;
-            current = (payload, token) => plan.OnBytesAsync(direction, payload, destination, next, token);
-        }
-
-        return current;
-    }
-
-    private static async ValueTask WriteToDestinationAsync(
-        PipeWriter destination,
-        ReadOnlyMemory<byte> payload,
-        CancellationToken ct)
-    {
-        if (payload.IsEmpty)
-        {
-            return;
-        }
-
-        await destination.WriteAsync(payload, ct);
     }
 }
