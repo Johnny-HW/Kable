@@ -2,6 +2,7 @@ namespace Kable.Gem.Host;
 
 using System;
 using System.Collections.Generic;
+using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 
@@ -17,7 +18,7 @@ public sealed record GemHostEstablishCommEventArgs(
 /// Single decoded report entry inside an equipment S6F11 Event Report.
 /// </summary>
 public sealed record GemHostReportData(
-    uint Rptid,
+    GemId Rptid,
     IReadOnlyList<SecsItem> Values);
 
 /// <summary>
@@ -25,7 +26,7 @@ public sealed record GemHostReportData(
 /// </summary>
 public sealed record GemHostEventReport(
     uint DataId,
-    uint Ceid,
+    GemId Ceid,
     IReadOnlyList<GemHostReportData> Reports,
     HsmsMessage RawMessage);
 
@@ -35,7 +36,7 @@ public sealed record GemHostEventReport(
 public sealed record GemHostAlarmReport(
     byte Alcd,
     bool IsSet,
-    uint AlarmId,
+    GemId AlarmId,
     string Text,
     HsmsMessage RawMessage);
 
@@ -78,7 +79,7 @@ public sealed record GemAreYouThereResult(
 /// Status variable metadata returned by S1F11/S1F12.
 /// </summary>
 public sealed record GemHostVariableInfo(
-    uint Id,
+    GemId Id,
     string Name,
     string Units);
 

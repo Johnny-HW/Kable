@@ -3,6 +3,7 @@ namespace Kable.Gem.Data;
 using System;
 using System.Globalization;
 using System.Threading;
+using Kable.Gem.Dialects;
 using Kable.Hsms.Secs2;
 
 /// <summary>
@@ -23,6 +24,7 @@ public sealed class GemClockService
     {
         ArgumentNullException.ThrowIfNull(options);
         _timeProvider = options.TimeProvider ?? TimeProvider.System;
+        _useExtendedFormat = options.Dialect.ClockFormat == GemClockFormat.Format16 ? 1 : 0;
     }
 
     /// <summary>
@@ -32,6 +34,15 @@ public sealed class GemClockService
     {
         get => Volatile.Read(ref _useExtendedFormat) != 0;
         set => Volatile.Write(ref _useExtendedFormat, value ? 1 : 0);
+    }
+
+    /// <summary>
+    /// Gets or sets the clock timestamp format (<see cref="GemClockFormat.Format12"/> or <see cref="GemClockFormat.Format16"/>).
+    /// </summary>
+    public GemClockFormat ClockFormat
+    {
+        get => UseExtendedFormat ? GemClockFormat.Format16 : GemClockFormat.Format12;
+        set => UseExtendedFormat = value == GemClockFormat.Format16;
     }
 
     /// <summary>Gets the current equipment UTC time including any host-synchronized clock offset.</summary>

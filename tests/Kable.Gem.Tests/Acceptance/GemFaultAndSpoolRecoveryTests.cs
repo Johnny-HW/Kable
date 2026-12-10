@@ -50,9 +50,9 @@ public sealed class GemFaultAndSpoolRecoveryTests
                 await pair.Host.DisconnectAsync();
                 await GemAcceptancePair.WaitUntilAsync(() => !pair.Engine.State.IsCommunicating);
 
-                Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<uint, SecsItem> { [101] = SecsItem.U4(1) }));
+                Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(1) }));
                 Assert.True(await pair.Engine.SetAlarmAsync(500));
-                Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<uint, SecsItem> { [101] = SecsItem.U4(2) }));
+                Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(2) }));
                 Assert.True(await pair.Engine.ClearAlarmAsync(500));
 
                 Assert.Equal(GemSpoolState.Active, pair.Engine.State.SpoolState);
@@ -98,7 +98,7 @@ public sealed class GemFaultAndSpoolRecoveryTests
                 {
                     uint val = e.Reports.Count > 0 && e.Reports[0].Values.Count > 0
                         ? e.Reports[0].Values[0].GetU4()
-                        : e.Ceid;
+                        : e.Ceid.NumericValue;
                     receivedOrder.Add($"S6F11:{e.Ceid}:{val}");
                     if (receivedOrder.Count >= 4)
                     {
@@ -187,7 +187,7 @@ public sealed class GemFaultAndSpoolRecoveryTests
         await GemAcceptancePair.WaitUntilAsync(() => !engine.State.IsCommunicating);
         Assert.True(tcpReset.ResetInjected);
 
-        Assert.True(await engine.TriggerEventAsync(1000, new Dictionary<uint, SecsItem> { [101] = SecsItem.U4(42) }));
+        Assert.True(await engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(42) }));
         Assert.True(await engine.SetAlarmAsync(500));
 
         var stats = await spoolStore.GetStatsAsync();

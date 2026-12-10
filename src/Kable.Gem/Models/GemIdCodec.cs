@@ -134,4 +134,25 @@ public static class GemIdCodec
                 return false;
         }
     }
+
+    internal static GemId Resolve(GemId id, GemIdFormat format, Func<GemId, bool> exists)
+    {
+        if (exists(id))
+        {
+            return id;
+        }
+
+        if (!id.IsNumeric &&
+            format == GemIdFormat.Ascii &&
+            uint.TryParse(id.Text, NumberStyles.None, CultureInfo.InvariantCulture, out uint numeric))
+        {
+            var numericId = new GemId(numeric);
+            if (exists(numericId))
+            {
+                return numericId;
+            }
+        }
+
+        return id;
+    }
 }

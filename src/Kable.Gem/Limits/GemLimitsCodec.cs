@@ -2,12 +2,14 @@ namespace Kable.Gem.Limits;
 
 using System;
 using System.Collections.Generic;
+using Kable.Gem.Dialects;
+using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
 
 public sealed partial class GemLimitsManager
 {
-    private static SecsItem BuildVidError(uint vid, byte lvack, IReadOnlyList<SecsItem> limitErrors)
-        => SecsItem.L(SecsItem.U4(vid), SecsItem.B(lvack), SecsItem.List(limitErrors));
+    private SecsItem BuildVidError(GemId vid, byte lvack, IReadOnlyList<SecsItem> limitErrors)
+        => SecsItem.L(GemIdCodec.Encode(vid, _dialect.IdFormat), SecsItem.B(lvack), SecsItem.List(limitErrors));
 
     private static SecsItem RequireList(SecsItem? item, int minCount, string context)
     {

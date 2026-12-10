@@ -29,7 +29,10 @@ public sealed partial class GemEngine
         Router.Register(2, 43, (msg, ct) => Spooling.HandleS2F43Async(msg, ct));
         Router.Register(2, 45, (msg, ct) => Limits.HandleMessageAsync(msg, ct));
         Router.Register(2, 47, (msg, ct) => Limits.HandleMessageAsync(msg, ct));
-        Router.Register(2, 49, (msg, ct) => Commands.HandleS2F49Async(msg.DecodeBody(), ct)!);
+        if (_options.Dialect.EnableEnhancedRemoteCommands)
+        {
+            Router.Register(2, 49, (msg, ct) => Commands.HandleS2F49Async(msg.DecodeBody(), ct)!);
+        }
 
         // Stream 5: Exception Handling (Alarms)
         Router.Register(5, 3, msg => Alarms.HandleS5F3(msg.DecodeBody()));
@@ -46,8 +49,11 @@ public sealed partial class GemEngine
         Router.Register(7, 5, (msg, ct) => Recipes.HandleMessageAsync(msg, ct));
         Router.Register(7, 17, (msg, ct) => Recipes.HandleMessageAsync(msg, ct));
         Router.Register(7, 19, (msg, ct) => Recipes.HandleMessageAsync(msg, ct));
-        Router.Register(7, 23, (msg, ct) => Recipes.HandleMessageAsync(msg, ct));
-        Router.Register(7, 25, (msg, ct) => Recipes.HandleMessageAsync(msg, ct));
+        if (_options.Dialect.EnableFormattedRecipes)
+        {
+            Router.Register(7, 23, (msg, ct) => Recipes.HandleMessageAsync(msg, ct));
+            Router.Register(7, 25, (msg, ct) => Recipes.HandleMessageAsync(msg, ct));
+        }
 
         // Stream 10: Terminal Services
         Router.Register(10, 3, (msg, ct) => Terminal.HandleMessageAsync(msg, ct));

@@ -104,8 +104,8 @@ public sealed class GemE30ComplianceTests
         var ecValues = await pair.Host.RequestEcAsync([200]);
         Assert.Equal(50u, Assert.Single(ecValues).GetU4());
 
-        Assert.Equal((byte)0, await pair.Host.SendEcAsync(new Dictionary<uint, SecsItem> { [200] = SecsItem.U4(75) }));
-        Assert.Equal((byte)3, await pair.Host.SendEcAsync(new Dictionary<uint, SecsItem> { [200] = SecsItem.U4(500) }));
+        Assert.Equal((byte)0, await pair.Host.SendEcAsync(new Dictionary<GemId, SecsItem> { [200] = SecsItem.U4(75) }));
+        Assert.Equal((byte)3, await pair.Host.SendEcAsync(new Dictionary<GemId, SecsItem> { [200] = SecsItem.U4(500) }));
         Assert.Equal(75u, Assert.Single(await pair.Host.RequestEcAsync([200])).GetU4());
 
         var s2f30 = (await pair.Host.SendRawAsync(2, 29, SecsItem.L(SecsItem.U4(200))))!.DecodeBody()!;
@@ -137,7 +137,7 @@ public sealed class GemE30ComplianceTests
                 : new GemRemoteCommandResult(GemHcack.InvalidParameter, [new("LOT", 1)])));
 
         Assert.Equal((byte)0, await pair.Host.DefineReportAsync(1, [new GemReportDefinition(10, [101, 102])]));
-        Assert.Equal((byte)0, await pair.Host.LinkEventReportAsync(2, new Dictionary<uint, IReadOnlyList<uint>> { [1000] = [10] }));
+        Assert.Equal((byte)0, await pair.Host.LinkEventReportAsync(2, new Dictionary<GemId, IReadOnlyList<GemId>> { [1000] = [10] }));
         Assert.Equal((byte)0, await pair.Host.EnableEventsAsync(true, [1000, 1001]));
 
         var eventTcs = new TaskCompletionSource<GemHostEventReport>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -149,7 +149,7 @@ public sealed class GemE30ComplianceTests
             }
         };
 
-        Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<uint, SecsItem> { [102] = SecsItem.A("LOT-A") }));
+        Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [102] = SecsItem.A("LOT-A") }));
         var ev = await eventTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(25u, ev.Reports[0].Values[0].GetU4());
         Assert.Equal("LOT-A", ev.Reports[0].Values[1].GetString());
@@ -162,7 +162,7 @@ public sealed class GemE30ComplianceTests
         Assert.True(await pair.Engine.SetAlarmAsync(500));
         var alarm = await alarmTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(alarm.IsSet);
-        Assert.Equal(500u, alarm.AlarmId);
+        Assert.Equal(new GemId(500u), alarm.AlarmId);
 
         var s5f6 = (await pair.Host.SendRawAsync(5, 5, SecsItem.L()))!.DecodeBody()!;
         Assert.Single(s5f6.Items);

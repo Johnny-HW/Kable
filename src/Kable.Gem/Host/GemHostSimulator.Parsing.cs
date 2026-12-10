@@ -9,7 +9,7 @@ using Kable.Hsms.Secs2;
 
 public sealed partial class GemHostSimulator
 {
-    private static SecsItem BuildU4List(IReadOnlyList<uint>? ids)
+    private SecsItem BuildIdList(IReadOnlyList<GemId>? ids)
     {
         if (ids is null || ids.Count == 0)
         {
@@ -19,7 +19,7 @@ public sealed partial class GemHostSimulator
         var items = new SecsItem[ids.Count];
         for (int i = 0; i < ids.Count; i++)
         {
-            items[i] = SecsItem.U4(ids[i]);
+            items[i] = GemIdCodec.Encode(ids[i], Dialect.IdFormat);
         }
 
         return SecsItem.L(items);

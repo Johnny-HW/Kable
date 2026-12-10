@@ -44,14 +44,23 @@ public sealed class GemEventManagerTests
                 SecsItem.L(SecsItem.U4(10), SecsItem.L(SecsItem.U4(101), SecsItem.U4(201))),
                 SecsItem.L(SecsItem.U4(11), SecsItem.L(SecsItem.U4(202))))));
         Assert.Equal((byte)0, defineOk.GetBytes()[0]);
-        Assert.Equal([101u, 201u], events.GetReportVariableIds(10));
-        Assert.Equal([202u], events.GetReportVariableIds(11));
+        Assert.Equal<GemId>([101u, 201u], events.GetReportVariableIds(10));
+        Assert.Equal<GemId>([202u], events.GetReportVariableIds(11));
 
-        // Redefine existing RPTID -> DRACK 3
-        SecsItem dup = handlers.HandleS2F33(SecsItem.L(
+        // Redefine existing RPTID under Overwrite policy -> DRACK 0, replaces VIDs
+        SecsItem overwrite = handlers.HandleS2F33(SecsItem.L(
             SecsItem.U4(3),
             SecsItem.L(SecsItem.L(SecsItem.U4(10), SecsItem.L(SecsItem.U4(101))))));
-        Assert.Equal((byte)3, dup.GetBytes()[0]);
+        Assert.Equal((byte)0, overwrite.GetBytes()[0]);
+        Assert.Equal<GemId>([101u], events.GetReportVariableIds(10));
+
+        // Duplicate RPTID within the same batch -> DRACK 3
+        SecsItem dupInBatch = handlers.HandleS2F33(SecsItem.L(
+            SecsItem.U4(30),
+            SecsItem.L(
+                SecsItem.L(SecsItem.U4(10), SecsItem.L(SecsItem.U4(101))),
+                SecsItem.L(SecsItem.U4(10), SecsItem.L(SecsItem.U4(201))))));
+        Assert.Equal((byte)3, dupInBatch.GetBytes()[0]);
 
         // Delete single report 10 via empty VID list
         SecsItem delSingle = handlers.HandleS2F33(SecsItem.L(
@@ -59,7 +68,7 @@ public sealed class GemEventManagerTests
             SecsItem.L(SecsItem.L(SecsItem.U4(10), SecsItem.L()))));
         Assert.Equal((byte)0, delSingle.GetBytes()[0]);
         Assert.Empty(events.GetReportVariableIds(10));
-        Assert.Equal([202u], events.GetReportVariableIds(11));
+        Assert.Equal<GemId>([202u], events.GetReportVariableIds(11));
 
         // Delete all reports via empty report list
         SecsItem delAll = handlers.HandleS2F33(SecsItem.L(SecsItem.U4(5), SecsItem.L()));
@@ -92,13 +101,15 @@ public sealed class GemEventManagerTests
             SecsItem.U4(3),
             SecsItem.L(SecsItem.L(SecsItem.U4(1000), SecsItem.L(SecsItem.U4(10))))));
         Assert.Equal((byte)0, linkOk.GetBytes()[0]);
-        Assert.Equal([10u], events.GetLinkedReportIds(1000));
+        Assert.Equal<GemId>([10u], events.GetLinkedReportIds(1000));
 
-        // Already linked -> LRACK 3
-        SecsItem relink = handlers.HandleS2F35(SecsItem.L(
+        // Duplicate CEID within the same batch -> LRACK 3
+        SecsItem dupInBatch = handlers.HandleS2F35(SecsItem.L(
             SecsItem.U4(4),
-            SecsItem.L(SecsItem.L(SecsItem.U4(1000), SecsItem.L(SecsItem.U4(10))))));
-        Assert.Equal((byte)3, relink.GetBytes()[0]);
+            SecsItem.L(
+                SecsItem.L(SecsItem.U4(1000), SecsItem.L(SecsItem.U4(10))),
+                SecsItem.L(SecsItem.U4(1000), SecsItem.L(SecsItem.U4(10))))));
+        Assert.Equal((byte)3, dupInBatch.GetBytes()[0]);
 
         // Unlink single CEID
         SecsItem unlinkSingle = handlers.HandleS2F35(SecsItem.L(
@@ -137,7 +148,7 @@ public sealed class GemEventManagerTests
         Assert.False(events.IsEventEnabled(1001));
 
         // BuildEventReportBody with DVID overrides
-        var overrides = new Dictionary<uint, SecsItem>
+        var overrides = new Dictionary<GemId, SecsItem>
         {
             [201] = SecsItem.A("LOT-99"),
             [202] = SecsItem.U1(12)
@@ -167,6 +178,6 @@ public sealed class GemEventManagerTests
         Assert.Throws<FormatException>(() => handlers.HandleS2F33(SecsItem.U4(1)));
         Assert.Throws<FormatException>(() => handlers.HandleS2F35(SecsItem.L(SecsItem.U4(1))));
         Assert.Throws<FormatException>(() => handlers.HandleS2F37(SecsItem.L(SecsItem.U1(1), SecsItem.L())));
-        Assert.Throws<FormatException>(() => handlers.HandleS6F15(SecsItem.A("1000")));
+        Assert.Throws<FormatException>(() => handlers.HandleS6F15(SecsItem.F8(1.5)));
     }
 }

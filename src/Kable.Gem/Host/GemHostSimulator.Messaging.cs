@@ -45,42 +45,42 @@ public sealed partial class GemHostSimulator
     }
 
     public async Task<IReadOnlyList<SecsItem>> RequestStatusVariablesAsync(
-        IReadOnlyList<uint>? svids = null,
+        IReadOnlyList<GemId>? svids = null,
         CancellationToken ct = default)
     {
-        var body = BuildU4List(svids);
+        var body = BuildIdList(svids);
         var reply = await SendRequiredAsync(1, 3, body, ct).ConfigureAwait(false);
         return RequireList(reply.DecodeBody(), 0, "S1F4").Items;
     }
 
     public async Task<IReadOnlyList<GemHostVariableInfo>> RequestSvNamelistAsync(
-        IReadOnlyList<uint>? svids = null,
+        IReadOnlyList<GemId>? svids = null,
         CancellationToken ct = default)
     {
-        var body = BuildU4List(svids);
+        var body = BuildIdList(svids);
         var reply = await SendRequiredAsync(1, 11, body, ct).ConfigureAwait(false);
         var items = RequireList(reply.DecodeBody(), 0, "S1F12").Items;
         var result = new GemHostVariableInfo[items.Count];
         for (int i = 0; i < items.Count; i++)
         {
             var entry = RequireList(items[i], 3, "S1F12.Entry");
-            result[i] = new GemHostVariableInfo(ReadUInt32(entry[0]), entry[1].GetString(), entry[2].GetString());
+            result[i] = new GemHostVariableInfo(GemIdCodec.Decode(entry[0], "S1F12 SVID"), entry[1].GetString(), entry[2].GetString());
         }
 
         return result;
     }
 
     public async Task<IReadOnlyList<SecsItem>> RequestEcAsync(
-        IReadOnlyList<uint>? ecids = null,
+        IReadOnlyList<GemId>? ecids = null,
         CancellationToken ct = default)
     {
-        var body = BuildU4List(ecids);
+        var body = BuildIdList(ecids);
         var reply = await SendRequiredAsync(2, 13, body, ct).ConfigureAwait(false);
         return RequireList(reply.DecodeBody(), 0, "S2F14").Items;
     }
 
     public async Task<byte> SendEcAsync(
-        IEnumerable<KeyValuePair<uint, SecsItem>> values,
+        IEnumerable<KeyValuePair<GemId, SecsItem>> values,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -88,7 +88,7 @@ public sealed partial class GemHostSimulator
         foreach (var kvp in values)
         {
             ArgumentNullException.ThrowIfNull(kvp.Value, nameof(values));
-            entries.Add(SecsItem.L(SecsItem.U4(kvp.Key), kvp.Value));
+            entries.Add(SecsItem.L(GemIdCodec.Encode(kvp.Key, Dialect.IdFormat), kvp.Value));
         }
 
         var reply = await SendRequiredAsync(2, 15, SecsItem.List(entries), ct).ConfigureAwait(false);
@@ -105,7 +105,7 @@ public sealed partial class GemHostSimulator
         for (int i = 0; i < reports.Count; i++)
         {
             var r = reports[i];
-            reportItems[i] = SecsItem.L(SecsItem.U4(r.Rptid), BuildU4List(r.VariableIds));
+            reportItems[i] = SecsItem.L(GemIdCodec.Encode(r.Rptid, Dialect.IdFormat), BuildIdList(r.VariableIds));
         }
 
         var body = SecsItem.L(SecsItem.U4(dataId), SecsItem.L(reportItems));
@@ -115,14 +115,14 @@ public sealed partial class GemHostSimulator
 
     public async Task<byte> LinkEventReportAsync(
         uint dataId,
-        IEnumerable<KeyValuePair<uint, IReadOnlyList<uint>>> ceidToRptids,
+        IEnumerable<KeyValuePair<GemId, IReadOnlyList<GemId>>> ceidToRptids,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ceidToRptids);
         var links = new List<SecsItem>();
         foreach (var kvp in ceidToRptids)
         {
-            links.Add(SecsItem.L(SecsItem.U4(kvp.Key), BuildU4List(kvp.Value)));
+            links.Add(SecsItem.L(GemIdCodec.Encode(kvp.Key, Dialect.IdFormat), BuildIdList(kvp.Value)));
         }
 
         var body = SecsItem.L(SecsItem.U4(dataId), SecsItem.List(links));
@@ -132,10 +132,10 @@ public sealed partial class GemHostSimulator
 
     public async Task<byte> EnableEventsAsync(
         bool enable,
-        IReadOnlyList<uint>? ceids = null,
+        IReadOnlyList<GemId>? ceids = null,
         CancellationToken ct = default)
     {
-        var body = SecsItem.L(SecsItem.Bool(enable), BuildU4List(ceids));
+        var body = SecsItem.L(SecsItem.Bool(enable), BuildIdList(ceids));
         var reply = await SendRequiredAsync(2, 37, body, ct).ConfigureAwait(false);
         return ReadByte(RequireBody(reply, "S2F38"));
     }
@@ -190,10 +190,12 @@ public sealed partial class GemHostSimulator
         return new GemSpoolConfigResult(rspAck, ParseSpoolStreamAcks(errorList));
     }
 
-    public async Task<byte> EnableAlarmsAsync(bool enable, uint? alid = null, CancellationToken ct = default)
+    public async Task<byte> EnableAlarmsAsync(bool enable, GemId? alid = null, CancellationToken ct = default)
     {
         byte aled = enable ? (byte)0x80 : (byte)0x00;
-        SecsItem alidItem = alid.HasValue ? SecsItem.U4(alid.Value) : SecsItem.U4();
+        SecsItem alidItem = alid.HasValue
+            ? GemIdCodec.Encode(alid.Value, Dialect.IdFormat)
+            : SecsItem.U4();
         var reply = await SendRequiredAsync(5, 3, SecsItem.L(SecsItem.B(aled), alidItem), ct).ConfigureAwait(false);
         return ReadByte(RequireBody(reply, "S5F4"));
     }

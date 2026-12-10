@@ -16,7 +16,7 @@ public enum GemVariableKind
 /// Metadata definition for a GEM Status Variable (SVID), Data Variable (DVID), or Equipment Constant (ECID).
 /// </summary>
 public sealed record GemVariableDefinition(
-    uint Id,
+    GemId Id,
     string Name,
     SecsItemFormat Format,
     string Units = "",

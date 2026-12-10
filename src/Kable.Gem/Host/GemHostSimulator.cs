@@ -6,6 +6,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Exceptions;
+using Kable.Gem.Dialects;
+using Kable.Gem.Models;
 using Kable.Hsms;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
@@ -26,6 +28,7 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
     public bool IsSelected => _client.IsSelected;
     public ushort SessionId => _client.SessionId;
     public bool AutoReplyAutonomousMessages { get; set; } = true;
+    public GemDialectOptions Dialect { get; set; } = new();
 
     public event EventHandler<GemHostEventReport>? EventReportReceived;
     public event EventHandler<GemHostAlarmReport>? AlarmReportReceived;
@@ -174,7 +177,7 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
     {
         var body = RequireList(message.DecodeBody(), 3, "S5F1");
         byte alcd = ReadByte(body[0]);
-        uint alid = ReadUInt32(body[1]);
+        GemId alid = GemIdCodec.Decode(body[1], "S5F1 ALID");
         string text = body[2].GetString();
         AlarmReportReceived?.Invoke(this, new GemHostAlarmReport(alcd, (alcd & 0x80) != 0, alid, text, message));
     }
@@ -183,13 +186,13 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
     {
         var body = RequireList(message.DecodeBody(), 3, "S6F11");
         uint dataId = ReadUInt32(body[0]);
-        uint ceid = ReadUInt32(body[1]);
+        GemId ceid = GemIdCodec.Decode(body[1], "S6F11 CEID");
         var reportItems = RequireList(body[2], 0, "S6F11.Reports").Items;
         var reports = new GemHostReportData[reportItems.Count];
         for (int i = 0; i < reportItems.Count; i++)
         {
             var entry = RequireList(reportItems[i], 2, "S6F11.ReportEntry");
-            uint rptid = ReadUInt32(entry[0]);
+            GemId rptid = GemIdCodec.Decode(entry[0], "S6F11 RPTID");
             var values = RequireList(entry[1], 0, "S6F11.ReportValues").Items;
             reports[i] = new GemHostReportData(rptid, values);
         }

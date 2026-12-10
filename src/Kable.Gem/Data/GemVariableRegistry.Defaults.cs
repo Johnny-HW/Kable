@@ -1,6 +1,7 @@
 namespace Kable.Gem.Data;
 
 using System;
+using System.Globalization;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Models;
 using Kable.Gem.States;
@@ -43,6 +44,17 @@ public sealed partial class GemVariableRegistry
         RegisterSvid(EventsEnabledSvid, "EventsEnabled", SecsItem.L());
         RegisterSvid(AlarmsEnabledSvid, "AlarmsEnabled", SecsItem.L());
         RegisterSvid(AlarmsSetSvid, "AlarmsSet", SecsItem.L());
+
+        Roles.Bind(GemSemanticRoles.Clock, ClockSvid);
+        Roles.Bind(GemSemanticRoles.ControlState, ControlStateSvid);
+        Roles.Bind(GemSemanticRoles.PreviousControlState, PreviousControlStateSvid);
+        Roles.Bind(GemSemanticRoles.ProcessState, ProcessStateSvid);
+        Roles.Bind(GemSemanticRoles.PreviousProcessState, PreviousProcessStateSvid);
+        Roles.Bind(GemSemanticRoles.CommState, CommStateSvid);
+        Roles.Bind(GemSemanticRoles.SpoolState, SpoolStateSvid);
+        Roles.Bind(GemSemanticRoles.EventsEnabled, EventsEnabledSvid);
+        Roles.Bind(GemSemanticRoles.AlarmsEnabled, AlarmsEnabledSvid);
+        Roles.Bind(GemSemanticRoles.AlarmsSet, AlarmsSetSvid);
 
         ushort commDelaySeconds = (ushort)Math.Clamp(options.EstablishCommDelay.TotalSeconds, 1, 3600);
         RegisterEcid(
@@ -107,5 +119,67 @@ public sealed partial class GemVariableRegistry
                 SecsItem.U2(options.DeviceId),
                 SecsItem.U2(0),
                 SecsItem.U2(32767)));
+
+        Roles.Bind(GemSemanticRoles.EstablishCommTimeout, EstablishCommTimeoutEcid);
+        Roles.Bind(GemSemanticRoles.TimeFormat, TimeFormatEcid);
+        Roles.Bind(GemSemanticRoles.MaxSpoolTransmit, MaxSpoolTransmitEcid);
+        Roles.Bind(GemSemanticRoles.OverwriteSpool, OverwriteSpoolEcid);
+        Roles.Bind(GemSemanticRoles.DeviceId, DeviceIdEcid);
+    }
+
+    private static bool IsValueWithinBounds(GemVariableDefinition def, SecsItem value)
+    {
+        if (value.Format != def.Format)
+        {
+            return false;
+        }
+
+        if (def.MinValue is null && def.MaxValue is null)
+        {
+            return true;
+        }
+
+        if (!TryToComparableDouble(value, out double actual))
+        {
+            return false;
+        }
+
+        if (def.MinValue != null && TryToComparableDouble(def.MinValue, out double min) && actual < min)
+        {
+            return false;
+        }
+
+        if (def.MaxValue != null && TryToComparableDouble(def.MaxValue, out double max) && actual > max)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryToComparableDouble(SecsItem item, out double result)
+    {
+        if (item.Count == 0)
+        {
+            result = 0;
+            return false;
+        }
+
+        switch (item.Format)
+        {
+            case SecsItemFormat.I1: result = item.GetI1(); return true;
+            case SecsItemFormat.I2: result = item.GetI2(); return true;
+            case SecsItemFormat.I4: result = item.GetI4(); return true;
+            case SecsItemFormat.I8: result = item.GetI8(); return true;
+            case SecsItemFormat.U1: result = item.GetU1(); return true;
+            case SecsItemFormat.U2: result = item.GetU2(); return true;
+            case SecsItemFormat.U4: result = item.GetU4(); return true;
+            case SecsItemFormat.U8: result = item.GetU8(); return true;
+            case SecsItemFormat.F4: result = item.GetF4(); return true;
+            case SecsItemFormat.F8: result = item.GetF8(); return true;
+            default:
+                result = Convert.ToDouble(0, CultureInfo.InvariantCulture);
+                return false;
+        }
     }
 }

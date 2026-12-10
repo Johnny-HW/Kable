@@ -48,7 +48,10 @@ public sealed partial class GemEngine
         if (_transport.IsSelected)
         {
             State.OnTransportSelected();
-            StartEstablishCommLoop();
+            if (_options.Dialect.AutoInitiateS1F13)
+            {
+                StartEstablishCommLoop();
+            }
         }
     }
 
@@ -148,7 +151,10 @@ public sealed partial class GemEngine
         if (selected)
         {
             State.OnTransportSelected();
-            StartEstablishCommLoop();
+            if (_options.Dialect.AutoInitiateS1F13)
+            {
+                StartEstablishCommLoop();
+            }
         }
         else
         {

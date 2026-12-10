@@ -74,16 +74,16 @@ public sealed class GemHostSimulatorTests
 
         var namelist = await host.RequestSvNamelistAsync([100]);
         var svInfo = Assert.Single(namelist);
-        Assert.Equal(100u, svInfo.Id);
+        Assert.Equal(new GemId(100u), svInfo.Id);
         Assert.Equal("ChamberTemp", svInfo.Name);
         Assert.Equal("C", svInfo.Units);
 
         var ecs = await host.RequestEcAsync([200]);
         Assert.Equal(15.5, Assert.Single(ecs).GetF8());
 
-        Assert.Equal((byte)0, await host.SendEcAsync(new Dictionary<uint, SecsItem> { [200] = SecsItem.F8(22.5) }));
+        Assert.Equal((byte)0, await host.SendEcAsync(new Dictionary<GemId, SecsItem> { [200] = SecsItem.F8(22.5) }));
         Assert.Equal((byte)0, await host.DefineReportAsync(1, [new GemReportDefinition(10, [100, 101])]));
-        Assert.Equal((byte)0, await host.LinkEventReportAsync(2, new Dictionary<uint, IReadOnlyList<uint>> { [1000] = [10] }));
+        Assert.Equal((byte)0, await host.LinkEventReportAsync(2, new Dictionary<GemId, IReadOnlyList<GemId>> { [1000] = [10] }));
         Assert.Equal((byte)0, await host.EnableEventsAsync(true, [1000]));
 
         var rcmd = await host.SendRemoteCommandAsync("START", new Dictionary<string, SecsItem> { ["LOT"] = SecsItem.A("L01") });
@@ -170,9 +170,9 @@ public sealed class GemHostSimulatorTests
         Assert.Equal((byte)0x00, s6f12!.DecodeBody()!.GetBytes()[0]);
         var ev = await eventTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(7u, ev.DataId);
-        Assert.Equal(1000u, ev.Ceid);
+        Assert.Equal(new GemId(1000u), ev.Ceid);
         Assert.Single(ev.Reports);
-        Assert.Equal(10u, ev.Reports[0].Rptid);
+        Assert.Equal(new GemId(10u), ev.Reports[0].Rptid);
         Assert.Equal(99u, ev.Reports[0].Values[0].GetU4());
 
         // Equipment -> Host S5F1
@@ -184,7 +184,7 @@ public sealed class GemHostSimulatorTests
         Assert.Equal((byte)0x00, s5f2!.DecodeBody()!.GetBytes()[0]);
         var alarm = await alarmTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(alarm.IsSet);
-        Assert.Equal(500u, alarm.AlarmId);
+        Assert.Equal(new GemId(500u), alarm.AlarmId);
         Assert.Equal("OVERTEMP", alarm.Text);
 
         // Equipment -> Host S10F1

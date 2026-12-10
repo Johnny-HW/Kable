@@ -6,7 +6,7 @@ using System.Collections.Generic;
 /// Definition for a SEMI E30 Collection Event (CEID).
 /// </summary>
 public sealed record GemEventDefinition(
-    uint Ceid,
+    GemId Ceid,
     string Name,
     bool EnabledByDefault = true);
 
@@ -14,5 +14,5 @@ public sealed record GemEventDefinition(
 /// Definition for a SEMI E30 Data Report (RPTID) mapped to variable IDs (VIDs).
 /// </summary>
 public sealed record GemReportDefinition(
-    uint Rptid,
-    IReadOnlyList<uint> VariableIds);
+    GemId Rptid,
+    IReadOnlyList<GemId> VariableIds);

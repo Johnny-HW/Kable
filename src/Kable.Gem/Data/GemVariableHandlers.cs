@@ -2,6 +2,7 @@ namespace Kable.Gem.Data;
 
 using System;
 using System.Collections.Generic;
+using Kable.Gem.Dialects;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
 
@@ -11,24 +12,27 @@ using Kable.Hsms.Secs2;
 public sealed class GemVariableHandlers
 {
     private readonly GemVariableRegistry _registry;
+    private readonly GemDialectOptions _dialect;
 
-    public GemVariableHandlers(GemVariableRegistry registry)
+    public GemVariableHandlers(GemVariableRegistry registry, GemDialectOptions? dialect = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         _registry = registry;
+        _dialect = dialect ?? registry.Dialect;
     }
 
     /// <summary>Handles S1F3 (Selected Equipment Status Request) and returns S1F4.</summary>
     public SecsItem HandleS1F3(SecsItem? body)
     {
-        List<uint> svids = ReadRequestedIds(body, GemVariableKind.Svid, "S1F3");
+        List<GemId> svids = ReadRequestedIds(body, GemVariableKind.Svid, "S1F3");
         SecsItem[] values = new SecsItem[svids.Count];
 
         for (int i = 0; i < svids.Count; i++)
         {
-            if (_registry.TryGetDefinition(svids[i], out GemVariableDefinition? def) &&
+            GemId svid = ResolveId(svids[i]);
+            if (_registry.TryGetDefinition(svid, out GemVariableDefinition? def) &&
                 def!.Kind == GemVariableKind.Svid &&
-                _registry.TryGetValue(svids[i], out SecsItem? val) &&
+                _registry.TryGetValue(svid, out SecsItem? val) &&
                 val != null)
             {
                 values[i] = val;
@@ -45,20 +49,27 @@ public sealed class GemVariableHandlers
     /// <summary>Handles S1F11 (Status Variable Namelist Request) and returns S1F12.</summary>
     public SecsItem HandleS1F11(SecsItem? body)
     {
-        List<uint> svids = ReadRequestedIds(body, GemVariableKind.Svid, "S1F11");
+        List<GemId> svids = ReadRequestedIds(body, GemVariableKind.Svid, "S1F11");
         SecsItem[] items = new SecsItem[svids.Count];
 
         for (int i = 0; i < svids.Count; i++)
         {
-            uint svid = svids[i];
+            GemId rawId = svids[i];
+            GemId svid = ResolveId(rawId);
             if (_registry.TryGetDefinition(svid, out GemVariableDefinition? def) &&
                 def!.Kind == GemVariableKind.Svid)
             {
-                items[i] = SecsItem.L(SecsItem.U4(svid), SecsItem.A(def.Name), SecsItem.A(def.Units));
+                items[i] = SecsItem.L(
+                    GemIdCodec.Encode(svid, _dialect.IdFormat),
+                    SecsItem.A(def.Name),
+                    SecsItem.A(def.Units));
             }
             else
             {
-                items[i] = SecsItem.L(SecsItem.U4(svid), SecsItem.A(string.Empty), SecsItem.A(string.Empty));
+                items[i] = SecsItem.L(
+                    GemIdCodec.Encode(rawId, _dialect.IdFormat),
+                    SecsItem.A(string.Empty),
+                    SecsItem.A(string.Empty));
             }
         }
 
@@ -68,14 +79,15 @@ public sealed class GemVariableHandlers
     /// <summary>Handles S2F13 (Equipment Constant Request) and returns S2F14.</summary>
     public SecsItem HandleS2F13(SecsItem? body)
     {
-        List<uint> ecids = ReadRequestedIds(body, GemVariableKind.Ecid, "S2F13");
+        List<GemId> ecids = ReadRequestedIds(body, GemVariableKind.Ecid, "S2F13");
         SecsItem[] values = new SecsItem[ecids.Count];
 
         for (int i = 0; i < ecids.Count; i++)
         {
-            if (_registry.TryGetDefinition(ecids[i], out GemVariableDefinition? def) &&
+            GemId ecid = ResolveId(ecids[i]);
+            if (_registry.TryGetDefinition(ecid, out GemVariableDefinition? def) &&
                 def!.Kind == GemVariableKind.Ecid &&
-                _registry.TryGetValue(ecids[i], out SecsItem? val) &&
+                _registry.TryGetValue(ecid, out SecsItem? val) &&
                 val != null)
             {
                 values[i] = val;
@@ -97,7 +109,7 @@ public sealed class GemVariableHandlers
             throw new FormatException("S2F15 body must be a List.");
         }
 
-        List<(uint Ecid, SecsItem Value)> updates = new(body.Count);
+        List<(GemId Ecid, SecsItem Value)> updates = new(body.Count);
         for (int i = 0; i < body.Count; i++)
         {
             SecsItem pair = body[i];
@@ -106,7 +118,7 @@ public sealed class GemVariableHandlers
                 throw new FormatException("S2F15 element must be a 2-item List <ECID, ECV>.");
             }
 
-            uint ecid = ReadUintOrThrow(pair[0], "S2F15 ECID");
+            GemId ecid = ResolveId(GemIdCodec.Decode(pair[0], "S2F15 ECID"));
             updates.Add((ecid, pair[1]));
         }
 
@@ -117,17 +129,18 @@ public sealed class GemVariableHandlers
     /// <summary>Handles S2F29 (Equipment Constant Namelist Request) and returns S2F30.</summary>
     public SecsItem HandleS2F29(SecsItem? body)
     {
-        List<uint> ecids = ReadRequestedIds(body, GemVariableKind.Ecid, "S2F29");
+        List<GemId> ecids = ReadRequestedIds(body, GemVariableKind.Ecid, "S2F29");
         SecsItem[] items = new SecsItem[ecids.Count];
 
         for (int i = 0; i < ecids.Count; i++)
         {
-            uint ecid = ecids[i];
+            GemId rawId = ecids[i];
+            GemId ecid = ResolveId(rawId);
             if (_registry.TryGetDefinition(ecid, out GemVariableDefinition? def) &&
                 def!.Kind == GemVariableKind.Ecid)
             {
                 items[i] = SecsItem.L(
-                    SecsItem.U4(ecid),
+                    GemIdCodec.Encode(ecid, _dialect.IdFormat),
                     SecsItem.A(def.Name),
                     def.MinValue ?? SecsItem.L(),
                     def.MaxValue ?? SecsItem.L(),
@@ -137,7 +150,7 @@ public sealed class GemVariableHandlers
             else
             {
                 items[i] = SecsItem.L(
-                    SecsItem.U4(ecid),
+                    GemIdCodec.Encode(rawId, _dialect.IdFormat),
                     SecsItem.A(string.Empty),
                     SecsItem.A(string.Empty),
                     SecsItem.A(string.Empty),
@@ -149,7 +162,10 @@ public sealed class GemVariableHandlers
         return SecsItem.L(items);
     }
 
-    private List<uint> ReadRequestedIds(SecsItem? body, GemVariableKind kind, string messageName)
+    private GemId ResolveId(GemId id)
+        => GemIdCodec.Resolve(id, _dialect.IdFormat, candidate => _registry.TryGetDefinition(candidate, out _));
+
+    private List<GemId> ReadRequestedIds(SecsItem? body, GemVariableKind kind, string messageName)
     {
         if (body is null)
         {
@@ -166,19 +182,19 @@ public sealed class GemVariableHandlers
             return CollectAllIds(kind);
         }
 
-        List<uint> ids = new(body.Count);
+        List<GemId> ids = new(body.Count);
         for (int i = 0; i < body.Count; i++)
         {
-            ids.Add(ReadUintOrThrow(body[i], messageName));
+            ids.Add(GemIdCodec.Decode(body[i], messageName));
         }
 
         return ids;
     }
 
-    private List<uint> CollectAllIds(GemVariableKind kind)
+    private List<GemId> CollectAllIds(GemVariableKind kind)
     {
         IReadOnlyList<GemVariableDefinition> defs = _registry.GetDefinitions(kind);
-        List<uint> ids = new(defs.Count);
+        List<GemId> ids = new(defs.Count);
         for (int i = 0; i < defs.Count; i++)
         {
             ids.Add(defs[i].Id);

@@ -86,27 +86,37 @@ public sealed partial class GemEngine : IGemEngine
         _spoolStore = spoolStore ?? CreateDefaultSpoolStore(_options);
         IGemRecipeStore resolvedRecipeStore = recipeStore ?? new InMemoryGemRecipeStore();
 
+        Roles = new GemRoleBindingMap();
         State = new GemStateMachine(_options);
         Clock = new GemClockService(_options);
-        Variables = new GemVariableRegistry(_options, State, Clock);
-        Events = new GemEventManager(Variables);
-        Alarms = new GemAlarmManager();
+        Variables = new GemVariableRegistry(_options, State, Clock, roles: Roles);
+        Events = new GemEventManager(Variables, _options.Dialect);
+        Alarms = new GemAlarmManager(_options.Dialect);
         Commands = new GemRemoteCommandRouter();
         Spooling = new GemSpoolManager(_spoolStore, State, _options, TransmitSpoolRecordAsync);
         Recipes = new GemRecipeManager(resolvedRecipeStore, _options);
         Terminal = new GemTerminalManager();
-        Limits = new GemLimitsManager(vid => Variables.TryGetDefinition(vid, out _));
+        Limits = new GemLimitsManager(
+            vid => Variables.TryGetDefinition(
+                GemIdCodec.Resolve(vid, _options.Dialect.IdFormat, candidate => Variables.TryGetDefinition(candidate, out _)),
+                out _),
+            dialect: _options.Dialect);
         Router = new GemStreamRouter(
-            _options.DeviceId > 0 ? _options.DeviceId : _transport.DeviceId,
-            logger: routerLogger);
+            validateDeviceId: _options.Dialect.StrictDeviceIdValidation,
+            logger: routerLogger)
+        {
+            ExpectedDeviceId = _options.DeviceId > 0 ? _options.DeviceId : _transport.DeviceId
+        };
 
-        _variableHandlers = new GemVariableHandlers(Variables);
+        _variableHandlers = new GemVariableHandlers(Variables, _options.Dialect);
         _eventHandlers = new GemEventHandlers(Events);
 
         WireLiveStatusVariables();
         RegisterHandlers();
     }
 
+    public GemOptions Options => _options;
+    public GemRoleBindingMap Roles { get; }
     public GemStateMachine State { get; }
     public GemVariableRegistry Variables { get; }
     public GemEventManager Events { get; }
@@ -121,8 +131,8 @@ public sealed partial class GemEngine : IGemEngine
     public GemStreamRouter Router { get; }
 
     public async Task<bool> TriggerEventAsync(
-        uint ceid,
-        IReadOnlyDictionary<uint, SecsItem>? dvidOverrides = null,
+        GemId ceid,
+        IReadOnlyDictionary<GemId, SecsItem>? dvidOverrides = null,
         CancellationToken ct = default)
     {
         ThrowIfDisposed();
@@ -132,16 +142,21 @@ public sealed partial class GemEngine : IGemEngine
         }
 
         SecsItem body = Events.BuildEventReportBody(ceid, dvidOverrides);
-        return await SendOrSpoolAsync(stream: 6, function: 11, body, replyExpected: true, ct).ConfigureAwait(false);
+        return await SendOrSpoolAsync(
+            stream: 6,
+            function: 11,
+            body,
+            replyExpected: _options.Dialect.S6F11RequireReply,
+            ct).ConfigureAwait(false);
     }
 
-    public async Task<bool> SetAlarmAsync(uint alid, CancellationToken ct = default)
+    public async Task<bool> SetAlarmAsync(GemId alid, CancellationToken ct = default)
     {
         ThrowIfDisposed();
         return await TransitionAlarmAsync(alid, targetSet: true, ct).ConfigureAwait(false);
     }
 
-    public async Task<bool> ClearAlarmAsync(uint alid, CancellationToken ct = default)
+    public async Task<bool> ClearAlarmAsync(GemId alid, CancellationToken ct = default)
     {
         ThrowIfDisposed();
         return await TransitionAlarmAsync(alid, targetSet: false, ct).ConfigureAwait(false);
@@ -157,7 +172,7 @@ public sealed partial class GemEngine : IGemEngine
         return Terminal.SendTerminalRequestAsync(_transport, terminalId, text, replyExpected, ct);
     }
 
-    private async Task<bool> TransitionAlarmAsync(uint alid, bool targetSet, CancellationToken ct)
+    private async Task<bool> TransitionAlarmAsync(GemId alid, bool targetSet, CancellationToken ct)
     {
         if (!Alarms.TryTransitionAlarm(alid, targetSet, out GemAlarmDefinition def, out bool isEnabled))
         {
@@ -166,11 +181,11 @@ public sealed partial class GemEngine : IGemEngine
 
         if (isEnabled)
         {
-            SecsItem body = GemAlarmManager.BuildS5F1Body(def, targetSet);
+            SecsItem body = GemAlarmManager.BuildS5F1Body(def, targetSet, _options.Dialect.IdFormat);
             _ = await SendOrSpoolAsync(stream: 5, function: 1, body, replyExpected: true, ct).ConfigureAwait(false);
         }
 
-        uint? ceid = targetSet ? def.SetEventId : def.ClearEventId;
+        GemId? ceid = targetSet ? def.SetEventId : def.ClearEventId;
         if (ceid.HasValue)
         {
             _ = await TriggerEventAsync(ceid.Value, dvidOverrides: null, ct).ConfigureAwait(false);
@@ -181,24 +196,35 @@ public sealed partial class GemEngine : IGemEngine
 
     private void WireLiveStatusVariables()
     {
-        Variables.RegisterSvid(
-            GemVariableRegistry.EventsEnabledSvid,
-            "EventsEnabled",
-            SecsItemFormat.List,
-            () => BuildU4List(Events.GetEnabledEventIds()));
-        Variables.RegisterSvid(
-            GemVariableRegistry.AlarmsEnabledSvid,
-            "AlarmsEnabled",
-            SecsItemFormat.List,
-            () => BuildU4List(Alarms.GetEnabledAlarmIds()));
-        Variables.RegisterSvid(
-            GemVariableRegistry.AlarmsSetSvid,
-            "AlarmsSet",
-            SecsItemFormat.List,
-            () => BuildU4List(Alarms.GetSetAlarmIds()));
+        if (Roles.TryGetId(GemSemanticRoles.EventsEnabled, out GemId eventsEnabledId))
+        {
+            Variables.RegisterSvid(
+                eventsEnabledId,
+                "EventsEnabled",
+                SecsItemFormat.List,
+                () => BuildIdList(Events.GetEnabledEventIds()));
+        }
+
+        if (Roles.TryGetId(GemSemanticRoles.AlarmsEnabled, out GemId alarmsEnabledId))
+        {
+            Variables.RegisterSvid(
+                alarmsEnabledId,
+                "AlarmsEnabled",
+                SecsItemFormat.List,
+                () => BuildIdList(Alarms.GetEnabledAlarmIds()));
+        }
+
+        if (Roles.TryGetId(GemSemanticRoles.AlarmsSet, out GemId alarmsSetId))
+        {
+            Variables.RegisterSvid(
+                alarmsSetId,
+                "AlarmsSet",
+                SecsItemFormat.List,
+                () => BuildIdList(Alarms.GetSetAlarmIds()));
+        }
     }
 
-    private static SecsItem BuildU4List(IReadOnlyList<uint> ids)
+    private SecsItem BuildIdList(IReadOnlyList<GemId> ids)
     {
         if (ids.Count == 0)
         {
@@ -208,7 +234,7 @@ public sealed partial class GemEngine : IGemEngine
         SecsItem[] items = new SecsItem[ids.Count];
         for (int i = 0; i < ids.Count; i++)
         {
-            items[i] = SecsItem.U4(ids[i]);
+            items[i] = GemIdCodec.Encode(ids[i], _options.Dialect.IdFormat);
         }
 
         return SecsItem.L(items);

@@ -48,25 +48,26 @@ public sealed partial class GemLimitsManager
             return SecsItem.L(SecsItem.B(VlaackOk), SecsItem.L());
         }
 
-        var seenVids = new HashSet<uint>();
+        var seenVids = new HashSet<GemId>();
         var vidErrors = new List<SecsItem>();
         var pendingOps = new List<PendingVariableOp>();
 
         for (int i = 0; i < vidEntries.Count; i++)
         {
             SecsItem vidEntry = RequireList(vidEntries[i], 2, "S2F45 variable entry");
-            uint vid = ReadUInt32(vidEntry[0], "S2F45 VID");
+            GemId rawVid = GemIdCodec.Decode(vidEntry[0], "S2F45 VID");
+            GemId vid = ResolveLimitVariableId(rawVid);
             SecsItem limitEntries = RequireList(vidEntry[1], 0, "S2F45 limit list");
 
             if (!seenVids.Add(vid))
             {
-                vidErrors.Add(BuildVidError(vid, LvackDuplicateVariable, Array.Empty<SecsItem>()));
+                vidErrors.Add(BuildVidError(rawVid, LvackDuplicateVariable, Array.Empty<SecsItem>()));
                 continue;
             }
 
             if (_isValidVariableId is not null && !_isValidVariableId(vid))
             {
-                vidErrors.Add(BuildVidError(vid, LvackUnknownVariable, Array.Empty<SecsItem>()));
+                vidErrors.Add(BuildVidError(rawVid, LvackUnknownVariable, Array.Empty<SecsItem>()));
                 continue;
             }
 
@@ -169,22 +170,23 @@ public sealed partial class GemLimitsManager
     private SecsItem HandleS2F47Core(SecsItem? body)
     {
         SecsItem requestList = RequireList(body, 0, "S2F47");
-        uint[] requestedVids = new uint[requestList.Count];
+        GemId[] requestedVids = new GemId[requestList.Count];
         for (int i = 0; i < requestedVids.Length; i++)
         {
-            requestedVids[i] = ReadUInt32(requestList[i], "S2F47 VID");
+            requestedVids[i] = GemIdCodec.Decode(requestList[i], "S2F47 VID");
         }
 
         lock (_sync)
         {
-            uint[] targetVids = requestedVids.Length == 0
+            GemId[] targetVids = requestedVids.Length == 0
                 ? _limits.Keys.Select(static k => k.Vid).Distinct().OrderBy(static v => v).ToArray()
                 : requestedVids;
 
             var responses = new SecsItem[targetVids.Length];
             for (int i = 0; i < targetVids.Length; i++)
             {
-                uint vid = targetVids[i];
+                GemId rawVid = targetVids[i];
+                GemId vid = ResolveLimitVariableIdLocked(rawVid);
                 GemLimitDefinition[] defs = _limits.Values
                     .Where(e => e.Definition.VariableId == vid)
                     .OrderBy(static e => e.Definition.LimitId)
@@ -193,7 +195,7 @@ public sealed partial class GemLimitsManager
 
                 if (defs.Length == 0)
                 {
-                    responses[i] = SecsItem.L(SecsItem.U4(vid), SecsItem.L());
+                    responses[i] = SecsItem.L(GemIdCodec.Encode(rawVid, _dialect.IdFormat), SecsItem.L());
                     continue;
                 }
 
@@ -204,7 +206,7 @@ public sealed partial class GemLimitsManager
                         d.LowerDeadband ?? SecsItem.F8(double.MinValue))));
 
                 responses[i] = SecsItem.L(
-                    SecsItem.U4(vid),
+                    GemIdCodec.Encode(vid, _dialect.IdFormat),
                     SecsItem.L(
                         SecsItem.A(string.Empty),
                         SecsItem.F8(double.MinValue),
@@ -216,7 +218,26 @@ public sealed partial class GemLimitsManager
         }
     }
 
-    private readonly record struct PendingVariableOp(uint Vid, bool ClearAll, List<PendingLimitOp> Limits);
+    private GemId ResolveLimitVariableId(GemId vid)
+    {
+        if (_isValidVariableId is not null)
+        {
+            return GemIdCodec.Resolve(vid, _dialect.IdFormat, _isValidVariableId);
+        }
+
+        lock (_sync)
+        {
+            return ResolveLimitVariableIdLocked(vid);
+        }
+    }
+
+    private GemId ResolveLimitVariableIdLocked(GemId vid)
+        => GemIdCodec.Resolve(
+            vid,
+            _dialect.IdFormat,
+            candidate => _limits.Keys.Any(k => k.Vid == candidate));
+
+    private readonly record struct PendingVariableOp(GemId Vid, bool ClearAll, List<PendingLimitOp> Limits);
 
     private readonly record struct PendingLimitOp(
         byte LimitId,

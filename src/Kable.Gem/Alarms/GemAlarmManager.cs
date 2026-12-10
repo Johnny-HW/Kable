@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Gem.Abstractions;
+using Kable.Gem.Dialects;
 using Kable.Gem.Events;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
@@ -15,7 +16,13 @@ using Kable.Hsms.Secs2;
 public sealed partial class GemAlarmManager
 {
     private readonly object _sync = new();
-    private readonly Dictionary<uint, AlarmEntry> _alarms = [];
+    private readonly GemDialectOptions _dialect;
+    private readonly Dictionary<GemId, AlarmEntry> _alarms = [];
+
+    public GemAlarmManager(GemDialectOptions? dialect = null)
+    {
+        _dialect = dialect ?? new GemDialectOptions();
+    }
 
     public void RegisterAlarm(GemAlarmDefinition definition, bool enabledByDefault = true)
     {
@@ -26,51 +33,54 @@ public sealed partial class GemAlarmManager
         }
     }
 
-    public bool IsAlarmSet(uint alid)
+    public bool IsAlarmSet(GemId alid)
     {
         lock (_sync)
         {
-            return _alarms.TryGetValue(alid, out AlarmEntry? entry) && entry.IsSet;
+            GemId resolved = ResolveAlarmLocked(alid);
+            return _alarms.TryGetValue(resolved, out AlarmEntry? entry) && entry.IsSet;
         }
     }
 
-    public bool IsAlarmEnabled(uint alid)
+    public bool IsAlarmEnabled(GemId alid)
     {
         lock (_sync)
         {
-            return _alarms.TryGetValue(alid, out AlarmEntry? entry) && entry.Enabled;
+            GemId resolved = ResolveAlarmLocked(alid);
+            return _alarms.TryGetValue(resolved, out AlarmEntry? entry) && entry.Enabled;
         }
     }
 
-    public IReadOnlyList<uint> GetSetAlarmIds() => CollectMatchingIds(static entry => entry.IsSet);
+    public IReadOnlyList<GemId> GetSetAlarmIds() => CollectMatchingIds(static entry => entry.IsSet);
 
-    public IReadOnlyList<uint> GetEnabledAlarmIds() => CollectMatchingIds(static entry => entry.Enabled);
+    public IReadOnlyList<GemId> GetEnabledAlarmIds() => CollectMatchingIds(static entry => entry.Enabled);
 
-    public bool SetAlarm(uint alid) => TryTransitionAlarm(alid, targetSet: true, out _, out _);
+    public bool SetAlarm(GemId alid) => TryTransitionAlarm(alid, targetSet: true, out _, out _);
 
-    public bool ClearAlarm(uint alid) => TryTransitionAlarm(alid, targetSet: false, out _, out _);
+    public bool ClearAlarm(GemId alid) => TryTransitionAlarm(alid, targetSet: false, out _, out _);
 
     public Task<bool> SetAlarmAsync(
-        uint alid,
+        GemId alid,
         IGemTransport transport,
         GemEventManager? eventManager = null,
         CancellationToken ct = default)
         => TransitionAndPublishAsync(alid, targetSet: true, transport, eventManager, ct);
 
     public Task<bool> ClearAlarmAsync(
-        uint alid,
+        GemId alid,
         IGemTransport transport,
         GemEventManager? eventManager = null,
         CancellationToken ct = default)
         => TransitionAndPublishAsync(alid, targetSet: false, transport, eventManager, ct);
 
-    /// <summary>Builds an S5F1 body: &lt;L,3 &lt;B ALCD&gt; &lt;U4 ALID&gt; &lt;A ALTX&gt;&gt;.</summary>
-    public SecsItem BuildS5F1Body(uint alid, bool isSet)
+    /// <summary>Builds an S5F1 body: &lt;L,3 &lt;B ALCD&gt; &lt;ALID&gt; &lt;A ALTX&gt;&gt;.</summary>
+    public SecsItem BuildS5F1Body(GemId alid, bool isSet)
     {
         GemAlarmDefinition def;
         lock (_sync)
         {
-            if (!_alarms.TryGetValue(alid, out AlarmEntry? entry))
+            GemId resolved = ResolveAlarmLocked(alid);
+            if (!_alarms.TryGetValue(resolved, out AlarmEntry? entry))
             {
                 throw new KeyNotFoundException($"Alarm {alid} is not registered.");
             }
@@ -78,11 +88,11 @@ public sealed partial class GemAlarmManager
             def = entry.Definition;
         }
 
-        return BuildS5F1Body(def, isSet);
+        return BuildS5F1Body(def, isSet, _dialect.IdFormat);
     }
 
     private async Task<bool> TransitionAndPublishAsync(
-        uint alid,
+        GemId alid,
         bool targetSet,
         IGemTransport transport,
         GemEventManager? eventManager,
@@ -96,11 +106,11 @@ public sealed partial class GemAlarmManager
 
         if (isEnabled)
         {
-            SecsItem body = BuildS5F1Body(def, targetSet);
+            SecsItem body = BuildS5F1Body(def, targetSet, _dialect.IdFormat);
             await transport.SendPrimaryAsync(stream: 5, function: 1, body, replyExpected: true, ct).ConfigureAwait(false);
         }
 
-        uint? ceid = targetSet ? def.SetEventId : def.ClearEventId;
+        GemId? ceid = targetSet ? def.SetEventId : def.ClearEventId;
         if (eventManager != null && ceid.HasValue)
         {
             await eventManager.TriggerEventAsync(ceid.Value, transport, ct: ct).ConfigureAwait(false);
@@ -110,14 +120,15 @@ public sealed partial class GemAlarmManager
     }
 
     internal bool TryTransitionAlarm(
-        uint alid,
+        GemId alid,
         bool targetSet,
         out GemAlarmDefinition def,
         out bool isEnabled)
     {
         lock (_sync)
         {
-            if (!_alarms.TryGetValue(alid, out AlarmEntry? entry))
+            GemId resolved = ResolveAlarmLocked(alid);
+            if (!_alarms.TryGetValue(resolved, out AlarmEntry? entry))
             {
                 throw new KeyNotFoundException($"Alarm {alid} is not registered.");
             }
@@ -130,12 +141,15 @@ public sealed partial class GemAlarmManager
         }
     }
 
-    private List<uint> CollectMatchingIds(Func<AlarmEntry, bool> predicate)
+    private GemId ResolveAlarmLocked(GemId alid)
+        => GemIdCodec.Resolve(alid, _dialect.IdFormat, id => _alarms.ContainsKey(id));
+
+    private List<GemId> CollectMatchingIds(Func<AlarmEntry, bool> predicate)
     {
-        List<uint> ids = [];
+        List<GemId> ids = [];
         lock (_sync)
         {
-            foreach (KeyValuePair<uint, AlarmEntry> kvp in _alarms)
+            foreach (KeyValuePair<GemId, AlarmEntry> kvp in _alarms)
             {
                 if (predicate(kvp.Value))
                 {
@@ -148,10 +162,10 @@ public sealed partial class GemAlarmManager
         return ids;
     }
 
-    internal static SecsItem BuildS5F1Body(GemAlarmDefinition def, bool isSet)
+    internal static SecsItem BuildS5F1Body(GemAlarmDefinition def, bool isSet, GemIdFormat idFormat = GemIdFormat.U4)
     {
         byte alcd = (byte)((isSet ? 0x80 : 0x00) | (def.Code & 0x7F));
-        return SecsItem.L(SecsItem.B(alcd), SecsItem.U4(def.Id), SecsItem.A(def.Text));
+        return SecsItem.L(SecsItem.B(alcd), GemIdCodec.Encode(def.Id, idFormat), SecsItem.A(def.Text));
     }
 
     private sealed class AlarmEntry(GemAlarmDefinition definition, bool enabled)

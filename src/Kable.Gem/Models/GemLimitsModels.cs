@@ -17,7 +17,7 @@ public enum GemLimitZone : byte
 /// Limit threshold definition bound to a variable ID and limit identifier.
 /// </summary>
 public sealed record GemLimitDefinition(
-    uint VariableId,
+    GemId VariableId,
     byte LimitId,
     SecsItem? UpperDeadband,
     SecsItem? LowerDeadband,
@@ -27,7 +27,7 @@ public sealed record GemLimitDefinition(
 /// Notification payload emitted when a monitored variable crosses a limit deadband.
 /// </summary>
 public sealed record GemLimitTransition(
-    uint VariableId,
+    GemId VariableId,
     byte LimitId,
     GemLimitZone PreviousZone,
     GemLimitZone CurrentZone,

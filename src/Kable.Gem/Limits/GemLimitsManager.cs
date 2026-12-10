@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Exceptions;
+using Kable.Gem.Dialects;
 using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
@@ -16,21 +17,25 @@ using Kable.Hsms.Secs2;
 public sealed partial class GemLimitsManager
 {
     private readonly object _sync = new();
-    private readonly Dictionary<(uint Vid, byte LimitId), LimitEntry> _limits = [];
-    private readonly Func<uint, bool>? _isValidVariableId;
+    private readonly Dictionary<(GemId Vid, byte LimitId), LimitEntry> _limits = [];
+    private readonly Func<GemId, bool>? _isValidVariableId;
+    private readonly GemDialectOptions _dialect;
     private readonly double _defaultHysteresisDeadband;
 
     public GemLimitsManager()
-        : this(isValidVariableId: null, defaultHysteresisDeadband: 0.0)
+        : this(isValidVariableId: null, defaultHysteresisDeadband: 0.0, dialect: null)
     {
     }
 
     public GemLimitsManager(double defaultHysteresisDeadband)
-        : this(isValidVariableId: null, defaultHysteresisDeadband)
+        : this(isValidVariableId: null, defaultHysteresisDeadband, dialect: null)
     {
     }
 
-    public GemLimitsManager(Func<uint, bool>? isValidVariableId = null, double defaultHysteresisDeadband = 0.0)
+    public GemLimitsManager(
+        Func<GemId, bool>? isValidVariableId = null,
+        double defaultHysteresisDeadband = 0.0,
+        GemDialectOptions? dialect = null)
     {
         if (double.IsNaN(defaultHysteresisDeadband) || defaultHysteresisDeadband < 0.0)
         {
@@ -41,6 +46,7 @@ public sealed partial class GemLimitsManager
 
         _isValidVariableId = isValidVariableId;
         _defaultHysteresisDeadband = defaultHysteresisDeadband;
+        _dialect = dialect ?? new GemDialectOptions();
     }
 
     public event EventHandler<GemLimitTransition>? LimitTransitioned;
@@ -63,7 +69,7 @@ public sealed partial class GemLimitsManager
         }
     }
 
-    public bool RemoveLimit(uint variableId, byte limitId)
+    public bool RemoveLimit(GemId variableId, byte limitId)
     {
         lock (_sync)
         {
@@ -71,7 +77,7 @@ public sealed partial class GemLimitsManager
         }
     }
 
-    public void ClearLimits(uint variableId)
+    public void ClearLimits(GemId variableId)
     {
         lock (_sync)
         {
@@ -87,7 +93,7 @@ public sealed partial class GemLimitsManager
         }
     }
 
-    public IReadOnlyList<GemLimitDefinition> GetLimits(uint variableId)
+    public IReadOnlyList<GemLimitDefinition> GetLimits(GemId variableId)
     {
         lock (_sync)
         {
@@ -111,7 +117,7 @@ public sealed partial class GemLimitsManager
         }
     }
 
-    public IReadOnlyList<GemLimitTransition> Evaluate(uint vid, double value)
+    public IReadOnlyList<GemLimitTransition> Evaluate(GemId vid, double value)
     {
         if (double.IsNaN(value))
         {
@@ -122,7 +128,7 @@ public sealed partial class GemLimitsManager
 
         lock (_sync)
         {
-            foreach (KeyValuePair<(uint Vid, byte LimitId), LimitEntry> kvp in _limits)
+            foreach (KeyValuePair<(GemId Vid, byte LimitId), LimitEntry> kvp in _limits)
             {
                 if (kvp.Key.Vid != vid)
                 {
@@ -198,10 +204,10 @@ public sealed partial class GemLimitsManager
         };
     }
 
-    private void ClearVariableLocked(uint variableId)
+    private void ClearVariableLocked(GemId variableId)
     {
-        var keysToRemove = new List<(uint Vid, byte LimitId)>();
-        foreach ((uint Vid, byte LimitId) key in _limits.Keys)
+        var keysToRemove = new List<(GemId Vid, byte LimitId)>();
+        foreach ((GemId Vid, byte LimitId) key in _limits.Keys)
         {
             if (key.Vid == variableId)
             {
@@ -209,7 +215,7 @@ public sealed partial class GemLimitsManager
             }
         }
 
-        foreach ((uint Vid, byte LimitId) key in keysToRemove)
+        foreach ((GemId Vid, byte LimitId) key in keysToRemove)
         {
             _limits.Remove(key);
         }

@@ -62,7 +62,7 @@ public sealed class GemLimitsManagerTests
     [Fact]
     public void S2F45_ValidationErrors_ReturnVlaack1WithLvackAndLimitAck()
     {
-        var validVids = new HashSet<uint> { 100, 101 };
+        var validVids = new HashSet<GemId> { 100, 101 };
         var manager = new GemLimitsManager(isValidVariableId: vid => validVids.Contains(vid));
 
         SecsItem badRange = SecsItem.L(

@@ -27,7 +27,7 @@ public sealed class GemAlarmManagerTests
         Assert.True(alarms.SetAlarm(10));
         Assert.False(alarms.SetAlarm(10));
         Assert.True(alarms.IsAlarmSet(10));
-        Assert.Equal([10u], alarms.GetSetAlarmIds());
+        Assert.Equal<GemId>([10u], alarms.GetSetAlarmIds());
 
         SecsItem setBody = alarms.BuildS5F1Body(10, isSet: true);
         Assert.Equal(3, setBody.Count);
@@ -116,7 +116,7 @@ public sealed class GemAlarmManagerTests
     {
         var alarms = new GemAlarmManager();
         Assert.Throws<FormatException>(() => alarms.HandleS5F3(SecsItem.U4(1)));
-        Assert.Throws<FormatException>(() => alarms.HandleS5F5(SecsItem.A("bad")));
+        Assert.Throws<FormatException>(() => alarms.HandleS5F5(SecsItem.F8(1.0)));
         Assert.Throws<KeyNotFoundException>(() => alarms.SetAlarm(404));
     }
 

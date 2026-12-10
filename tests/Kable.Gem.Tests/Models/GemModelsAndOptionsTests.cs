@@ -63,7 +63,7 @@ public sealed class GemModelsAndOptionsTests
         Assert.Equal("Torr", svid.Units);
 
         var alarm = new GemAlarmDefinition(1, "OverTemp", Code: 0x05, SetEventId: 1001, ClearEventId: 1002);
-        Assert.Equal((uint)1001, alarm.SetEventId);
+        Assert.Equal(new GemId(1001), alarm.SetEventId);
 
         var ceid = new GemEventDefinition(2001, "ProcessStarted", EnabledByDefault: true);
         var rpt = new GemReportDefinition(3001, [100, 101]);
