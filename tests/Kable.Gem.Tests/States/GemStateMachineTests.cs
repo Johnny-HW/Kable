@@ -87,81 +87,113 @@ public sealed class GemStateMachineTests
 
         Assert.True(sm.OnCommDelayElapsed());
         Assert.Equal(GemCommState.WaitCra, sm.CommState);
-
-        sm.CommDelay = TimeSpan.FromSeconds(25);
-        Assert.Equal(TimeSpan.FromSeconds(25), sm.CommDelay);
-        Assert.Throws<ArgumentOutOfRangeException>(() => sm.CommDelay = TimeSpan.FromSeconds(-1));
     }
 
-    [Fact]
-    public void ControlTransitions_GoLocalGoRemoteGoOffline_WhenCommunicating()
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(25, false)]
+    [InlineData(-1, true)]
+    [InlineData(-100, true)]
+    public void CommDelay_SetValue_EnforcesNonNegativeConstraint(int seconds, bool shouldThrow)
+    {
+        var sm = CreateMachine();
+        var value = TimeSpan.FromSeconds(seconds);
+
+        if (shouldThrow)
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => sm.CommDelay = value);
+        }
+        else
+        {
+            sm.CommDelay = value;
+            Assert.Equal(value, sm.CommDelay);
+        }
+    }
+
+    [Theory]
+    [InlineData(GemControlState.EquipmentOffline, GemControlState.OnlineLocal, true)]
+    [InlineData(GemControlState.OnlineLocal, GemControlState.OnlineRemote, true)]
+    [InlineData(GemControlState.OnlineRemote, GemControlState.EquipmentOffline, false)]
+    public void ControlTransitions_WhenCommunicating_ApplyAndRejectDuplicates(
+        GemControlState startState,
+        GemControlState targetState,
+        bool expectedOnline)
     {
         var sm = CreateMachine();
         sm.EnableComm();
         sm.OnTransportSelected();
         sm.EstablishComm();
+        ApplyControlTarget(sm, startState);
 
-        Assert.True(sm.GoLocal());
-        Assert.Equal(GemControlState.OnlineLocal, sm.ControlState);
-        Assert.True(sm.IsOnline);
-        Assert.False(sm.GoLocal());
-
-        Assert.True(sm.GoRemote());
-        Assert.Equal(GemControlState.OnlineRemote, sm.ControlState);
-        Assert.True(sm.IsOnline);
-
-        Assert.True(sm.GoOffline());
-        Assert.Equal(GemControlState.EquipmentOffline, sm.ControlState);
-        Assert.False(sm.IsOnline);
-        Assert.False(sm.GoOffline());
+        Assert.True(ApplyControlTarget(sm, targetState));
+        Assert.Equal(targetState, sm.ControlState);
+        Assert.Equal(expectedOnline, sm.IsOnline);
+        Assert.False(ApplyControlTarget(sm, targetState));
     }
 
-    [Fact]
-    public void AttemptOnline_CompletesOnEstablishComm_AndFallsBackToHostOfflineOnDisconnect()
+    [Theory]
+    [InlineData(true, true, GemControlState.OnlineLocal)]
+    [InlineData(false, true, GemControlState.OnlineRemote)]
+    [InlineData(false, false, GemControlState.HostOffline)]
+    [InlineData(true, false, GemControlState.HostOffline)]
+    public void AttemptOnline_ResolvesExpectedStateOnEstablishOrDisconnect(
+        bool targetLocal,
+        bool completeViaEstablish,
+        GemControlState expectedState)
     {
         var sm = CreateMachine();
         sm.EnableComm();
+        if (!completeViaEstablish)
+        {
+            sm.OnTransportSelected();
+        }
 
-        Assert.True(sm.GoLocal());
+        Assert.True(targetLocal ? sm.GoLocal() : sm.GoRemote());
         Assert.Equal(GemControlState.AttemptOnline, sm.ControlState);
 
-        sm.OnTransportSelected();
-        Assert.True(sm.EstablishComm());
-        Assert.Equal(GemControlState.OnlineLocal, sm.ControlState);
+        if (completeViaEstablish)
+        {
+            sm.OnTransportSelected();
+            Assert.True(sm.EstablishComm());
+        }
+        else
+        {
+            sm.OnTransportDisconnected();
+        }
 
-        var sm2 = CreateMachine();
-        sm2.EnableComm();
-        sm2.OnTransportSelected();
-        Assert.True(sm2.GoRemote());
-        Assert.Equal(GemControlState.AttemptOnline, sm2.ControlState);
-
-        sm2.OnTransportDisconnected();
-        Assert.Equal(GemControlState.HostOffline, sm2.ControlState);
+        Assert.Equal(expectedState, sm.ControlState);
     }
 
-    [Fact]
-    public void HostRequests_EnforceSemiE30Rules()
+    [Theory]
+    [InlineData(GemControlState.EquipmentOffline, true, GemControlState.OnlineRemote, false, GemControlState.EquipmentOffline)]
+    [InlineData(GemControlState.EquipmentOffline, false, GemControlState.OnlineRemote, false, GemControlState.EquipmentOffline)]
+    [InlineData(GemControlState.OnlineLocal, false, GemControlState.OnlineRemote, true, GemControlState.HostOffline)]
+    [InlineData(GemControlState.OnlineRemote, false, GemControlState.OnlineRemote, true, GemControlState.HostOffline)]
+    [InlineData(GemControlState.HostOffline, true, GemControlState.OnlineRemote, true, GemControlState.OnlineRemote)]
+    [InlineData(GemControlState.HostOffline, true, GemControlState.OnlineLocal, true, GemControlState.OnlineLocal)]
+    [InlineData(GemControlState.OnlineRemote, true, GemControlState.OnlineRemote, false, GemControlState.OnlineRemote)]
+    [InlineData(GemControlState.HostOffline, false, GemControlState.OnlineRemote, false, GemControlState.HostOffline)]
+    public void HostRequests_EnforceSemiE30Rules(
+        GemControlState initialState,
+        bool requestOnline,
+        GemControlState defaultControlState,
+        bool expectedAccepted,
+        GemControlState expectedState)
     {
-        var sm = CreateMachine(defaultControlState: GemControlState.OnlineRemote);
+        var sm = CreateMachine(defaultControlState: defaultControlState);
         sm.EnableComm();
         sm.OnTransportSelected();
         sm.EstablishComm();
+        ApplyControlTarget(sm, initialState);
 
-        Assert.False(sm.HostRequestOnline());
-        Assert.False(sm.HostRequestOffline());
+        bool accepted = requestOnline ? sm.HostRequestOnline() : sm.HostRequestOffline();
 
-        Assert.True(sm.GoLocal());
-        Assert.True(sm.HostRequestOffline());
-        Assert.Equal(GemControlState.HostOffline, sm.ControlState);
-
-        Assert.True(sm.HostRequestOnline());
-        Assert.Equal(GemControlState.OnlineRemote, sm.ControlState);
-
-        Assert.False(sm.HostRequestOnline());
+        Assert.Equal(expectedAccepted, accepted);
+        Assert.Equal(expectedState, sm.ControlState);
     }
 
     [Fact]
-    public void ProcessAndSpoolStates_TransitionAndRaiseEventsOutsideLock()
+    public void ProcessState_Transition_RaisesEventOutsideLock()
     {
         var sm = CreateMachine();
         GemProcessState? observedInsideCallback = null;
@@ -175,14 +207,36 @@ public sealed class GemStateMachineTests
         Assert.True(sm.SetProcessState(GemProcessState.Executing, "StartLot"));
         Assert.False(sm.SetProcessState(GemProcessState.Executing));
         Assert.Equal(GemProcessState.Executing, observedInsideCallback);
-
-        Assert.True(sm.SetSpoolState(GemSpoolState.Active, "CommLost"));
-        Assert.Equal(GemSpoolState.Active, sm.SpoolState);
-        Assert.True(sm.SetSpoolState(GemSpoolState.Transmit));
-        Assert.Equal(GemSpoolState.Transmit, sm.SpoolState);
-        Assert.True(sm.SetSpoolState(GemSpoolState.Inactive));
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
     }
+
+    [Theory]
+    [InlineData(GemSpoolState.Inactive, GemSpoolState.Active, true)]
+    [InlineData(GemSpoolState.Active, GemSpoolState.Transmit, true)]
+    [InlineData(GemSpoolState.Transmit, GemSpoolState.Inactive, true)]
+    [InlineData(GemSpoolState.Active, GemSpoolState.Active, false)]
+    public void SpoolState_Transitions_UpdateStateAndIgnoreDuplicates(
+        GemSpoolState initialState,
+        GemSpoolState targetState,
+        bool expectedChanged)
+    {
+        var sm = CreateMachine();
+        if (initialState != GemSpoolState.Inactive)
+        {
+            sm.SetSpoolState(initialState, "Setup");
+        }
+
+        Assert.Equal(expectedChanged, sm.SetSpoolState(targetState, "Transition"));
+        Assert.Equal(targetState, sm.SpoolState);
+    }
+
+    private static bool ApplyControlTarget(GemStateMachine sm, GemControlState target) => target switch
+    {
+        GemControlState.OnlineLocal => sm.GoLocal(),
+        GemControlState.OnlineRemote => sm.GoRemote(),
+        GemControlState.EquipmentOffline => sm.GoOffline(),
+        GemControlState.HostOffline => sm.GoLocal() && sm.HostRequestOffline(),
+        _ => throw new ArgumentOutOfRangeException(nameof(target), target, null)
+    };
 
     [Fact]
     public async Task ConcurrentTransitions_RemainConsistent()

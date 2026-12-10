@@ -14,8 +14,20 @@ using Xunit;
 
 public sealed class GemSpoolManagerTests
 {
-    [Fact]
-    public void S2F43_ConfiguresStreamAndFunctionFilters_AndNeverSpoolsStream1OrControl()
+    [Theory]
+    [InlineData((byte)6, (byte)11, true)]
+    [InlineData((byte)6, (byte)13, true)]
+    [InlineData((byte)6, (byte)15, false)]
+    [InlineData((byte)5, (byte)1, true)]
+    [InlineData((byte)5, (byte)3, true)]
+    [InlineData((byte)5, (byte)2, false)]
+    [InlineData((byte)1, (byte)1, false)]
+    [InlineData((byte)0, (byte)0, false)]
+    [InlineData((byte)6, (byte)0, false)]
+    public void S2F43_ConfiguresStreamAndFunctionFilters_MatchesExpectedShouldSpool(
+        byte stream,
+        byte function,
+        bool expectedShouldSpool)
     {
         var store = new InMemoryGemSpoolStore();
         var sm = new GemStateMachine();
@@ -30,16 +42,7 @@ public sealed class GemSpoolManagerTests
         Assert.Equal(SecsItemFormat.List, s2f44.Format);
         Assert.Equal((byte)0, s2f44[0].GetBytes()[0]);
         Assert.Equal(0, s2f44[1].Count);
-
-        Assert.True(manager.ShouldSpool(6, 11));
-        Assert.True(manager.ShouldSpool(6, 13));
-        Assert.False(manager.ShouldSpool(6, 15));
-        Assert.True(manager.ShouldSpool(5, 1));
-        Assert.True(manager.ShouldSpool(5, 3));
-        Assert.False(manager.ShouldSpool(5, 2));
-        Assert.False(manager.ShouldSpool(1, 1));
-        Assert.False(manager.ShouldSpool(0, 0));
-        Assert.False(manager.ShouldSpool(6, 0));
+        Assert.Equal(expectedShouldSpool, manager.ShouldSpool(stream, function));
     }
 
     [Fact]
@@ -103,39 +106,40 @@ public sealed class GemSpoolManagerTests
         Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
     }
 
-    [Fact]
-    public async Task S6F23_TransmitAndPurge_ReturnsExpectedRsdaCodes()
+    [Theory]
+    [InlineData((byte)0, false, GemSpoolManager.RsdaEmpty)]
+    [InlineData((byte)0, true, GemSpoolManager.RsdaOk)]
+    [InlineData((byte)1, true, GemSpoolManager.RsdaOk)]
+    public async Task S6F23_TransmitAndPurge_ReturnsExpectedRsdaCodes(
+        byte rsdaCode,
+        bool enqueueMessages,
+        byte expectedReplyCode)
     {
         await using var store = new InMemoryGemSpoolStore();
         var sm = new GemStateMachine();
         var manager = new GemSpoolManager(store, sm);
         manager.HandleS2F43(SecsItem.L(SecsItem.L(SecsItem.U1(6), SecsItem.L(SecsItem.U1(11)))));
 
-        var emptyReply = await manager.HandleS6F23Async(SecsItem.U1(0));
-        Assert.Equal((byte)2, emptyReply.GetBytes()[0]);
-
-        await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 10 });
-        await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 20 });
+        if (enqueueMessages)
+        {
+            await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 10 });
+            await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 20 });
+            Assert.Equal(GemSpoolState.Active, sm.SpoolState);
+        }
 
         var sent = new List<byte>();
-        var txReply = await manager.HandleS6F23Async(
-            SecsItem.U1(0),
+        var reply = await manager.HandleS6F23Async(
+            SecsItem.U1(rsdaCode),
             (rec, _) =>
             {
                 sent.Add(rec.Body.Span[0]);
                 return Task.FromResult(true);
             });
-        Assert.Equal((byte)0, txReply.GetBytes()[0]);
-        Assert.Equal([10, 20], sent);
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
 
-        await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 30 });
-        Assert.Equal(GemSpoolState.Active, sm.SpoolState);
-
-        var purgeReply = await manager.HandleS6F23Async(SecsItem.U1(1));
-        Assert.Equal((byte)0, purgeReply.GetBytes()[0]);
+        Assert.Equal(expectedReplyCode, reply.GetBytes()[0]);
         Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
         Assert.Equal(0, (await store.GetStatsAsync()).Count);
+        Assert.Equal(enqueueMessages && rsdaCode == 0 ? [10, 20] : Array.Empty<byte>(), sent);
     }
 
     [Fact]
@@ -167,17 +171,21 @@ public sealed class GemSpoolManagerTests
         }
     }
 
-    [Fact]
-    public async Task EnqueueSpoolMessageAsync_IgnoresUnconfiguredOrStream1Messages()
+    [Theory]
+    [InlineData((byte)1, (byte)13, (byte)1)]
+    [InlineData((byte)6, (byte)12, (byte)2)]
+    [InlineData((byte)7, (byte)1, (byte)3)]
+    public async Task EnqueueSpoolMessageAsync_IgnoresUnconfiguredOrStream1Messages(
+        byte stream,
+        byte function,
+        byte payload)
     {
         await using var store = new InMemoryGemSpoolStore();
         var sm = new GemStateMachine();
         var manager = new GemSpoolManager(store, sm);
         manager.HandleS2F43(SecsItem.L(SecsItem.L(SecsItem.U1(6), SecsItem.L(SecsItem.U1(11)))));
 
-        Assert.False(await manager.EnqueueSpoolMessageAsync(1, 13, new byte[] { 1 }));
-        Assert.False(await manager.EnqueueSpoolMessageAsync(6, 12, new byte[] { 2 }));
-        Assert.False(await manager.EnqueueSpoolMessageAsync(7, 1, new byte[] { 3 }));
+        Assert.False(await manager.EnqueueSpoolMessageAsync(stream, function, new byte[] { payload }));
         Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
         Assert.Equal(0, (await store.GetStatsAsync()).Count);
     }
@@ -209,8 +217,27 @@ public sealed class GemSpoolManagerTests
         Assert.Equal("MSG-3", Secs2Decoder.Decode(remaining[1].Body).GetString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InvalidSpoolPayloads_ThrowFormatException(bool isS2F43)
+    {
+        await using var store = new InMemoryGemSpoolStore();
+        var sm = new GemStateMachine();
+        var manager = new GemSpoolManager(store, sm);
+
+        if (isS2F43)
+        {
+            Assert.Throws<FormatException>(() => manager.HandleS2F43(SecsItem.A("bad")));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<FormatException>(() => manager.HandleS6F23Async(SecsItem.U1(9)));
+        }
+    }
+
     [Fact]
-    public async Task S6F23_WhileTransmitting_ReturnsBusy_AndInvalidPayloadsThrowFormatException()
+    public async Task S6F23_WhileTransmitting_ReturnsBusy_AndMessageOverloadsSucceed()
     {
         await using var store = new InMemoryGemSpoolStore();
         var sm = new GemStateMachine();
@@ -234,9 +261,6 @@ public sealed class GemSpoolManagerTests
 
         releaseSend.SetResult();
         Assert.Equal(1, await txTask);
-
-        Assert.Throws<FormatException>(() => manager.HandleS2F43(SecsItem.A("bad")));
-        await Assert.ThrowsAsync<FormatException>(() => manager.HandleS6F23Async(SecsItem.U1(9)));
 
         var s2f43Msg = HsmsMessage.CreateData(1, 2, 43, true, 10, SecsItem.L());
         SecsItem? s2f44Reply = await manager.HandleS2F43Async(s2f43Msg);

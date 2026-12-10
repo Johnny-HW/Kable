@@ -13,48 +13,49 @@ using Xunit;
 
 public sealed class GemStreamRouterTests
 {
-    [Fact]
-    public async Task DispatchAsync_RegisteredHandlerWithWBit_RepliesWithReturnedBody()
-    {
-        await using var transport = new FakeGemTransport(deviceId: 10);
-        var router = new GemStreamRouter();
-        router.Register(1, 1, (_, _) => Task.FromResult<SecsItem?>(SecsItem.L(SecsItem.A("MODEL"), SecsItem.A("1.0"))));
-
-        var primary = HsmsMessage.CreateData(10, 1, 1, replyExpected: true, systemBytes: 1);
-        await router.DispatchAsync(transport, primary);
-
-        var reply = Assert.Single(transport.Replies);
-        Assert.Same(primary, reply.Primary);
-        Assert.NotNull(reply.Body);
-        Assert.Equal("MODEL", reply.Body![0].GetString());
-        Assert.Empty(transport.S9Errors);
-    }
-
-    [Fact]
-    public async Task DispatchAsync_RegisteredHandlerWithoutWBit_DoesNotReply()
+    [Theory]
+    [InlineData((byte)1, (byte)1, true)]
+    [InlineData((byte)5, (byte)1, false)]
+    public async Task DispatchAsync_RegisteredHandler_RespectsWBit(byte stream, byte function, bool replyExpected)
     {
         await using var transport = new FakeGemTransport(deviceId: 10);
         var router = new GemStreamRouter();
         bool invoked = false;
-        router.Register(5, 1, (_, _) =>
+        router.Register(stream, function, (_, _) =>
         {
             invoked = true;
-            return Task.FromResult<SecsItem?>(SecsItem.B(0x00));
+            return Task.FromResult<SecsItem?>(replyExpected
+                ? SecsItem.L(SecsItem.A("MODEL"), SecsItem.A("1.0"))
+                : SecsItem.B(0x00));
         });
 
-        var primary = HsmsMessage.CreateData(10, 5, 1, replyExpected: false, systemBytes: 2);
+        var primary = HsmsMessage.CreateData(10, stream, function, replyExpected: replyExpected, systemBytes: 1);
         await router.DispatchAsync(transport, primary);
 
         Assert.True(invoked);
-        Assert.Empty(transport.Replies);
         Assert.Empty(transport.S9Errors);
+        if (replyExpected)
+        {
+            var reply = Assert.Single(transport.Replies);
+            Assert.Same(primary, reply.Primary);
+            Assert.NotNull(reply.Body);
+            Assert.Equal("MODEL", reply.Body![0].GetString());
+        }
+        else
+        {
+            Assert.Empty(transport.Replies);
+        }
     }
 
-    [Fact]
-    public async Task DispatchAsync_BadDeviceId_WhenValidationEnabled_SendsS9F1()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DispatchAsync_BadDeviceId_RespectsValidationSetting(bool validateDeviceId)
     {
         await using var transport = new FakeGemTransport(deviceId: 10);
-        var router = new GemStreamRouter(expectedDeviceId: 10);
+        var router = validateDeviceId
+            ? new GemStreamRouter(expectedDeviceId: 10)
+            : new GemStreamRouter(validateDeviceId: false);
         bool invoked = false;
         router.Register(1, 1, (_, _) =>
         {
@@ -65,90 +66,69 @@ public sealed class GemStreamRouterTests
         var primary = HsmsMessage.CreateData(sessionId: 99, stream: 1, function: 1, replyExpected: true, systemBytes: 3);
         await router.DispatchAsync(transport, primary);
 
-        Assert.False(invoked);
-        var s9 = Assert.Single(transport.S9Errors);
-        Assert.Equal((byte)1, s9.Function);
-        Assert.Same(primary, s9.Offending);
+        if (validateDeviceId)
+        {
+            Assert.False(invoked);
+            var s9 = Assert.Single(transport.S9Errors);
+            Assert.Equal((byte)1, s9.Function);
+            Assert.Same(primary, s9.Offending);
+            Assert.Empty(transport.Replies);
+        }
+        else
+        {
+            Assert.True(invoked);
+            Assert.Single(transport.Replies);
+            Assert.Empty(transport.S9Errors);
+        }
     }
 
-    [Fact]
-    public async Task DispatchAsync_BadDeviceId_WhenValidationDisabled_DispatchesNormally()
-    {
-        await using var transport = new FakeGemTransport(deviceId: 10);
-        var router = new GemStreamRouter(validateDeviceId: false);
-        router.Register(1, 1, (_, _) => Task.FromResult<SecsItem?>(SecsItem.L()));
-
-        var primary = HsmsMessage.CreateData(sessionId: 99, stream: 1, function: 1, replyExpected: true, systemBytes: 4);
-        await router.DispatchAsync(transport, primary);
-
-        Assert.Single(transport.Replies);
-        Assert.Empty(transport.S9Errors);
-    }
-
-    [Fact]
-    public async Task DispatchAsync_UnrecognizedStream_SendsS9F3()
-    {
-        await using var transport = new FakeGemTransport(deviceId: 1);
-        var router = new GemStreamRouter();
-        router.Register(1, 1, (_, _) => Task.FromResult<SecsItem?>(SecsItem.L()));
-
-        var primary = HsmsMessage.CreateData(1, stream: 2, function: 13, replyExpected: true, systemBytes: 5);
-        await router.DispatchAsync(transport, primary);
-
-        var s9 = Assert.Single(transport.S9Errors);
-        Assert.Equal((byte)3, s9.Function);
-        Assert.Same(primary, s9.Offending);
-    }
-
-    [Fact]
-    public async Task DispatchAsync_UnrecognizedFunction_SendsS9F5()
-    {
-        await using var transport = new FakeGemTransport(deviceId: 1);
-        var router = new GemStreamRouter();
-        router.Register(1, 1, (_, _) => Task.FromResult<SecsItem?>(SecsItem.L()));
-
-        var primary = HsmsMessage.CreateData(1, stream: 1, function: 99, replyExpected: true, systemBytes: 6);
-        await router.DispatchAsync(transport, primary);
-
-        var s9 = Assert.Single(transport.S9Errors);
-        Assert.Equal((byte)5, s9.Function);
-        Assert.Same(primary, s9.Offending);
-    }
-
-    [Fact]
-    public async Task DispatchAsync_MalformedSecs2Body_SendsS9F7WithoutCallingHandler()
+    [Theory]
+    [InlineData((byte)2, (byte)13, false, false, (byte)3)]
+    [InlineData((byte)1, (byte)99, false, false, (byte)5)]
+    [InlineData((byte)1, (byte)3, true, false, (byte)7)]
+    [InlineData((byte)2, (byte)41, false, true, (byte)7)]
+    public async Task DispatchAsync_InvalidMessageOrHandlerFault_SendsExpectedS9Error(
+        byte stream,
+        byte function,
+        bool malformedBody,
+        bool handlerThrowsFormat,
+        byte expectedS9Function)
     {
         await using var transport = new FakeGemTransport(deviceId: 1);
         var router = new GemStreamRouter();
         bool invoked = false;
-        router.Register(1, 3, (_, _) =>
+
+        if (handlerThrowsFormat)
         {
-            invoked = true;
-            return Task.FromResult<SecsItem?>(SecsItem.L());
-        });
+            router.Register(stream, function, (_, _) => throw new FormatException("Invalid RCMD structure."));
+        }
+        else if (malformedBody)
+        {
+            router.Register(stream, function, (_, _) =>
+            {
+                invoked = true;
+                return Task.FromResult<SecsItem?>(SecsItem.L());
+            });
+        }
+        else
+        {
+            router.Register(1, 1, (_, _) => Task.FromResult<SecsItem?>(SecsItem.L()));
+        }
 
-        // Illegal format byte 0xFC with 1 length byte declaring 5 bytes (truncated)
-        var malformed = HsmsMessage.CreateData(1, stream: 1, function: 3, replyExpected: true, systemBytes: 7, new byte[] { 0xFD, 0x05 });
-        await router.DispatchAsync(transport, malformed);
+        // Illegal format byte 0xFD with 1 length byte declaring 5 bytes (truncated) when malformedBody is true
+        var primary = malformedBody
+            ? HsmsMessage.CreateData(1, stream, function, replyExpected: true, systemBytes: 7, new byte[] { 0xFD, 0x05 })
+            : HsmsMessage.CreateData(1, stream, function, replyExpected: true, systemBytes: 8, SecsItem.L());
 
-        Assert.False(invoked);
-        var s9 = Assert.Single(transport.S9Errors);
-        Assert.Equal((byte)7, s9.Function);
-        Assert.Same(malformed, s9.Offending);
-    }
-
-    [Fact]
-    public async Task DispatchAsync_HandlerThrowsFormatException_SendsS9F7()
-    {
-        await using var transport = new FakeGemTransport(deviceId: 1);
-        var router = new GemStreamRouter();
-        router.Register(2, 41, (_, _) => throw new FormatException("Invalid RCMD structure."));
-
-        var primary = HsmsMessage.CreateData(1, stream: 2, function: 41, replyExpected: true, systemBytes: 8, SecsItem.L());
         await router.DispatchAsync(transport, primary);
 
+        if (malformedBody)
+        {
+            Assert.False(invoked);
+        }
+
         var s9 = Assert.Single(transport.S9Errors);
-        Assert.Equal((byte)7, s9.Function);
+        Assert.Equal(expectedS9Function, s9.Function);
         Assert.Same(primary, s9.Offending);
         Assert.Empty(transport.Replies);
     }
