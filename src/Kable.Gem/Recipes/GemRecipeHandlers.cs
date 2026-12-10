@@ -2,7 +2,6 @@ namespace Kable.Gem.Recipes;
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -233,73 +232,5 @@ public sealed partial class GemRecipeManager
         {
             return SecsItem.B(Ackc7PermissionDenied);
         }
-    }
-
-    private static SecsItem RequireItem(SecsItem? body, string context)
-        => body ?? throw new FormatException($"{context} requires a SECS-II body.");
-
-    private static SecsItem RequireList(SecsItem? item, int minCount, string context)
-    {
-        if (item is null || item.Format != SecsItemFormat.List || item.Count < minCount)
-        {
-            throw new FormatException($"{context} requires a SECS-II List with at least {minCount} item(s).");
-        }
-
-        return item;
-    }
-
-    private static string ReadString(SecsItem item, string context)
-    {
-        if (item.Format is not (SecsItemFormat.Ascii or SecsItemFormat.Jis8))
-        {
-            throw new FormatException($"{context} must be ASCII or JIS-8.");
-        }
-
-        return item.GetString();
-    }
-
-    private static string ReadCcode(SecsItem item) => item.Format switch
-    {
-        SecsItemFormat.Ascii or SecsItemFormat.Jis8 => item.GetString(),
-        SecsItemFormat.U1 => item.GetU1().ToString(CultureInfo.InvariantCulture),
-        SecsItemFormat.U2 => item.GetU2().ToString(CultureInfo.InvariantCulture),
-        SecsItemFormat.U4 => item.GetU4().ToString(CultureInfo.InvariantCulture),
-        SecsItemFormat.I1 => item.GetI1().ToString(CultureInfo.InvariantCulture),
-        SecsItemFormat.I2 => item.GetI2().ToString(CultureInfo.InvariantCulture),
-        SecsItemFormat.I4 => item.GetI4().ToString(CultureInfo.InvariantCulture),
-        _ => throw new FormatException($"Unsupported CCODE format {item.Format}.")
-    };
-
-    private static ReadOnlyMemory<byte> ReadBodyMemory(SecsItem item, string context)
-    {
-        if (item.Format is not (SecsItemFormat.Binary or SecsItemFormat.U1 or SecsItemFormat.Ascii or SecsItemFormat.Jis8))
-        {
-            throw new FormatException($"{context} must be Binary, U1, ASCII, or JIS-8.");
-        }
-
-        return item.GetMemory();
-    }
-
-    private static long ReadNonNegativeLength(SecsItem item, string context)
-    {
-        long value = item.Format switch
-        {
-            SecsItemFormat.U1 => item.GetU1(),
-            SecsItemFormat.U2 => item.GetU2(),
-            SecsItemFormat.U4 => item.GetU4(),
-            SecsItemFormat.U8 => checked((long)item.GetU8()),
-            SecsItemFormat.I1 => item.GetI1(),
-            SecsItemFormat.I2 => item.GetI2(),
-            SecsItemFormat.I4 => item.GetI4(),
-            SecsItemFormat.I8 => item.GetI8(),
-            _ => throw new FormatException($"{context} must be an integer SECS-II item.")
-        };
-
-        if (value < 0)
-        {
-            throw new FormatException($"{context} cannot be negative.");
-        }
-
-        return value;
     }
 }
