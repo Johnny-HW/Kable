@@ -2,6 +2,7 @@ namespace Kable.Gem;
 
 using System;
 using Kable.Gem.Abstractions;
+using Kable.Gem.Dialects;
 using Kable.Gem.States;
 
 /// <summary>
@@ -19,4 +20,6 @@ public sealed class GemOptions
     public GemSpoolFullPolicy SpoolFullPolicy { get; set; } = GemSpoolFullPolicy.Overwrite;
     public string? SpoolDatabasePath { get; set; }
     public TimeProvider? TimeProvider { get; set; }
+    public GemDialectOptions Dialect { get; set; } = new();
+    public bool RegisterDevelopmentDefaults { get; set; } = true;
 }
