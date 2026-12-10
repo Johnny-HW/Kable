@@ -65,7 +65,11 @@ public sealed partial class S7Client
     public async Task<T> ReadStructAsync<T>(IS7StructCodec<T> codec, int byteOffset, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(codec);
-        ArgumentOutOfRangeException.ThrowIfNegative(codec.ByteLength);
+        if (codec.ByteLength < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(codec), "Codec ByteLength must be non-negative.");
+        }
+
         byte[] bytes = await ReadBytesAsync(S7Area.DataBlock, codec.DbNumber, byteOffset, codec.ByteLength, ct).ConfigureAwait(false);
         return codec.ReadFrom(bytes);
     }
@@ -76,7 +80,11 @@ public sealed partial class S7Client
     public async Task WriteStructAsync<T>(IS7StructCodec<T> codec, int byteOffset, T value, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(codec);
-        ArgumentOutOfRangeException.ThrowIfNegative(codec.ByteLength);
+        if (codec.ByteLength < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(codec), "Codec ByteLength must be non-negative.");
+        }
+
         if (codec.ByteLength == 0)
         {
             return;

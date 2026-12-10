@@ -20,9 +20,8 @@ internal static class S7MultiVarPacker
 
         for (int i = 0; i < items.Count; i++)
         {
-            S7DataItem item = items[i];
-            ArgumentNullException.ThrowIfNull(item);
-            item.Validate();
+            S7DataItem item = items[i] ?? throw new ArgumentNullException(nameof(items), "Multi-Var read item cannot be null.");
+            item.Validate(nameof(items));
 
             int itemBytes = item.TransportSize == S7TransportSize.Bit ? 1 : item.Length;
             bool singleFits = (ReadRequestFixedOverhead + S7ProtocolConstants.S7VarSpecItemSize <= pduSize)
@@ -72,9 +71,8 @@ internal static class S7MultiVarPacker
 
         for (int i = 0; i < items.Count; i++)
         {
-            S7WriteItem item = items[i];
-            ArgumentNullException.ThrowIfNull(item);
-            item.Validate();
+            S7WriteItem item = items[i] ?? throw new ArgumentNullException(nameof(items), "Multi-Var write item cannot be null.");
+            item.Validate(nameof(items));
 
             int itemBytes = item.Data.Length;
             bool singleFits = (WriteRequestFixedOverhead + S7ProtocolConstants.S7VarSpecItemSize + 4 + itemBytes <= pduSize)

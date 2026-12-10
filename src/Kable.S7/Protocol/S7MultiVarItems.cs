@@ -23,13 +23,17 @@ public sealed record S7DataItem(
         return new S7DataItem(parsed.Area, parsed.DbNumber, parsed.ByteOffset, length, 0, S7TransportSize.Byte);
     }
 
-    internal void Validate()
+    internal void Validate(string paramName)
     {
         S7PduBuilder.ValidateAddressArgs(Area, DbNumber, ByteOffset, BitOffset);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Length);
+        if (Length <= 0)
+        {
+            throw new ArgumentOutOfRangeException(paramName, "Read item Length must be > 0.");
+        }
+
         if (TransportSize == S7TransportSize.Bit && Length != 1)
         {
-            throw new ArgumentOutOfRangeException(nameof(Length), "Bit read item must have Length == 1.");
+            throw new ArgumentOutOfRangeException(paramName, "Bit read item must have Length == 1.");
         }
     }
 }
@@ -76,17 +80,17 @@ public sealed record S7WriteItem(
             S7TransportSize.Bit);
     }
 
-    internal void Validate()
+    internal void Validate(string paramName)
     {
         S7PduBuilder.ValidateAddressArgs(Area, DbNumber, ByteOffset, BitOffset);
         if (Data.IsEmpty)
         {
-            throw new ArgumentException("Write item data cannot be empty.", nameof(Data));
+            throw new ArgumentException("Write item data cannot be empty.", paramName);
         }
 
         if (TransportSize == S7TransportSize.Bit && Data.Length != 1)
         {
-            throw new ArgumentException("Bit write item must have exactly 1 byte of data.", nameof(Data));
+            throw new ArgumentException("Bit write item must have exactly 1 byte of data.", paramName);
         }
     }
 }

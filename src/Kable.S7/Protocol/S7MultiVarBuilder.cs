@@ -32,9 +32,8 @@ public static class S7MultiVarBuilder
 
         for (int i = 0; i < itemCount; i++)
         {
-            S7DataItem item = items[startIndex + i];
-            ArgumentNullException.ThrowIfNull(item);
-            item.Validate();
+            S7DataItem item = items[startIndex + i] ?? throw new ArgumentNullException(nameof(items), "Multi-Var read item cannot be null.");
+            item.Validate(nameof(items));
             ushort specCount = item.TransportSize == S7TransportSize.Bit ? (ushort)1 : checked((ushort)item.Length);
             S7PduBuilder.WriteVarSpecItem(
                 param.Slice(2 + (i * S7ProtocolConstants.S7VarSpecItemSize), S7ProtocolConstants.S7VarSpecItemSize),
@@ -125,9 +124,8 @@ public static class S7MultiVarBuilder
         int totalDataLen = 0;
         for (int i = 0; i < itemCount; i++)
         {
-            S7WriteItem item = items[startIndex + i];
-            ArgumentNullException.ThrowIfNull(item);
-            item.Validate();
+            S7WriteItem item = items[startIndex + i] ?? throw new ArgumentNullException(nameof(items), "Multi-Var write item cannot be null.");
+            item.Validate(nameof(items));
             totalDataLen += 4 + item.Data.Length;
             if (i < itemCount - 1 && (item.Data.Length & 1) != 0)
             {
