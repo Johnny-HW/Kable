@@ -36,4 +36,44 @@ public sealed partial class ModbusRtuCodec
         message = ReadOnlyMemory<byte>.Empty;
         return false;
     }
+
+    private bool TryDecodeReadWriteMultiple(ref ReadOnlySequence<byte> buffer, byte byteCount, out ReadOnlyMemory<byte> message)
+    {
+        int responseLength = 5 + byteCount;
+        bool responsePossible = byteCount >= 2 && byteCount % 2 == 0 && responseLength <= _maxFrameSize;
+        if (responsePossible && buffer.Length >= responseLength)
+        {
+            if (TryConsumeValidFrame(ref buffer, responseLength, out message))
+            {
+                return true;
+            }
+        }
+
+        if (buffer.Length < 11)
+        {
+            message = ReadOnlyMemory<byte>.Empty;
+            return false;
+        }
+
+        Span<byte> preamble = stackalloc byte[11];
+        buffer.Slice(0, 11).CopyTo(preamble);
+        int requestLength = 13 + preamble[10];
+        if (requestLength > _maxFrameSize)
+        {
+            return DropByte(ref buffer, out message);
+        }
+
+        if (buffer.Length < requestLength)
+        {
+            message = ReadOnlyMemory<byte>.Empty;
+            return false;
+        }
+
+        if (TryConsumeValidFrame(ref buffer, requestLength, out message))
+        {
+            return true;
+        }
+
+        return DropByte(ref buffer, out message);
+    }
 }

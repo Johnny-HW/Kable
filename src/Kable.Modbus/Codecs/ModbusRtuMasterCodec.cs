@@ -16,10 +16,10 @@ public sealed class ModbusRtuMasterCodec : IProtocolCodec<ModbusTcpMessage>
 
     public void Encode(ModbusTcpMessage message, IBufferWriter<byte> output)
     {
-        bool isWrite = message.FunctionCode is 5 or 6 or 15 or 16;
+        bool isWrite = message.FunctionCode is 5 or 6 or 15 or 16 or 22;
         bool validUnit = message.UnitId is >= 1 and <= 247 || (message.UnitId == 0 && isWrite);
         if (message.ProtocolId != 0 || !validUnit || message.Payload.Length is < 4 or > 252 ||
-            message.FunctionCode is not (1 or 2 or 3 or 4 or 5 or 6 or 15 or 16))
+            message.FunctionCode is not (1 or 2 or 3 or 4 or 5 or 6 or 15 or 16 or 22 or 23))
         {
             throw new ArgumentException("Invalid RTU request.", nameof(message));
         }
@@ -38,46 +38,91 @@ public sealed class ModbusRtuMasterCodec : IProtocolCodec<ModbusTcpMessage>
     public bool TryDecode(ref ReadOnlySequence<byte> buffer, out ModbusTcpMessage message)
     {
         message = null!;
-        if (buffer.Length < 3) return false;
+        if (buffer.Length < 3)
+        {
+            return false;
+        }
+
         Span<byte> header = stackalloc byte[3];
         buffer.Slice(0, 3).CopyTo(header);
-        byte unit = header[0], function = header[1];
+        byte unit = header[0];
+        byte function = header[1];
         int normalFunction = function & 0x7F;
-        if (unit is < 1 or > 247 || normalFunction is not (1 or 2 or 3 or 4 or 5 or 6 or 15 or 16))
+
+        if (unit is < 1 or > 247 || normalFunction is not (1 or 2 or 3 or 4 or 5 or 6 or 15 or 16 or 22 or 23))
+        {
             throw new InvalidDataException("Invalid RTU response address or function.");
+        }
 
         var request = Volatile.Read(ref _request);
         if (request != null && (unit != request.UnitId || normalFunction != request.FunctionCode))
+        {
             throw new InvalidDataException("RTU response does not match the outstanding request.");
+        }
 
         bool exception = (function & 0x80) != 0;
-        int length = exception ? 5 : normalFunction <= 4 ? 5 + header[2] : 8;
-        if (length > 256 || (!exception && normalFunction <= 4 &&
-            (header[2] == 0 || header[2] > 250 || (normalFunction is 3 or 4 && header[2] % 2 != 0))))
+        bool isVariableRead = normalFunction is <= 4 or 23;
+        int length = exception
+            ? 5
+            : isVariableRead
+                ? 5 + header[2]
+                : normalFunction == 22 ? 10 : 8;
+
+        if (length > 256 || (!exception && isVariableRead &&
+            (header[2] == 0 || header[2] > 250 || (normalFunction is 3 or 4 or 23 && header[2] % 2 != 0))))
+        {
             throw new InvalidDataException("Invalid RTU response byte count.");
-        if (buffer.Length < length) return false;
+        }
+
+        if (buffer.Length < length)
+        {
+            return false;
+        }
 
         Span<byte> frame = stackalloc byte[256];
         buffer.Slice(0, length).CopyTo(frame);
         if (!Crc16Modbus.Validate(frame[..length]))
+        {
             throw new InvalidDataException("RTU response CRC mismatch.");
+        }
 
         if (request != null && !exception)
         {
-            if (normalFunction <= 4)
-            {
-                var payload = request.Payload.Span;
-                int quantity = (payload[2] << 8) | payload[3];
-                int expectedBytes = normalFunction <= 2 ? (quantity + 7) / 8 : quantity * 2;
-                if (header[2] != expectedBytes) throw new InvalidDataException("RTU response quantity mismatch.");
-            }
-            else if (!frame.Slice(2, 4).SequenceEqual(request.Payload.Span[..4]))
-                throw new InvalidDataException("RTU write acknowledgement mismatch.");
+            ValidateResponseBody(request, normalFunction, header[2], frame);
         }
 
         // Own payload storage beyond PipeReader.AdvanceTo; CRC is deliberately not part of the PDU.
         message = new ModbusTcpMessage(request?.TransactionId ?? 0, unit, function, frame.Slice(2, length - 4).ToArray());
         buffer = buffer.Slice(length);
         return true;
+    }
+
+    private static void ValidateResponseBody(
+        ModbusTcpMessage request,
+        int normalFunction,
+        byte responseByteCount,
+        ReadOnlySpan<byte> frame)
+    {
+        if (normalFunction is <= 4 or 23)
+        {
+            var payload = request.Payload.Span;
+            int quantity = (payload[2] << 8) | payload[3];
+            int expectedBytes = normalFunction <= 2 ? (quantity + 7) / 8 : quantity * 2;
+            if (responseByteCount != expectedBytes)
+            {
+                throw new InvalidDataException("RTU response quantity mismatch.");
+            }
+        }
+        else if (normalFunction == 22)
+        {
+            if (!frame.Slice(2, 6).SequenceEqual(request.Payload.Span[..6]))
+            {
+                throw new InvalidDataException("RTU mask write acknowledgement mismatch.");
+            }
+        }
+        else if (!frame.Slice(2, 4).SequenceEqual(request.Payload.Span[..4]))
+        {
+            throw new InvalidDataException("RTU write acknowledgement mismatch.");
+        }
     }
 }

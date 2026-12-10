@@ -31,8 +31,14 @@ internal sealed class RtuTestLink : IAsyncDisposable
             var buffer = read.Buffer;
             if (buffer.Length >= 8)
             {
-                byte[] header = buffer.Slice(0, 7).ToArray();
-                int length = header[1] is 15 or 16 ? 9 + header[6] : 8;
+                byte[] header = buffer.Slice(0, Math.Min((int)buffer.Length, 11)).ToArray();
+                int length = header[1] switch
+                {
+                    15 or 16 => 9 + header[6],
+                    22 => 10,
+                    23 => header.Length >= 11 ? 13 + header[10] : int.MaxValue,
+                    _ => 8
+                };
                 if (buffer.Length >= length)
                 {
                     byte[] result = buffer.Slice(0, length).ToArray();

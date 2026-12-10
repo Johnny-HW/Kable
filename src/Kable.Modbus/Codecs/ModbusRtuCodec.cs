@@ -80,6 +80,16 @@ public sealed partial class ModbusRtuCodec : IProtocolCodec<ReadOnlyMemory<byte>
             return TryDecodeWriteMultiple(ref buffer, out message);
         }
 
+        if (fc == 0x16)
+        {
+            return TryFinishFixed(ref buffer, 10, out message);
+        }
+
+        if (fc == 0x17)
+        {
+            return TryDecodeReadWriteMultiple(ref buffer, header[2], out message);
+        }
+
         // Unknown function lengths cannot be inferred from an arbitrary read boundary.
         // Preserve partial frames; CRC-valid prefixes allow coalesced frames to be separated.
         int available = (int)Math.Min(buffer.Length, _maxFrameSize);
