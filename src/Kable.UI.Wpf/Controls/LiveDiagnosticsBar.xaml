@@ -6,11 +6,7 @@
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization"
              mc:Ignorable="d">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
     </UserControl.Resources>
 
     <Border Style="{StaticResource KableSurfaceCardStyle}" Padding="16">

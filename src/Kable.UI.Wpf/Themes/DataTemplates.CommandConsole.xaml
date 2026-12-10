@@ -2,14 +2,11 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization">
     <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.Colors.xaml"/>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.Cards.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <DataTemplate x:Key="KableCommandPresetCardTemplate">
-        <Border Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.04" Color="{StaticResource KableShadowColor}"/>
-            </Border.Effect>
+        <Border Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8" Effect="{StaticResource KableSubtleShadow}">
             <StackPanel>
                 <!-- Card Header: Name & Command Prefix Badge -->
                 <DockPanel LastChildFill="True" Margin="0,0,0,8">

@@ -3,58 +3,43 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:vm="clr-namespace:Kable.UI.Wpf.ViewModels"
+             xmlns:controls="clr-namespace:Kable.UI.Wpf.Controls"
              xmlns:loc="clr-namespace:Kable.UI.Wpf.Localization"
              mc:Ignorable="d" 
              d:DesignHeight="550" d:DesignWidth="850">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
+        <ResourceDictionary Source="/Kable.UI.Wpf;component/Themes/IosTheme.xaml"/>
     </UserControl.Resources>
     <Grid Background="{StaticResource KableBgCard}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /> <!-- Toolbar -->
-            <RowDefinition Height="*" />     <!-- Alarm List Grid -->
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- 1. Toolbar -->
-        <Border Grid.Row="0" Style="{StaticResource KableToolbarBorderStyle}">
-            <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                    <TextBlock Text="{loc:Loc Header_Alarms}" Foreground="{StaticResource KableAccentDanger}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <Button Content="{loc:Loc Btn_Clear}" Command="{Binding ClearAlarmsCommand}" 
-                            Style="{StaticResource KableCompactPillButtonStyle}"
-                            Padding="12,6" Margin="0,0,12,0" Foreground="{StaticResource KableTextSecondary}"/>
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                    <TextBlock Text="{loc:Loc Lbl_Filter}" Style="{StaticResource KableFormLabelStyle}" Margin="0,0,8,0"/>
-                    <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Width="180" 
-                             Style="{StaticResource KableCompactTextBoxStyle}"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
+        <controls:FilterToolbarControl Grid.Row="0"
+                                       Title="{loc:Loc Header_Alarms}"
+                                       TitleForeground="{StaticResource KableAccentDanger}"
+                                       FilterText="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}">
+            <controls:FilterToolbarControl.LeftContent>
+                <Button Content="{loc:Loc Btn_Clear}" Command="{Binding ClearAlarmsCommand}"
+                        Style="{StaticResource KableCompactPillButtonStyle}"
+                        Padding="12,6" Margin="0,0,12,0" Foreground="{StaticResource KableTextSecondary}"/>
+            </controls:FilterToolbarControl.LeftContent>
+        </controls:FilterToolbarControl>
 
         <!-- 2. Alarm List Grid -->
         <DataGrid Grid.Row="1" ItemsSource="{Binding Alarms}"
                   IsReadOnly="True"
                   Style="{StaticResource IosDataGridStyle}">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="{loc:Loc Col_AlarmCode}" Binding="{Binding AlarmCode}" Width="150" FontWeight="Bold">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource KableCellMonoBaseStyle}">
-                            <Setter Property="Foreground" Value="{StaticResource KableAccentDanger}"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
+                <DataGridTextColumn Header="{loc:Loc Col_AlarmCode}" Binding="{Binding AlarmCode}" Width="150" FontWeight="Bold"
+                                    Foreground="{StaticResource KableAccentDanger}"
+                                    ElementStyle="{StaticResource KableCellMonoBaseStyle}"/>
                 <DataGridTextColumn Header="{loc:Loc Col_Severity}" Binding="{Binding Severity}" Width="100">
                     <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource KableCellBoldPrimaryStyle}">
                             <Setter Property="Foreground" Value="{Binding SeverityColor}"/>
-                            <Setter Property="FontWeight" Value="Bold"/>
                         </Style>
                     </DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
@@ -62,13 +47,9 @@
                                     ElementStyle="{StaticResource KableCellMonoSecondaryStyle}"/>
                 <DataGridTextColumn Header="{loc:Loc Col_Device}" Binding="{Binding DeviceId}" Width="110"
                                     ElementStyle="{StaticResource KableCellMediumTextStyle}"/>
-                <DataGridTextColumn Header="{loc:Loc Col_State}" Binding="{Binding State}" Width="85">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource KableCellTextBaseStyle}">
-                            <Setter Property="Foreground" Value="{StaticResource KableTextMuted}"/>
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
+                <DataGridTextColumn Header="{loc:Loc Col_State}" Binding="{Binding State}" Width="85"
+                                    Foreground="{StaticResource KableTextMuted}"
+                                    ElementStyle="{StaticResource KableCellTextBaseStyle}"/>
                 <DataGridTextColumn Header="{loc:Loc Col_AlarmMessage}" Binding="{Binding Message}" Width="*"
                                     ElementStyle="{StaticResource KableCellTextBaseStyle}"/>
             </DataGrid.Columns>

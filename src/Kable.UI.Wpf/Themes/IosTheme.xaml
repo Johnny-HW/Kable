@@ -8,21 +8,26 @@
     </ResourceDictionary.MergedDictionaries>
 
     <!-- iOS Style Card Border (Clean White Elevation) -->
-    <Style x:Key="IosCardBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource KableBgCard}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="16"/>
+    <Style x:Key="IosCardBorderStyle" TargetType="Border" BasedOn="{StaticResource KableSurfaceCardStyle}">
         <Setter Property="Padding" Value="20"/>
-        <Setter Property="Effect">
-            <Setter.Value>
-                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.06" Color="{StaticResource KableShadowColor}"/>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Effect" Value="{StaticResource KableCardShadow}"/>
     </Style>
 
-    <!-- iOS Style Input TextBox (Light White) -->
-    <Style x:Key="IosTextBoxStyle" TargetType="TextBox">
+    <!-- Rounded Input TextBox Base & Variants -->
+    <ControlTemplate x:Key="KableTextBoxTemplate" TargetType="TextBox">
+        <Border x:Name="border" Background="{TemplateBinding Background}" CornerRadius="10" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsFocused" Value="True">
+                <Setter TargetName="border" Property="Background" Value="{StaticResource KableBgCard}"/>
+                <Setter TargetName="border" Property="BorderBrush" Value="{StaticResource KableAccentBlue}"/>
+                <Setter TargetName="border" Property="BorderThickness" Value="1.5"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="KableTextBoxBaseStyle" TargetType="TextBox">
         <Setter Property="Background" Value="{StaticResource KableBgInput}"/>
         <Setter Property="Foreground" Value="{StaticResource KableTextPrimary}"/>
         <Setter Property="CaretBrush" Value="{StaticResource KableAccentBlue}"/>
@@ -30,25 +35,14 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="12,8"/>
         <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="border" Background="{TemplateBinding Background}"
-                            CornerRadius="10"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}">
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="0" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsFocused" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{StaticResource KableBgCard}"/>
-                            <Setter TargetName="border" Property="BorderBrush" Value="{StaticResource KableAccentBlue}"/>
-                            <Setter TargetName="border" Property="BorderThickness" Value="1.5"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Template" Value="{StaticResource KableTextBoxTemplate}"/>
+    </Style>
+
+    <Style x:Key="IosTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource KableTextBoxBaseStyle}"/>
+
+    <Style x:Key="KableCompactTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource KableTextBoxBaseStyle}">
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="FontSize" Value="11"/>
     </Style>
 
     <!-- iOS Style Pill ComboBox ToggleButton (Light White) -->
@@ -58,17 +52,9 @@
                 <ColumnDefinition />
                 <ColumnDefinition Width="28" />
             </Grid.ColumnDefinitions>
-            <Border x:Name="Border" Grid.ColumnSpan="2"
-                    Background="{StaticResource KableBgCard}" CornerRadius="16"
-                    BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.05" Color="{StaticResource KableShadowColor}"/>
-                </Border.Effect>
-            </Border>
+            <Border x:Name="Border" Grid.ColumnSpan="2" Background="{StaticResource KableBgCard}" CornerRadius="16" BorderBrush="{StaticResource KableBorderColor}" BorderThickness="1" Effect="{StaticResource KableSubtleShadow}"/>
             <Border Grid.Column="0" Background="Transparent" Margin="1" />
-            <Path x:Name="Arrow" Grid.Column="1"
-                  HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Data="M 0 0 L 4 4 L 8 0 Z" Fill="{StaticResource KableTextSecondary}" Margin="0,1,6,0"/>
+            <Path x:Name="Arrow" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 0 L 4 4 L 8 0 Z" Fill="{StaticResource KableTextSecondary}" Margin="0,1,6,0"/>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -98,39 +84,11 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
                     <Grid>
-                        <ToggleButton x:Name="ToggleButton"
-                                      Template="{StaticResource IosComboBoxToggleButton}"
-                                      Focusable="False"
-                                      IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
-                                      ClickMode="Press"/>
-                        <ContentPresenter x:Name="ContentSite"
-                                          IsHitTestVisible="False"
-                                          Content="{TemplateBinding SelectionBoxItem}"
-                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                          Margin="14,0,28,0"
-                                          VerticalAlignment="Center"
-                                          HorizontalAlignment="Left"/>
-                        <Popup x:Name="Popup"
-                               Placement="Bottom"
-                               IsOpen="{TemplateBinding IsDropDownOpen}"
-                               AllowsTransparency="True"
-                               Focusable="False"
-                               PopupAnimation="Slide"
-                               VerticalOffset="4">
-                            <Grid x:Name="DropDown"
-                                  SnapsToDevicePixels="True"
-                                  MinWidth="{TemplateBinding ActualWidth}"
-                                  MaxHeight="{TemplateBinding MaxDropDownHeight}">
-                                <Border x:Name="DropDownBorder"
-                                        Background="{StaticResource KableBgCard}"
-                                        BorderThickness="1"
-                                        BorderBrush="{StaticResource KableBorderColor}"
-                                        CornerRadius="14"
-                                        Padding="4">
-                                    <Border.Effect>
-                                        <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.12" Color="{StaticResource KableShadowColor}"/>
-                                    </Border.Effect>
+                        <ToggleButton x:Name="ToggleButton" Template="{StaticResource IosComboBoxToggleButton}" Focusable="False" IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press"/>
+                        <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" Margin="14,0,28,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                        <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="Slide" VerticalOffset="4">
+                            <Grid x:Name="DropDown" SnapsToDevicePixels="True" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                <Border x:Name="DropDownBorder" Background="{StaticResource KableBgCard}" BorderThickness="1" BorderBrush="{StaticResource KableBorderColor}" CornerRadius="14" Padding="4" Effect="{StaticResource KablePopupShadow}">
                                     <ScrollViewer Margin="0" SnapsToDevicePixels="True">
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
                                     </ScrollViewer>
@@ -155,11 +113,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="ItemBorder"
-                            Background="Transparent"
-                            CornerRadius="10"
-                            Padding="{TemplateBinding Padding}"
-                            Margin="0,1">
+                    <Border x:Name="ItemBorder" Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}" Margin="0,1">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
