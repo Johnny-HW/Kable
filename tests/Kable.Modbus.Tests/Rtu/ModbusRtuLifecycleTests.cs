@@ -77,7 +77,11 @@ public sealed class ModbusRtuLifecycleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new ModbusRtuMaster(new ModbusRtuOptions { DataBits = 7 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ModbusRtuMaster(new ModbusRtuOptions { DefaultUnitId = 0 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ModbusRtuMaster(new ModbusRtuOptions { Timeout = TimeSpan.Zero }));
-        Assert.Throws<ArgumentException>(() => new ModbusRtuMaster(new ModbusRtuOptions { Parity = Parity.None, StopBits = StopBits.One }));
+        var defaultEightNOne = new ModbusRtuMaster(new ModbusRtuOptions { Parity = Parity.None, StopBits = StopBits.One });
+        Assert.False(defaultEightNOne.IsConnected);
+        Assert.Throws<ArgumentException>(() => new ModbusRtuMaster(
+            new ModbusRtuOptions { Parity = Parity.None, StopBits = StopBits.One, StrictSerialFraming = true }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModbusRtuMaster(new ModbusRtuOptions { ReconnectCooldown = TimeSpan.FromMilliseconds(-1) }));
         Assert.Throws<ArgumentException>(() => new ModbusRtuMaster(new ModbusRtuOptions { StopBits = StopBits.None }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ModbusRtuMaster(new ModbusRtuOptions { InterFrameDelay = TimeSpan.FromMilliseconds(-1) }));
     }

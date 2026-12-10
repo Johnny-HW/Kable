@@ -16,9 +16,14 @@ public sealed class ModbusRtuMasterCodec : IProtocolCodec<ModbusTcpMessage>
 
     public void Encode(ModbusTcpMessage message, IBufferWriter<byte> output)
     {
-        if (message.ProtocolId != 0 || message.UnitId is < 1 or > 247 || message.Payload.Length is < 4 or > 252 ||
+        bool isWrite = message.FunctionCode is 5 or 6 or 15 or 16;
+        bool validUnit = message.UnitId is >= 1 and <= 247 || (message.UnitId == 0 && isWrite);
+        if (message.ProtocolId != 0 || !validUnit || message.Payload.Length is < 4 or > 252 ||
             message.FunctionCode is not (1 or 2 or 3 or 4 or 5 or 6 or 15 or 16))
+        {
             throw new ArgumentException("Invalid RTU request.", nameof(message));
+        }
+
         var span = output.GetSpan(message.Payload.Length + 4);
         span[0] = message.UnitId;
         span[1] = message.FunctionCode;
@@ -26,7 +31,7 @@ public sealed class ModbusRtuMasterCodec : IProtocolCodec<ModbusTcpMessage>
         ushort crc = Crc16Modbus.Compute(span[..(message.Payload.Length + 2)]);
         span[message.Payload.Length + 2] = (byte)crc;
         span[message.Payload.Length + 3] = (byte)(crc >> 8);
-        Volatile.Write(ref _request, message);
+        Volatile.Write(ref _request, message.UnitId == 0 ? null : message);
         output.Advance(message.Payload.Length + 4);
     }
 
