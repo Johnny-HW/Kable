@@ -17,12 +17,17 @@ public sealed partial class OpcUaClientBridge : IOpcUaClientBridge
     private readonly string _endpointUrl;
     private readonly OpcUaOptions _security;
     private readonly uint _sessionTimeoutMs;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<OpcUaClientBridge>? _logger;
     private Session? _session;
     private ApplicationConfiguration? _configuration;
     private int _isDisposed;
+    private int _overrideConnected;
 
-    public bool IsConnected => Volatile.Read(ref _isDisposed) == 0 && Volatile.Read(ref _needsReconnect) == 0 && _session != null && _session.Connected;
+    public bool IsConnected =>
+        Volatile.Read(ref _isDisposed) == 0 &&
+        Volatile.Read(ref _needsReconnect) == 0 &&
+        ((_session != null && _session.Connected) || (ConnectOverride != null && Volatile.Read(ref _overrideConnected) != 0));
     public string EndpointUrl => _endpointUrl;
 
     /// <summary>Legacy anonymous/unsecured path. Prefer the Options constructor for secure defaults.</summary>
@@ -44,6 +49,7 @@ public sealed partial class OpcUaClientBridge : IOpcUaClientBridge
         _security = options.Snapshot();
         _endpointUrl = _security.EndpointUrl;
         _sessionTimeoutMs = _security.SessionTimeoutMs;
+        _timeProvider = _security.TimeProvider ?? TimeProvider.System;
         _logger = logger;
     }
 
@@ -58,6 +64,7 @@ public sealed partial class OpcUaClientBridge : IOpcUaClientBridge
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _isDisposed) != 0, this);
             await ConnectAndRestoreAsync(linked.Token).ConfigureAwait(false);
+            EnsureRecoveryLoopStarted();
         }
         finally { _sessionGate.Release(); }
     }

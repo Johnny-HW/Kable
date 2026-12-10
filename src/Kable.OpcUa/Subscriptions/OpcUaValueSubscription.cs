@@ -36,21 +36,51 @@ public sealed class OpcUaValueSubscription : IAsyncDisposable
         var subscription = new Subscription(session.DefaultSubscription)
         { PublishingInterval = _options.PublishingIntervalMs, PublishingEnabled = true };
         _subscription = subscription;
-        foreach (string node in _nodes)
+        try
         {
-            var item = new MonitoredItem(subscription.DefaultItem)
+            foreach (string node in _nodes)
             {
-                StartNodeId = NodeId.Parse(node), AttributeId = Attributes.Value, DisplayName = node,
-                SamplingInterval = _options.SamplingIntervalMs, QueueSize = _options.ServerQueueSize,
-                DiscardOldest = true, MonitoringMode = MonitoringMode.Reporting
-            };
-            item.Notification += OnNotification;
-            subscription.AddItem(item);
+                var item = new MonitoredItem(subscription.DefaultItem)
+                {
+                    StartNodeId = NodeId.Parse(node), AttributeId = Attributes.Value, DisplayName = node,
+                    SamplingInterval = _options.SamplingIntervalMs, QueueSize = _options.ServerQueueSize,
+                    DiscardOldest = true, MonitoringMode = MonitoringMode.Reporting
+                };
+                item.Notification += OnNotification;
+                subscription.AddItem(item);
+            }
+            session.AddSubscription(subscription);
+            await subscription.CreateAsync(ct).ConfigureAwait(false);
+            if (subscription.MonitoredItems.Any(item => ServiceResult.IsBad(item.Status.Error)))
+                throw new InvalidOperationException("OPC UA server rejected a monitored item.");
         }
-        session.AddSubscription(subscription);
-        await subscription.CreateAsync(ct).ConfigureAwait(false);
-        if (subscription.MonitoredItems.Any(item => ServiceResult.IsBad(item.Status.Error)))
-            throw new InvalidOperationException("OPC UA server rejected a monitored item.");
+        catch
+        {
+            using var rollbackCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await DetachFromSessionAsync(rollbackCts.Token).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    internal async Task DetachFromSessionAsync(CancellationToken ct)
+    {
+        var subscription = _subscription;
+        if (subscription == null) return;
+        try
+        {
+            if (subscription.Created && subscription.Session?.Connected == true)
+            {
+                await subscription.Session.RemoveSubscriptionAsync(subscription, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OpcUaValueSubscription] Detach rollback ignored error: {ex.Message}");
+        }
+        finally
+        {
+            Detach();
+        }
     }
 
     private void OnNotification(MonitoredItem item, MonitoredItemNotificationEventArgs args)
@@ -59,6 +89,7 @@ public sealed class OpcUaValueSubscription : IAsyncDisposable
             if (!_values.Writer.TryWrite(new OpcUaDataValue(item.DisplayName, value.Value, value.StatusCode.Code, value.SourceTimestamp)))
                 Interlocked.Increment(ref _dropped);
     }
+
     private void Detach()
     {
         if (_subscription == null) return;
@@ -66,6 +97,7 @@ public sealed class OpcUaValueSubscription : IAsyncDisposable
         _subscription.Dispose();
         _subscription = null;
     }
+
     internal async Task CloseAsync(CancellationToken ct)
     {
         try
@@ -75,11 +107,13 @@ public sealed class OpcUaValueSubscription : IAsyncDisposable
         }
         finally { try { Detach(); } finally { _values.Writer.TryComplete(); } }
     }
+
     internal void Complete()
     {
         Interlocked.Exchange(ref _disposed, 1);
         try { Detach(); } finally { _values.Writer.TryComplete(); }
     }
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0) await _remove(this).ConfigureAwait(false);

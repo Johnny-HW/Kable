@@ -8,12 +8,17 @@ using Opc.Ua.Configuration;
 public sealed partial class OpcUaClientBridge
 {
     private readonly SemaphoreSlim _sessionGate = new(1, 1);
+    private readonly SemaphoreSlim _reconnectSignal = new(0, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private readonly List<OpcUaValueSubscription> _subscriptions = [];
     private readonly object _lifetime = new();
     private Task? _recovery, _disposal;
     private int _needsReconnect;
+    private int _consecutiveBadKeepAlives;
     public Exception? LastRecoveryError { get; private set; }
+    internal int ConsecutiveBadKeepAlives => Volatile.Read(ref _consecutiveBadKeepAlives);
+    internal Task? RecoveryTask => _recovery;
+    internal Func<CancellationToken, Task>? ConnectOverride { get; set; }
 
     public async Task<OpcUaValueSubscription> SubscribeAsync(IEnumerable<string> nodes, OpcUaSubscriptionOptions? options = null, CancellationToken ct = default)
     {
@@ -28,7 +33,7 @@ public sealed partial class OpcUaClientBridge
             await ConnectAndRestoreAsync(linked.Token).ConfigureAwait(false);
             await handle.AttachAsync(_session!, linked.Token).ConfigureAwait(false);
             _subscriptions.Add(handle);
-            _recovery ??= RecoveryLoopAsync(_shutdown.Token);
+            EnsureRecoveryLoopStarted();
             var result = handle;
             handle = null;
             return result;
@@ -83,26 +88,27 @@ public sealed partial class OpcUaClientBridge
     private async Task ConnectAndRestoreAsync(CancellationToken ct)
     {
         if (IsConnected) return;
-        var previous = _session;
-        _session = null;
-        if (previous != null)
+
+        if (ConnectOverride != null)
         {
-            previous.KeepAlive -= OnKeepAlive;
             try
             {
-                using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                await previous.CloseAsync(closeTimeout.Token).ConfigureAwait(false);
+                await ConnectOverride(ct).ConfigureAwait(false);
+                Interlocked.Exchange(ref _overrideConnected, 1);
+                Interlocked.Exchange(ref _consecutiveBadKeepAlives, 0);
+                Volatile.Write(ref _needsReconnect, 0);
+                LastRecoveryError = null;
+                return;
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
+            catch
             {
-                System.Diagnostics.Debug.WriteLine($"[OpcUaClientBridge] Previous session close ignored during reconnect: {ex.Message}");
-            }
-            try { previous.Dispose(); }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                System.Diagnostics.Debug.WriteLine($"[OpcUaClientBridge] Previous session dispose ignored during reconnect: {ex.Message}");
+                Interlocked.Exchange(ref _overrideConnected, 0);
+                Volatile.Write(ref _needsReconnect, 1);
+                throw;
             }
         }
+
+        await ClosePreviousSessionAsync().ConfigureAwait(false);
         DisposeIdentity();
         _configuration ??= await CreateSecurityConfigurationAsync(_security).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
@@ -124,41 +130,56 @@ public sealed partial class OpcUaClientBridge
             throw;
         }
 #pragma warning restore CS0618
-        _session.KeepAliveInterval = 500;
+        _session.KeepAliveInterval = _security.KeepAliveIntervalMs;
         _session.KeepAlive += OnKeepAlive;
+
+        var attached = new List<OpcUaValueSubscription>(_subscriptions.Count);
         try
         {
-            foreach (var subscription in _subscriptions) await subscription.AttachAsync(_session, ct).ConfigureAwait(false);
+            foreach (var subscription in _subscriptions)
+            {
+                await subscription.AttachAsync(_session, ct).ConfigureAwait(false);
+                attached.Add(subscription);
+            }
+            Interlocked.Exchange(ref _consecutiveBadKeepAlives, 0);
             Volatile.Write(ref _needsReconnect, 0);
             LastRecoveryError = null;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[OpcUaClientBridge] Attach subscriptions failed: {ex.Message}");
+            using var rollbackCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            for (int i = attached.Count - 1; i >= 0; i--)
+            {
+                await attached[i].DetachFromSessionAsync(rollbackCts.Token).ConfigureAwait(false);
+            }
             Volatile.Write(ref _needsReconnect, 1);
             throw;
         }
     }
 
-    private void OnKeepAlive(ISession session, KeepAliveEventArgs args)
+    private async Task ClosePreviousSessionAsync()
     {
-        if (ReferenceEquals(session, _session) && ServiceResult.IsBad(args.Status)) Volatile.Write(ref _needsReconnect, 1);
-    }
-    private async Task RecoveryLoopAsync(CancellationToken ct)
-    {
+        var previous = _session;
+        _session = null;
+        if (previous == null) return;
+        previous.KeepAlive -= OnKeepAlive;
         try
         {
-            while (true)
-            {
-                await Task.Delay(500, ct).ConfigureAwait(false);
-                await _sessionGate.WaitAsync(ct).ConfigureAwait(false);
-                try { if (_subscriptions.Count > 0) await ConnectAndRestoreAsync(ct).ConfigureAwait(false); }
-                catch (Exception error) when (!ct.IsCancellationRequested) { LastRecoveryError = error; }
-                finally { _sessionGate.Release(); }
-            }
+            using var closeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await previous.CloseAsync(closeTimeout.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* Normal shutdown. */ }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OpcUaClientBridge] Previous session close ignored during reconnect: {ex.Message}");
+        }
+        try { previous.Dispose(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[OpcUaClientBridge] Previous session dispose ignored during reconnect: {ex.Message}");
+        }
     }
+
     private async Task DisposeCoreAsync()
     {
         var errors = new List<Exception>();
@@ -190,6 +211,7 @@ public sealed partial class OpcUaClientBridge
             finally
             {
                 lock (_lifetime) { _shutdown.Dispose(); }
+                _reconnectSignal.Dispose();
                 _sessionGate.Release();
             }
         }
