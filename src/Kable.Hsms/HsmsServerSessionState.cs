@@ -194,7 +194,7 @@ internal sealed class HsmsServerSessionState : IDisposable
     {
         try
         {
-            await _session.SendAsync(req, _cts.Token).ConfigureAwait(false);
+            await _session.SendAsync(req, _cts.Token);
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or ObjectDisposedException)
         {
@@ -206,9 +206,9 @@ internal sealed class HsmsServerSessionState : IDisposable
     {
         try
         {
-            await foreach (var message in _inboundChannel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            await foreach (var message in _inboundChannel.Reader.ReadAllAsync(ct))
             {
-                await _dispatchAsync(this, message, ct).ConfigureAwait(false);
+                await _dispatchAsync(this, message, ct);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

@@ -109,7 +109,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
             RemoveAndDisposeSession(kvp.Key, "HSMS server disposed");
         }
 
-        await _server.DisposeAsync().ConfigureAwait(false);
+        await _server.DisposeAsync();
     }
 
     private void OnClientConnected(object? sender, ServerSessionEventArgs<HsmsMessage> args)
@@ -155,14 +155,14 @@ public sealed partial class HsmsServer : IAsyncDisposable
         if (header.PType != HsmsHeader.Secs2PType)
         {
             await RejectUnexpectedAsync(session, header.PType, 2, header, HsmsProtocolErrorKind.UnsupportedPType,
-                $"Unsupported HSMS PType 0x{header.PType:X2}.", ct).ConfigureAwait(false);
+                $"Unsupported HSMS PType 0x{header.PType:X2}.", ct);
             return;
         }
 
         if (!Enum.IsDefined(header.SType))
         {
             await RejectUnexpectedAsync(session, (byte)header.SType, 1, header, HsmsProtocolErrorKind.UnknownSType,
-                $"Unknown HSMS SType 0x{(byte)header.SType:X2}.", ct).ConfigureAwait(false);
+                $"Unknown HSMS SType 0x{(byte)header.SType:X2}.", ct);
             return;
         }
 
@@ -173,7 +173,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
                 byte selectStatus = selectedNow ? (byte)0 : (byte)1;
                 try
                 {
-                    await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, selectStatus, header.SessionId), ct).ConfigureAwait(false);
+                    await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, selectStatus, header.SessionId), ct);
                 }
                 catch
                 {
@@ -194,7 +194,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
             case HsmsSType.DeselectReq:
                 bool wasSelected = state.MarkDeselected(restartT7: true);
                 byte deselectStatus = wasSelected ? (byte)0 : (byte)1;
-                await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, deselectStatus, header.SessionId), ct).ConfigureAwait(false);
+                await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, deselectStatus, header.SessionId), ct);
                 if (wasSelected)
                 {
                     NotifySessionEvent(SessionDisconnected, session, "HSMS Deselect.req received");
@@ -204,7 +204,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
             case HsmsSType.LinktestReq:
                 if (_options.AutoReplyLinktest)
                 {
-                    await session.SendAsync(HsmsMessage.CreateLinktestResponse(header.SystemBytes, header.SessionId), ct).ConfigureAwait(false);
+                    await session.SendAsync(HsmsMessage.CreateLinktestResponse(header.SystemBytes, header.SessionId), ct);
                 }
                 break;
 
@@ -230,7 +230,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
                 {
                     await RejectUnexpectedAsync(session, (byte)HsmsSType.DataMessage, 4, header,
                         HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected,
-                        $"Received DataMessage S{header.Stream}F{header.Function} while server session is not selected.", ct).ConfigureAwait(false);
+                        $"Received DataMessage S{header.Stream}F{header.Function} while server session is not selected.", ct);
                     return;
                 }
 
