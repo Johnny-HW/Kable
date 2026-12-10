@@ -1,10 +1,13 @@
 namespace Kable.Hsms;
 
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using Kable.Core;
+using Kable.Exceptions;
 using Kable.Hsms.Protocol;
 
 internal sealed class HsmsServerSessionState : IDisposable
@@ -15,6 +18,7 @@ internal sealed class HsmsServerSessionState : IDisposable
     private readonly Func<HsmsServerSessionState, HsmsMessage, CancellationToken, ValueTask> _dispatchAsync;
     private readonly Action<HsmsProtocolErrorKind, string, HsmsHeader?, byte?> _onProtocolError;
     private readonly Channel<HsmsMessage> _inboundChannel;
+    private readonly ConcurrentDictionary<uint, TaskCompletionSource<HsmsMessage>> _pendingRequests = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _pumpTask;
     private ITimer? _t7Timer;
@@ -60,13 +64,60 @@ internal sealed class HsmsServerSessionState : IDisposable
         return transitioned;
     }
 
-    public void MarkDeselected(bool restartT7)
+    public bool MarkDeselected(bool restartT7)
     {
-        Interlocked.Exchange(ref _isSelected, 0);
+        bool transitioned = Interlocked.CompareExchange(ref _isSelected, 0, 1) == 1;
         StopLinktestTimer();
+        FailAllPending($"HSMS server session {_session.ConnectionId} deselected.");
         if (restartT7)
         {
             StartT7Timer();
+        }
+
+        return transitioned;
+    }
+
+    public bool TryRegisterPending(uint systemBytes, TaskCompletionSource<HsmsMessage> tcs)
+    {
+        if (!_pendingRequests.TryAdd(systemBytes, tcs))
+        {
+            return false;
+        }
+
+        if (Volatile.Read(ref _disposed) != 0 || !IsSelected || !_session.IsConnected)
+        {
+            _pendingRequests.TryRemove(new KeyValuePair<uint, TaskCompletionSource<HsmsMessage>>(systemBytes, tcs));
+            return false;
+        }
+
+        return true;
+    }
+
+    public bool TryCompletePending(HsmsMessage reply)
+        => _pendingRequests.TryRemove(reply.Header.SystemBytes, out var tcs) && tcs.TrySetResult(reply);
+
+    public bool TryFailPending(uint systemBytes, Exception exception)
+        => _pendingRequests.TryRemove(systemBytes, out var tcs) && tcs.TrySetException(exception);
+
+    public bool TryFailPending(uint systemBytes, TaskCompletionSource<HsmsMessage> expected, Exception exception)
+        => _pendingRequests.TryRemove(new KeyValuePair<uint, TaskCompletionSource<HsmsMessage>>(systemBytes, expected))
+           && expected.TrySetException(exception);
+
+    public bool TryCancelPending(uint systemBytes, TaskCompletionSource<HsmsMessage> expected, CancellationToken ct)
+        => _pendingRequests.TryRemove(new KeyValuePair<uint, TaskCompletionSource<HsmsMessage>>(systemBytes, expected))
+           && expected.TrySetCanceled(ct);
+
+    public void TryRemovePending(uint systemBytes, TaskCompletionSource<HsmsMessage> expected)
+        => _pendingRequests.TryRemove(new KeyValuePair<uint, TaskCompletionSource<HsmsMessage>>(systemBytes, expected));
+
+    public void FailAllPending(string reason)
+    {
+        foreach (var kvp in _pendingRequests)
+        {
+            if (_pendingRequests.TryRemove(kvp.Key, out var tcs))
+            {
+                tcs.TrySetException(new DeviceDisconnectedException(reason));
+            }
         }
     }
 
@@ -177,9 +228,11 @@ internal sealed class HsmsServerSessionState : IDisposable
             return;
         }
 
+        Interlocked.Exchange(ref _isSelected, 0);
         _inboundChannel.Writer.TryComplete();
         StopT7Timer();
         StopLinktestTimer();
+        FailAllPending($"HSMS server session {_session.ConnectionId} disconnected.");
         _cts.Cancel();
         _cts.Dispose();
         _ = _pumpTask;

@@ -11,7 +11,6 @@ using Kable.Builder;
 using Kable.Core;
 using Kable.Hsms.Codecs;
 using Kable.Hsms.Protocol;
-using Kable.Hsms.Secs2;
 using Kable.Transports;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -33,7 +32,25 @@ public sealed partial class HsmsServer : IAsyncDisposable
     public bool IsRunning => _server.IsRunning;
     public int ActiveSessionCount => _server.ActiveSessionCount;
 
+    public bool HasSelectedSession
+    {
+        get
+        {
+            foreach (var kvp in _sessions)
+            {
+                if (kvp.Value.IsSelected && kvp.Value.Session.IsConnected)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public event EventHandler<HsmsServerMessageEventArgs>? PrimaryMessageReceived;
+    public event EventHandler<ServerSessionEventArgs<HsmsMessage>>? SessionSelected;
+    public event EventHandler<ServerSessionEventArgs<HsmsMessage>>? SessionDisconnected;
     public event EventHandler<HsmsProtocolErrorEventArgs>? ProtocolError;
     public Action<HsmsProtocolErrorEventArgs>? OnProtocolError { get; set; }
 
@@ -81,51 +98,6 @@ public sealed partial class HsmsServer : IAsyncDisposable
 
     public Task StopAsync(TimeSpan timeout = default, CancellationToken ct = default) => _server.StopAsync(timeout, ct);
 
-    public Task ReplyAsync(HsmsMessage primary, SecsItem? body = null, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(primary);
-        if (!_replyTargets.TryGetValue(primary, out var session))
-        {
-            throw new InvalidOperationException("No originating HSMS server session was found for the specified primary message.");
-        }
-
-        return ReplyAsync(session, primary, body, ct);
-    }
-
-    public async Task ReplyAsync(IServerSession<HsmsMessage> session, HsmsMessage primary, SecsItem? body = null, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        ArgumentNullException.ThrowIfNull(primary);
-
-        if (primary.Header.SType != HsmsSType.DataMessage || (primary.Header.Function & 1) == 0)
-        {
-            throw new ArgumentException("Can only reply to a primary SECS-II DataMessage.", nameof(primary));
-        }
-
-        byte replyFunction = unchecked((byte)(primary.Header.Function + 1));
-        var reply = HsmsMessage.CreateData(
-            primary.Header.SessionId,
-            primary.Header.Stream,
-            replyFunction,
-            replyExpected: false,
-            primary.Header.SystemBytes,
-            body);
-
-        await session.SendAsync(reply, ct).ConfigureAwait(false);
-    }
-
-    public async Task SendS9ErrorAsync(IServerSession<HsmsMessage> session, byte s9Function, HsmsHeader offendingHeader, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(session);
-        if ((s9Function & 1) == 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(s9Function), "SECS-II S9Fx function must be odd and non-zero.");
-        }
-
-        var s9 = HsmsMessage.CreateS9Error(_options.SessionId, s9Function, offendingHeader, NextSystemBytes());
-        await session.SendAsync(s9, ct).ConfigureAwait(false);
-    }
-
     public async ValueTask DisposeAsync()
     {
         _server.ClientConnected -= OnClientConnected;
@@ -134,10 +106,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
 
         foreach (var kvp in _sessions)
         {
-            if (_sessions.TryRemove(kvp.Key, out var state))
-            {
-                state.Dispose();
-            }
+            RemoveAndDisposeSession(kvp.Key, "HSMS server disposed");
         }
 
         await _server.DisposeAsync().ConfigureAwait(false);
@@ -146,19 +115,27 @@ public sealed partial class HsmsServer : IAsyncDisposable
     private void OnClientConnected(object? sender, ServerSessionEventArgs<HsmsMessage> args)
     {
         var state = new HsmsServerSessionState(
-            args.Session,
-            _options,
-            _timeProvider,
-            DispatchSessionMessageAsync,
-            NotifyProtocolError);
+            args.Session, _options, _timeProvider, DispatchSessionMessageAsync, NotifyProtocolError);
         _sessions[args.Session.ConnectionId] = state;
     }
 
     private void OnClientDisconnected(object? sender, ServerSessionEventArgs<HsmsMessage> args)
     {
-        if (_sessions.TryRemove(args.Session.ConnectionId, out var state))
+        string reason = string.IsNullOrEmpty(args.Reason) ? "TCP disconnected" : args.Reason;
+        RemoveAndDisposeSession(args.Session.ConnectionId, reason);
+    }
+
+    private void RemoveAndDisposeSession(string connectionId, string reason)
+    {
+        if (_sessions.TryRemove(connectionId, out var state))
         {
+            var session = state.Session;
+            bool wasSelected = state.MarkDeselected(restartT7: false);
             state.Dispose();
+            if (wasSelected)
+            {
+                NotifySessionEvent(SessionDisconnected, session, reason);
+            }
         }
     }
 
@@ -192,14 +169,36 @@ public sealed partial class HsmsServer : IAsyncDisposable
         switch (header.SType)
         {
             case HsmsSType.SelectReq:
-                byte selectStatus = state.TryMarkSelected() ? (byte)0 : (byte)1;
-                await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, selectStatus, header.SessionId), ct).ConfigureAwait(false);
+                bool selectedNow = state.TryMarkSelected();
+                byte selectStatus = selectedNow ? (byte)0 : (byte)1;
+                try
+                {
+                    await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, selectStatus, header.SessionId), ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                    if (selectedNow)
+                    {
+                        state.MarkDeselected(restartT7: false);
+                    }
+
+                    throw;
+                }
+
+                if (selectedNow)
+                {
+                    NotifySessionEvent(SessionSelected, session, "HSMS Select.req");
+                }
                 break;
 
             case HsmsSType.DeselectReq:
-                byte deselectStatus = state.IsSelected ? (byte)0 : (byte)1;
-                state.MarkDeselected(restartT7: true);
+                bool wasSelected = state.MarkDeselected(restartT7: true);
+                byte deselectStatus = wasSelected ? (byte)0 : (byte)1;
                 await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, deselectStatus, header.SessionId), ct).ConfigureAwait(false);
+                if (wasSelected)
+                {
+                    NotifySessionEvent(SessionDisconnected, session, "HSMS Deselect.req received");
+                }
                 break;
 
             case HsmsSType.LinktestReq:
@@ -210,8 +209,20 @@ public sealed partial class HsmsServer : IAsyncDisposable
                 break;
 
             case HsmsSType.SeparateReq:
-                state.MarkDeselected(restartT7: false);
+                if (state.MarkDeselected(restartT7: false))
+                {
+                    NotifySessionEvent(SessionDisconnected, session, "HSMS Separate.req received");
+                }
+
                 session.Disconnect("HSMS Separate.req received");
+                break;
+
+            case HsmsSType.RejectReq:
+                state.TryFailPending(header.SystemBytes, new HsmsException(
+                    $"HSMS message rejected by peer (reason={header.RejectReason}).",
+                    HsmsSType.RejectReq, rejectReason: header.RejectReason));
+                NotifyProtocolError(HsmsProtocolErrorKind.RejectedByPeer,
+                    $"Peer sent Reject.req (reason={header.RejectReason}).", header, header.RejectReason);
                 break;
 
             case HsmsSType.DataMessage:
@@ -238,40 +249,13 @@ public sealed partial class HsmsServer : IAsyncDisposable
                         }
                     }
                 }
+                else if ((header.Function & 1) == 0 && !state.TryCompletePending(message) && _logger is not null)
+                {
+                    LogUnmatchedSecondaryMessage(_logger, message);
+                }
                 break;
         }
     }
-
-    private async Task RejectUnexpectedAsync(
-        IServerSession<HsmsMessage> session,
-        byte headerByte2,
-        byte reasonCode,
-        HsmsHeader offendingHeader,
-        HsmsProtocolErrorKind kind,
-        string errorMessage,
-        CancellationToken ct)
-    {
-        if (_options.AutoRejectUnexpected && session.IsConnected)
-        {
-            var reject = HsmsMessage.CreateRejectRequest(headerByte2, reasonCode, offendingHeader.SystemBytes, offendingHeader.SessionId);
-            await session.SendAsync(reject, ct).ConfigureAwait(false);
-        }
-
-        NotifyProtocolError(kind, errorMessage, offendingHeader, reasonCode);
-    }
-
-    private void NotifyProtocolError(
-        HsmsProtocolErrorKind kind,
-        string message,
-        HsmsHeader? offendingHeader = null,
-        byte? rejectReason = null)
-    {
-        var args = new HsmsProtocolErrorEventArgs(kind, message, offendingHeader, rejectReason);
-        OnProtocolError?.Invoke(args);
-        ProtocolError?.Invoke(this, args);
-    }
-
-    private uint NextSystemBytes() => unchecked((uint)Interlocked.Increment(ref _nextSystemBytes));
 
     private static TcpConnectionListener CreateTcpListener(HsmsOptions options)
     {
@@ -284,6 +268,30 @@ public sealed partial class HsmsServer : IAsyncDisposable
         return new TcpConnectionListener(address, options.Port);
     }
 
+    private void NotifySessionEvent(
+        EventHandler<ServerSessionEventArgs<HsmsMessage>>? handler,
+        IServerSession<HsmsMessage> session,
+        string reason)
+    {
+        try
+        {
+            handler?.Invoke(this, new ServerSessionEventArgs<HsmsMessage>(session, reason));
+        }
+        catch (Exception ex)
+        {
+            if (_logger is not null)
+            {
+                LogSessionEventSubscriberException(_logger, ex, session.ConnectionId);
+            }
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Unhandled exception in HsmsServer PrimaryMessageReceived subscriber for {Message}.")]
     private static partial void LogServerSubscriberException(ILogger logger, Exception ex, HsmsMessage message);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Unhandled exception in HsmsServer session lifecycle subscriber for {ConnectionId}.")]
+    private static partial void LogSessionEventSubscriberException(ILogger logger, Exception ex, string connectionId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Ignoring unmatched HSMS secondary message {Message}.")]
+    private static partial void LogUnmatchedSecondaryMessage(ILogger logger, HsmsMessage message);
 }
