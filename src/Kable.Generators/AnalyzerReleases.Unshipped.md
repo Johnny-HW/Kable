@@ -12,3 +12,9 @@ KABLEGEN001 | Kable.Generators | Error | DeviceCommand type and containing types
 KABLES7001 | Kable.Generators.S7 | Error | S7DataBlock type and containing types must be partial
 KABLES7002 | Kable.Generators.S7 | Error | S7DataBlock field offset or length is invalid or overlaps another field
 KABLES7003 | Kable.Generators.S7 | Error | S7Field member type is not supported by S7DataBlock generator
+KABLELOC001 | Kable.Generators.Localization | Error | Translation YAML could not be parsed
+KABLELOC002 | Kable.Generators.Localization | Error | Invalid translation YAML entry
+KABLEGEM001 | Kable.Generators.Gem | Error | GemHandler containing type must be partial
+KABLEGEM002 | Kable.Generators.Gem | Error | Unsupported GemHandler method signature or attribute arguments
+KABLEGEM003 | Kable.Generators.Gem | Error | Duplicate GemHandler (Stream, Function) on the same type
+KABLEGEM004 | Kable.Generators.Gem | Error | Invalid GemHandler GuardProperty

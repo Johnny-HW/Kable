@@ -147,15 +147,5 @@ public sealed partial class KableLocalizer : IKableLocalizer
         return "en";
     }
 
-    private void InitializeDefaultTranslations()
-    {
-        InitializeEnglishTranslations();
-        InitializeKoreanTranslations();
-        InitializeChineseSimplifiedTranslations();
-        InitializeChineseTraditionalTranslations();
-        InitializeJapaneseTranslations();
-        InitializeGermanTranslations();
-        InitializeFrenchTranslations();
-        InitializeSpanishTranslations();
-    }
+    private partial void InitializeDefaultTranslations();
 }
