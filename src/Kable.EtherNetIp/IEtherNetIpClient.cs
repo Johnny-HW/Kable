@@ -1,6 +1,7 @@
 namespace Kable.EtherNetIp;
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,17 +12,23 @@ using System.Threading.Tasks;
 public interface IEtherNetIpClient : IAsyncDisposable
 {
     bool IsConnected { get; }
+    bool IsConnectedSessionOpen { get; }
     uint SessionHandle { get; }
     TimeSpan DefaultTimeout { get; set; }
 
     Task ConnectAsync(CancellationToken ct = default);
     Task DisconnectAsync(CancellationToken ct = default);
+    Task OpenConnectedSessionAsync(CancellationToken ct = default);
+    Task CloseConnectedSessionAsync(CancellationToken ct = default);
     Task<EtherNetIpIdentity> ListIdentityAsync(CancellationToken ct = default);
     Task<EtherNetIpIdentity> ReadIdentityAsync(CancellationToken ct = default);
     Task<byte[]> GetAttributeSingleAsync(ushort classId, ushort instanceId, ushort attributeId, CancellationToken ct = default);
     Task SetAttributeSingleAsync(ushort classId, ushort instanceId, ushort attributeId, ReadOnlyMemory<byte> data, CancellationToken ct = default);
     Task<byte[]> ReadAssemblyAsync(ushort instanceId, CancellationToken ct = default);
     Task WriteAssemblyAsync(ushort instanceId, ReadOnlyMemory<byte> data, CancellationToken ct = default);
+    Task<T> ReadTagAsync<T>(string tagName, CancellationToken ct = default);
+    Task WriteTagAsync<T>(string tagName, T value, CancellationToken ct = default);
+    Task<IReadOnlyDictionary<string, object?>> ReadTagsAsync(IReadOnlyList<string> tagNames, CancellationToken ct = default);
 }
 
 /// <summary>

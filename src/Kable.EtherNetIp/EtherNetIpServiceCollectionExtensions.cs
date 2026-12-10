@@ -1,6 +1,7 @@
 namespace Microsoft.Extensions.DependencyInjection;
 
 using System;
+using Kable.Core.Plc;
 using Kable.Engine;
 using Kable.EtherNetIp;
 using Kable.EtherNetIp.Codecs;
@@ -36,6 +37,9 @@ public static class EtherNetIpServiceCollectionExtensions
             var logger = sp.GetService<ILogger<EtherNetIpClient>>();
             return new EtherNetIpClient(() => CreateDefaultSession(options), optionsSnapshot, logger);
         });
+
+        services.AddSingleton<IPlcTagAccessor>(sp =>
+            new EtherNetIpPlcTagAccessor(sp.GetRequiredService<IEtherNetIpClient>()));
 
         return services;
     }

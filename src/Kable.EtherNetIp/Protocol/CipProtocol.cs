@@ -17,10 +17,16 @@ public enum CipCpfItemType : ushort
 public enum CipServiceCode : byte
 {
     GetAttributesAll = 0x01,
+    MultipleServicePacket = 0x0A,
     GetAttributeSingle = 0x0E,
     SetAttributeSingle = 0x10,
+    ReadTag = 0x4C,
+    WriteTag = 0x4D,
     ForwardClose = 0x4E,
-    ForwardOpen = 0x54
+    ReadTagFragmented = 0x52,
+    WriteTagFragmented = 0x53,
+    ForwardOpen = 0x54,
+    LargeForwardOpen = 0x5B
 }
 
 /// <summary>Parsed CIP explicit message reply.</summary>
@@ -39,8 +45,12 @@ public sealed record CipReply(
 public static class CipProtocol
 {
     public const ushort IdentityClassId = 0x0001;
+    public const ushort MessageRouterClassId = 0x0002;
     public const ushort AssemblyClassId = 0x0004;
+    public const ushort ConnectionManagerClassId = 0x0006;
     public const ushort AssemblyDataAttributeId = 0x0003;
+    public const byte UnconnectedSendService = 0x52;
+    public const byte PartialTransferStatus = 0x06;
 
     public const byte SegmentClass8Bit = 0x20;
     public const byte SegmentClass16Bit = 0x21;
@@ -156,7 +166,12 @@ public static class CipProtocol
         return new CipReply(service, generalStatus, additionalStatus, data);
     }
 
-    public static void ValidateReply(CipReply reply, byte requestService, ushort classId, ushort instanceId)
+    public static void ValidateReply(
+        CipReply reply,
+        byte requestService,
+        ushort classId,
+        ushort instanceId,
+        bool allowPartialTransfer = false)
     {
         ArgumentNullException.ThrowIfNull(reply);
         byte expectedReplyService = (byte)(requestService | 0x80);
@@ -168,7 +183,7 @@ public static class CipProtocol
                 cipAdditionalStatus: reply.AdditionalStatus.ToArray());
         }
 
-        if (!reply.IsSuccess)
+        if (!reply.IsSuccess && !(allowPartialTransfer && reply.GeneralStatus == PartialTransferStatus))
         {
             throw new EtherNetIpException(
                 $"CIP service 0x{requestService:X2} on Class 0x{classId:X2}/Instance {instanceId} failed with GeneralStatus 0x{reply.GeneralStatus:X2}.",

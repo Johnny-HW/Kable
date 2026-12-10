@@ -11,18 +11,35 @@ using System.Threading;
 using System.Threading.Tasks;
 using Kable.EtherNetIp.Protocol;
 
-internal sealed class MockEtherNetIpServer : IAsyncDisposable
+internal sealed partial class MockEtherNetIpServer : IAsyncDisposable
 {
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentDictionary<ushort, byte[]> _assemblies = new();
     private readonly ConcurrentDictionary<(ushort ClassId, ushort InstanceId), (byte Status, ushort[] Additional)> _injectedErrors = new();
+    private readonly ConcurrentDictionary<string, (ushort DataType, byte[] Value)> _tags = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string Tag, uint Offset), byte[]> _fragWriteBuffers = new();
     private readonly Task _acceptTask;
     private uint _nextSessionHandle = 0x1000_0000;
     private int _unregisterCount;
+    private int _unconnectedSendCount;
+    private int _fragmentedReadCount;
+    private int _fragmentedWriteCount;
+    private int _forwardOpenCount;
+    private int _largeForwardOpenCount;
+    private int _forwardCloseCount;
+    private int _sendUnitDataCount;
 
     public int Port { get; }
     public int UnregisterCount => Volatile.Read(ref _unregisterCount);
+    public int UnconnectedSendCount => Volatile.Read(ref _unconnectedSendCount);
+    public int FragmentedReadCount => Volatile.Read(ref _fragmentedReadCount);
+    public int FragmentedWriteCount => Volatile.Read(ref _fragmentedWriteCount);
+    public int ForwardOpenCount => Volatile.Read(ref _forwardOpenCount);
+    public int LargeForwardOpenCount => Volatile.Read(ref _largeForwardOpenCount);
+    public int ForwardCloseCount => Volatile.Read(ref _forwardCloseCount);
+    public int SendUnitDataCount => Volatile.Read(ref _sendUnitDataCount);
+    public int MaxTagFragmentBytes { get; set; } = 512;
     public TimeSpan ResponseDelay { get; set; } = TimeSpan.Zero;
     public EtherNetIpIdentity Identity { get; set; } = new(
         VendorId: 0x1234, DeviceType: 0x000C, ProductCode: 0x0056,
@@ -109,6 +126,10 @@ internal sealed class MockEtherNetIpServer : IAsyncDisposable
                 byte[] rrPayload = CipProtocol.BuildSendRRDataPayload(HandleSendRRData(payload));
                 return new EipFrame(header with { Length = (ushort)rrPayload.Length, Status = 0 }, rrPayload);
 
+            case EipCommand.SendUnitData:
+                byte[] unitPayload = HandleSendUnitData(payload);
+                return new EipFrame(header with { Length = (ushort)unitPayload.Length, Status = 0 }, unitPayload);
+
             default:
                 return new EipFrame(header with { Length = 0, Status = 0x0000_0001 }, ReadOnlyMemory<byte>.Empty);
         }
@@ -136,13 +157,26 @@ internal sealed class MockEtherNetIpServer : IAsyncDisposable
     {
         byte service = cip[0];
         int pathBytes = cip[1] * 2;
-        ParseEpath(cip.Slice(2, pathBytes), out ushort classId, out ushort instanceId, out ushort attributeId);
+        var epath = cip.Slice(2, pathBytes);
         var data = cip.Slice(2 + pathBytes);
+
+        if (epath.Length > 0 && epath[0] == CipSymbolicTagCodec.SegmentExtendedSymbol)
+        {
+            return HandleSymbolicTagCip(service, epath, data);
+        }
+
+        ParseEpath(epath, out ushort classId, out ushort instanceId, out ushort attributeId);
 
         if (_injectedErrors.TryGetValue((classId, instanceId), out var injected))
         {
             return BuildCipError(service, injected.Status, injected.Additional);
         }
+
+        if (TryHandleAdvancedCip(service, classId, instanceId, data, out byte[] advancedReply))
+        {
+            return advancedReply;
+        }
+
         if (classId == CipProtocol.IdentityClassId && instanceId == 1 && service == (byte)CipServiceCode.GetAttributesAll)
         {
             return BuildCipSuccess(service, SerializeIdentityBody());
