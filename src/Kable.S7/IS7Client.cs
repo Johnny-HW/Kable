@@ -1,6 +1,7 @@
 namespace Kable.S7;
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.S7.Protocol;
@@ -47,4 +48,7 @@ public interface IS7Client : IAsyncDisposable
 
     Task WriteSingleAsync(S7Area area, ushort dbNumber, int byteOffset, float value, CancellationToken ct = default);
     Task WriteSingleAsync(string address, float value, CancellationToken ct = default);
+
+    Task<IReadOnlyList<byte[]>> ReadMultipleVarsAsync(IReadOnlyList<S7DataItem> items, CancellationToken ct = default);
+    Task WriteMultipleVarsAsync(IReadOnlyList<S7WriteItem> items, CancellationToken ct = default);
 }

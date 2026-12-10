@@ -149,7 +149,7 @@ public static class S7PduBuilder
         return body;
     }
 
-    private static void WriteJobHeader(Span<byte> pdu, ushort pduReference, ushort paramLength, ushort dataLength)
+    internal static void WriteJobHeader(Span<byte> pdu, ushort pduReference, ushort paramLength, ushort dataLength)
     {
         pdu[0] = S7ProtocolConstants.S7Magic;
         pdu[1] = (byte)S7Rosctr.Job;
@@ -159,7 +159,7 @@ public static class S7PduBuilder
         BinaryPrimitives.WriteUInt16BigEndian(pdu.Slice(8, 2), dataLength);
     }
 
-    private static void WriteVarSpecItem(
+    internal static void WriteVarSpecItem(
         Span<byte> dest,
         S7Area area,
         ushort dbNumber,
@@ -181,7 +181,7 @@ public static class S7PduBuilder
         dest[11] = (byte)(bitAddress & 0xFF);
     }
 
-    private static void ValidateAddressArgs(S7Area area, ushort dbNumber, int byteOffset, byte bitOffset)
+    internal static void ValidateAddressArgs(S7Area area, ushort dbNumber, int byteOffset, byte bitOffset)
     {
         if (area == S7Area.DataBlock && dbNumber == 0)
         {

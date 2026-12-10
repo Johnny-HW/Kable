@@ -109,7 +109,7 @@ public static class S7PduParser
         }
     }
 
-    private static void ValidateAckData(
+    internal static void ValidateAckData(
         S7Frame frame,
         ushort expectedPduReference,
         S7Function expectedFunction,
