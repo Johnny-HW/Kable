@@ -107,6 +107,98 @@ public sealed partial class S7Client
         return WriteSingleAsync(parsed.Area, parsed.DbNumber, parsed.ByteOffset, value, ct);
     }
 
+    public async Task<string> ReadS7StringAsync(
+        S7Area area,
+        ushort dbNumber,
+        int byteOffset,
+        int maxLength = S7TypeConverter.MaxS7StringLength,
+        CancellationToken ct = default)
+    {
+        if (maxLength is < 0 or > S7TypeConverter.MaxS7StringLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxLength), "S7 STRING maxLength must be between 0 and 254.");
+        }
+
+        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, 2 + maxLength, ct).ConfigureAwait(false);
+        return S7TypeConverter.DecodeS7String(bytes);
+    }
+
+    public Task<string> ReadS7StringAsync(string address, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default)
+    {
+        var parsed = ParseNonBitAddress(address);
+        return ReadS7StringAsync(parsed.Area, parsed.DbNumber, parsed.ByteOffset, maxLength, ct);
+    }
+
+    public Task WriteS7StringAsync(
+        S7Area area,
+        ushort dbNumber,
+        int byteOffset,
+        string value,
+        int maxLength = S7TypeConverter.MaxS7StringLength,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        byte[] buffer = new byte[2 + maxLength];
+        S7TypeConverter.EncodeS7String(value, maxLength, buffer);
+        return WriteBytesAsync(area, dbNumber, byteOffset, buffer, ct);
+    }
+
+    public Task WriteS7StringAsync(
+        string address,
+        string value,
+        int maxLength = S7TypeConverter.MaxS7StringLength,
+        CancellationToken ct = default)
+    {
+        var parsed = ParseNonBitAddress(address);
+        return WriteS7StringAsync(parsed.Area, parsed.DbNumber, parsed.ByteOffset, value, maxLength, ct);
+    }
+
+    public async Task<string> ReadWStringAsync(
+        S7Area area,
+        ushort dbNumber,
+        int byteOffset,
+        int maxLength = S7TypeConverter.MaxS7StringLength,
+        CancellationToken ct = default)
+    {
+        if (maxLength is < 0 or > S7TypeConverter.MaxWStringLength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxLength), $"S7 WSTRING maxLength must be between 0 and {S7TypeConverter.MaxWStringLength}.");
+        }
+
+        byte[] bytes = await ReadBytesAsync(area, dbNumber, byteOffset, 4 + (maxLength * 2), ct).ConfigureAwait(false);
+        return S7TypeConverter.DecodeWString(bytes);
+    }
+
+    public Task<string> ReadWStringAsync(string address, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default)
+    {
+        var parsed = ParseNonBitAddress(address);
+        return ReadWStringAsync(parsed.Area, parsed.DbNumber, parsed.ByteOffset, maxLength, ct);
+    }
+
+    public Task WriteWStringAsync(
+        S7Area area,
+        ushort dbNumber,
+        int byteOffset,
+        string value,
+        int maxLength = S7TypeConverter.MaxS7StringLength,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        byte[] buffer = new byte[4 + (maxLength * 2)];
+        S7TypeConverter.EncodeWString(value, maxLength, buffer);
+        return WriteBytesAsync(area, dbNumber, byteOffset, buffer, ct);
+    }
+
+    public Task WriteWStringAsync(
+        string address,
+        string value,
+        int maxLength = S7TypeConverter.MaxS7StringLength,
+        CancellationToken ct = default)
+    {
+        var parsed = ParseNonBitAddress(address);
+        return WriteWStringAsync(parsed.Area, parsed.DbNumber, parsed.ByteOffset, value, maxLength, ct);
+    }
+
     private static S7Address ParseNonBitAddress(string address)
     {
         var parsed = S7Address.Parse(address);

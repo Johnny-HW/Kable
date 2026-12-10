@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Kable.Core.Plc;
 using Kable.S7.Protocol;
 
 /// <summary>
@@ -51,4 +52,29 @@ public interface IS7Client : IAsyncDisposable
 
     Task<IReadOnlyList<byte[]>> ReadMultipleVarsAsync(IReadOnlyList<S7DataItem> items, CancellationToken ct = default);
     Task WriteMultipleVarsAsync(IReadOnlyList<S7WriteItem> items, CancellationToken ct = default);
+
+    Task<string> ReadS7StringAsync(S7Area area, ushort dbNumber, int byteOffset, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+    Task<string> ReadS7StringAsync(string address, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+    Task WriteS7StringAsync(S7Area area, ushort dbNumber, int byteOffset, string value, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+    Task WriteS7StringAsync(string address, string value, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+
+    Task<string> ReadWStringAsync(S7Area area, ushort dbNumber, int byteOffset, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+    Task<string> ReadWStringAsync(string address, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+    Task WriteWStringAsync(S7Area area, ushort dbNumber, int byteOffset, string value, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+    Task WriteWStringAsync(string address, string value, int maxLength = S7TypeConverter.MaxS7StringLength, CancellationToken ct = default);
+
+    Task<DateTime> ReadDateAndTimeAsync(S7Area area, ushort dbNumber, int byteOffset, CancellationToken ct = default);
+    Task<DateTime> ReadDateAndTimeAsync(string address, CancellationToken ct = default);
+    Task WriteDateAndTimeAsync(S7Area area, ushort dbNumber, int byteOffset, DateTime value, CancellationToken ct = default);
+    Task WriteDateAndTimeAsync(string address, DateTime value, CancellationToken ct = default);
+
+    Task<TimeSpan> ReadS5TimeAsync(S7Area area, ushort dbNumber, int byteOffset, CancellationToken ct = default);
+    Task<TimeSpan> ReadS5TimeAsync(string address, CancellationToken ct = default);
+    Task WriteS5TimeAsync(S7Area area, ushort dbNumber, int byteOffset, TimeSpan value, CancellationToken ct = default);
+    Task WriteS5TimeAsync(string address, TimeSpan value, CancellationToken ct = default);
+
+    Task<T> ReadStructAsync<T>(IS7StructCodec<T> codec, CancellationToken ct = default);
+    Task<T> ReadStructAsync<T>(IS7StructCodec<T> codec, int byteOffset, CancellationToken ct = default);
+    Task WriteStructAsync<T>(IS7StructCodec<T> codec, T value, CancellationToken ct = default);
+    Task WriteStructAsync<T>(IS7StructCodec<T> codec, int byteOffset, T value, CancellationToken ct = default);
 }
