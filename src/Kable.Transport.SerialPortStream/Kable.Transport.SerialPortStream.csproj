@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <PackageId>Kable.Transport.SerialPortStream</PackageId>
+    <Description>RJCP.SerialPortStream-based serial transport adapter for Kable with deterministic buffer disposal, surprise-removal normalization, and configurable DTR/RTS defaults.</Description>
+    <PackageTags>industrial;hardware;serial;rs232;rs485;rjcp;serialportstream;pipelines;kable</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kable.Core\Kable.Core.csproj" />
+    <ProjectReference Include="..\Kable\Kable.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RJCP.SerialPortStream" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>Kable.Transport.SerialPortStream.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>
