@@ -19,7 +19,7 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
     private readonly object _stateSync = new();
     private readonly string _unitId;
     private IConnectionContext? _context;
-    private CancellationTokenSource? _active;
+    private Func<Task>? _cancelActive;
     private Task? _disposeTask;
     private bool _disposed;
     private int _closing;
@@ -45,22 +45,36 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
         _unitId = unitId;
     }
 
-    private CancellationTokenSource BeginOperation(CancellationToken ct)
+    private CancellationTokenSource BeginOperation(CancellationToken ct, out Action detach)
     {
+        var operation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lock (_stateSync)
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(KableModbusDeviceChannel));
-            if (_closing != 0) throw new DeviceDisconnectedException("Channel is closing.");
-            return _active = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (_disposed)
+            {
+                operation.Dispose();
+                throw new ObjectDisposedException(nameof(KableModbusDeviceChannel));
+            }
+            if (_closing != 0)
+            {
+                operation.Dispose();
+                throw new DeviceDisconnectedException("Channel is closing.");
+            }
+#if !NETSTANDARD2_0
+            _cancelActive = () => operation.CancelAsync();
+#else
+            _cancelActive = () => { operation.Cancel(); return Task.CompletedTask; };
+#endif
         }
+        detach = EndOperation;
+        return operation;
     }
 
     private void EndOperation()
     {
         lock (_stateSync)
         {
-            _active?.Dispose();
-            _active = null;
+            _cancelActive = null;
         }
     }
 
@@ -69,18 +83,22 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var operation = BeginOperation(ct);
-            if (_context != null && !_context.ConnectionClosed.IsCancellationRequested) return;
-            await ReleaseContextAsync(false).ConfigureAwait(false);
-            var context = await _factory.ConnectAsync(operation.Token).ConfigureAwait(false);
-            lock (_stateSync) _context = context;
-            if (operation.IsCancellationRequested)
+            using var operation = BeginOperation(ct, out var detach);
+            try
             {
-                await ReleaseContextAsync(true).ConfigureAwait(false);
-                operation.Token.ThrowIfCancellationRequested();
+                if (_context != null && !_context.ConnectionClosed.IsCancellationRequested) return;
+                await ReleaseContextAsync(false).ConfigureAwait(false);
+                var context = await _factory.ConnectAsync(operation.Token).ConfigureAwait(false);
+                lock (_stateSync) _context = context;
+                if (operation.IsCancellationRequested)
+                {
+                    await ReleaseContextAsync(true).ConfigureAwait(false);
+                    operation.Token.ThrowIfCancellationRequested();
+                }
             }
+            finally { detach(); }
         }
-        finally { EndOperation(); _gate.Release(); }
+        finally { _gate.Release(); }
     }
 
     public Task CloseAsync(CancellationToken ct = default) => CloseCoreAsync(ct, false);
@@ -88,23 +106,19 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
     private async Task CloseCoreAsync(CancellationToken ct, bool disposing)
     {
         ct.ThrowIfCancellationRequested();
-        CancellationTokenSource? active;
+        Func<Task>? cancelActive;
         lock (_stateSync)
         {
             if (_disposed && !disposing) return;
             if (disposing) _disposed = true;
             _closing++;
-            active = _active;
+            cancelActive = _cancelActive;
         }
-        if (active != null)
+        if (cancelActive != null)
         {
             try
             {
-#if !NETSTANDARD2_0
-                await active.CancelAsync().ConfigureAwait(false);
-#else
-                active.Cancel();
-#endif
+                await cancelActive().ConfigureAwait(false);
             }
             catch (ObjectDisposedException) { /* Operation completed concurrently before close could cancel it. */ }
         }
@@ -131,11 +145,12 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         bool entered = false;
         bool started = false;
+        Action? detach = null;
         try
         {
             await _gate.WaitAsync(wait.Token).ConfigureAwait(false);
             entered = true;
-            var operation = BeginOperation(wait.Token);
+            using var operation = BeginOperation(wait.Token, out detach);
             var context = _context ?? throw new InvalidOperationException(
                 $"Channel is not open for unit '{_unitId}'. Call OpenAsync() first.");
             if (context.ConnectionClosed.IsCancellationRequested)
@@ -147,31 +162,8 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
             io.Token.ThrowIfCancellationRequested();
             started = true;
             _codec.Encode(requestPdu, context.Output);
-            var flush = await context.Output.FlushAsync(io.Token).ConfigureAwait(false);
-            if (flush.IsCanceled) throw new OperationCanceledException(io.Token);
-            if (flush.IsCompleted) throw new DeviceDisconnectedException("Modbus output completed.");
-            while (true)
-            {
-                var result = await context.Input.ReadAsync(io.Token).ConfigureAwait(false);
-                var buffer = result.Buffer;
-                bool decoded = false;
-                try
-                {
-                    if (result.IsCanceled) throw new OperationCanceledException(io.Token);
-                    long previousLength;
-                    do
-                    {
-                        previousLength = buffer.Length;
-                        if (_codec.TryDecode(ref buffer, out var response))
-                        {
-                            decoded = true;
-                            return response.ToArray();
-                        }
-                    } while (!buffer.IsEmpty && buffer.Length < previousLength);
-                    if (result.IsCompleted) throw new DeviceDisconnectedException("Modbus input completed.");
-                }
-                finally { context.Input.AdvanceTo(buffer.Start, decoded ? buffer.Start : buffer.End); }
-            }
+            await FlushOutputAsync(context, io.Token).ConfigureAwait(false);
+            return await ReadResponseFrameAsync(context, io.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException ex)
         {
@@ -189,7 +181,41 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
         }
         finally
         {
-            if (entered) { EndOperation(); _gate.Release(); }
+            detach?.Invoke();
+            if (entered) { _gate.Release(); }
+        }
+    }
+
+    private static async ValueTask FlushOutputAsync(IConnectionContext context, CancellationToken ioToken)
+    {
+        var flush = await context.Output.FlushAsync(ioToken).ConfigureAwait(false);
+        if (flush.IsCanceled) throw new OperationCanceledException(ioToken);
+        if (flush.IsCompleted) throw new DeviceDisconnectedException("Modbus output completed.");
+    }
+
+    private async ValueTask<byte[]> ReadResponseFrameAsync(IConnectionContext context, CancellationToken ioToken)
+    {
+        while (true)
+        {
+            var result = await context.Input.ReadAsync(ioToken).ConfigureAwait(false);
+            var buffer = result.Buffer;
+            bool decoded = false;
+            try
+            {
+                if (result.IsCanceled) throw new OperationCanceledException(ioToken);
+                long previousLength;
+                do
+                {
+                    previousLength = buffer.Length;
+                    if (_codec.TryDecode(ref buffer, out var response))
+                    {
+                        decoded = true;
+                        return response.ToArray();
+                    }
+                } while (!buffer.IsEmpty && buffer.Length < previousLength);
+                if (result.IsCompleted) throw new DeviceDisconnectedException("Modbus input completed.");
+            }
+            finally { context.Input.AdvanceTo(buffer.Start, decoded ? buffer.Start : buffer.End); }
         }
     }
 
@@ -224,6 +250,7 @@ public sealed class KableModbusDeviceChannel : IKableModbusChannel
         }
         finally
         {
+            EndOperation();
             _gate.Dispose();
         }
     }

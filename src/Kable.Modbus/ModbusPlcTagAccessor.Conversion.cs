@@ -26,7 +26,7 @@ public sealed partial class ModbusPlcTagAccessor
             return PlcReadResult<T>.Fail("UNSUPPORTED_TYPE", $"Type '{typeof(T).Name}' is not supported.");
         }
 
-        ushort[] regs = await ReadRegistersAsync(area, addr, regCount, ct);
+        ushort[] regs = await ReadRegistersAsync(area, addr, regCount, ct).ConfigureAwait(false);
         bool swap = _order is ModbusOrder.ByteSwap or ModbusOrder.LittleEndian;
         ushort firstWord = swap ? ModbusTypedRegisterReader.SwapBytes(regs[0]) : regs[0];
 
@@ -55,51 +55,51 @@ public sealed partial class ModbusPlcTagAccessor
         {
             case bool b:
                 ushort bv = b ? (ushort)1 : (ushort)0;
-                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(bv) : bv, _unitId, ct);
+                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(bv) : bv, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case byte u8:
-                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(u8) : u8, _unitId, ct);
+                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(u8) : u8, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case sbyte s8:
                 ushort s8w = unchecked((byte)s8);
-                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(s8w) : s8w, _unitId, ct);
+                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(s8w) : s8w, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case ushort u16:
-                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(u16) : u16, _unitId, ct);
+                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(u16) : u16, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case short i16:
                 ushort i16w = unchecked((ushort)i16);
-                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(i16w) : i16w, _unitId, ct);
+                await _master.WriteSingleRegisterAsync(addr, swap ? ModbusTypedRegisterReader.SwapBytes(i16w) : i16w, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case uint u32:
                 ushort[] u32Words = new ushort[2];
                 PlcRegisterConverter.WriteUInt32(u32, u32Words, _order);
-                await _master.WriteMultipleRegistersAsync(addr, u32Words, _unitId, ct);
+                await _master.WriteMultipleRegistersAsync(addr, u32Words, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case int i32:
                 ushort[] i32Words = new ushort[2];
                 PlcRegisterConverter.WriteInt32(i32, i32Words, _order);
-                await _master.WriteMultipleRegistersAsync(addr, i32Words, _unitId, ct);
+                await _master.WriteMultipleRegistersAsync(addr, i32Words, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case float f32:
                 ushort[] f32Words = new ushort[2];
                 PlcRegisterConverter.WriteSingle(f32, f32Words, _order);
-                await _master.WriteMultipleRegistersAsync(addr, f32Words, _unitId, ct);
+                await _master.WriteMultipleRegistersAsync(addr, f32Words, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case ulong u64:
                 ushort[] u64Words = new ushort[4];
                 ModbusTypedRegisterReader.WriteUInt64(u64, u64Words, _order);
-                await _master.WriteMultipleRegistersAsync(addr, u64Words, _unitId, ct);
+                await _master.WriteMultipleRegistersAsync(addr, u64Words, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case long i64:
                 ushort[] i64Words = new ushort[4];
                 ModbusTypedRegisterReader.WriteUInt64(unchecked((ulong)i64), i64Words, _order);
-                await _master.WriteMultipleRegistersAsync(addr, i64Words, _unitId, ct);
+                await _master.WriteMultipleRegistersAsync(addr, i64Words, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             case double f64:
                 ushort[] f64Words = new ushort[4];
                 PlcRegisterConverter.WriteDouble(f64, f64Words, _order);
-                await _master.WriteMultipleRegistersAsync(addr, f64Words, _unitId, ct);
+                await _master.WriteMultipleRegistersAsync(addr, f64Words, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             default:
                 return PlcReadResult<bool>.Fail("UNSUPPORTED_TYPE", $"Type '{typeof(T).Name}' is not supported.");

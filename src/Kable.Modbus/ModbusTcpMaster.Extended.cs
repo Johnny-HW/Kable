@@ -26,7 +26,7 @@ public sealed partial class ModbusTcpMaster : IModbusExtendedMaster
         byte targetUnit = unitId ?? DefaultUnitId;
         var request = ModbusTcpMessage.CreateMaskWriteRegister(transId, targetUnit, address, andMask, orMask);
 
-        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
         if (response.Payload.Length != 6 || !response.Payload.Span.SequenceEqual(request.Payload.Span))
@@ -56,7 +56,7 @@ public sealed partial class ModbusTcpMaster : IModbusExtendedMaster
             writeStartAddress,
             writeValues.Span);
 
-        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct);
+        var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
 
         ModbusValidation.Response(request, response);
         var span = response.Payload.Span;
@@ -106,7 +106,7 @@ public sealed partial class ModbusTcpMaster : IModbusExtendedMaster
                 chunkAddress,
                 values.Span.Slice(offset, chunkCount));
 
-            var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct);
+            var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
             ModbusValidation.Response(request, response);
             ModbusValidation.WriteEcho(request, response);
             offset += chunkCount;
@@ -136,7 +136,7 @@ public sealed partial class ModbusTcpMaster : IModbusExtendedMaster
 
         if (typeof(T) == typeof(byte) || typeof(T) == typeof(sbyte))
         {
-            await ReadByteElementsAsync(startAddress, destination, order, unitId, ct);
+            await ReadByteElementsAsync(startAddress, destination, order, unitId, ct).ConfigureAwait(false);
             return;
         }
 
@@ -162,7 +162,7 @@ public sealed partial class ModbusTcpMaster : IModbusExtendedMaster
                     (ushort)(startAddress + regOffset),
                     scratch.AsMemory(0, chunkRegs),
                     unitId,
-                    ct);
+                    ct).ConfigureAwait(false);
 
                 ModbusTypedRegisterReader.DecodeChunk(
                     scratch.AsSpan(0, chunkRegs),
