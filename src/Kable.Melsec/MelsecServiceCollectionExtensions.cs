@@ -39,6 +39,6 @@ public static class MelsecServiceCollectionExtensions
             ? (int)Math.Min(int.MaxValue, options.Timeout.TotalMilliseconds)
             : 0;
         var factory = new TcpConnectionFactory(options.Host, options.Port, connectTimeoutMs);
-        return new KableSession<Slmp3EFrame>(factory, new MelsecSlmpCodec());
+        return new KableSession<Slmp3EFrame>(factory, new MelsecSlmpCodec(frameType: options.FrameType));
     }
 }

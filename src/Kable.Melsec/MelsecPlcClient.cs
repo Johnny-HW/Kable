@@ -13,19 +13,22 @@ using Microsoft.Extensions.Options;
 
 /// <summary>
 /// KableSession 기반의 고수준 미쓰비시 PLC 클라이언트.
-/// D, W, R, M, X, Y 디바이스의 비동기 일괄 읽기/쓰기 및 에러 코드 처리를 제공합니다.
+/// SLMP 3E/4E, QnA/iQ-R, 워드/비트 일괄 읽기·쓰기 자동 청킹 및 에러 코드 처리를 제공합니다.
 /// </summary>
-public sealed class MelsecPlcClient : IMelsecPlcClient
+public sealed partial class MelsecPlcClient : IMelsecPlcClient
 {
-    private const int MaxSlmp3EWriteWords = (ushort.MaxValue - 12) / 2;
-
     private readonly ManagedSessionLifecycle<Slmp3EFrame> _lifecycle;
     private readonly ILogger<MelsecPlcClient>? _logger;
+    private int _nextSerialNo;
 
     public bool IsConnected => _lifecycle.IsConnected;
     public byte NetworkNo { get; set; }
     public byte PcNo { get; set; }
     public TimeSpan DefaultTimeout { get; set; }
+    public MelsecFrameType FrameType { get; }
+    public MelsecSeries Series { get; }
+    public ushort MaxWordsPerFrame { get; set; }
+    public ushort MaxBitsPerFrame { get; set; }
 
     public MelsecPlcClient(
         IDeviceSession<Slmp3EFrame> session,
@@ -47,6 +50,10 @@ public sealed class MelsecPlcClient : IMelsecPlcClient
         NetworkNo = options.NetworkNo;
         PcNo = options.PcNo;
         DefaultTimeout = options.Timeout;
+        FrameType = options.FrameType;
+        Series = options.Series;
+        MaxWordsPerFrame = options.MaxWordsPerFrame;
+        MaxBitsPerFrame = options.MaxBitsPerFrame;
     }
 
     public MelsecPlcClient(
@@ -69,6 +76,10 @@ public sealed class MelsecPlcClient : IMelsecPlcClient
         NetworkNo = options.NetworkNo;
         PcNo = options.PcNo;
         DefaultTimeout = options.Timeout;
+        FrameType = options.FrameType;
+        Series = options.Series;
+        MaxWordsPerFrame = options.MaxWordsPerFrame;
+        MaxBitsPerFrame = options.MaxBitsPerFrame;
     }
 
     public MelsecPlcClient(MelsecOptions options, ILogger<MelsecPlcClient>? logger = null)
@@ -85,73 +96,114 @@ public sealed class MelsecPlcClient : IMelsecPlcClient
     public Task StartAsync(CancellationToken ct = default)
         => ConnectAsync(ct);
 
+    public Task<ushort[]> ReadWordsAsync(MelsecDeviceCode device, int headDeviceNo, ushort count, CancellationToken ct = default)
+        => ReadWordsAsync(device, headDeviceNo, (int)count, ct);
+
     /// <summary>
-    /// 지정된 워드 디바이스(D, W, R 등)에서 count 개수만큼의 ushort 값을 일괄 읽어옵니다.
+    /// 지정된 워드 디바이스에서 count 개수만큼의 ushort 값을 MaxWordsPerFrame 단위로 자동 청킹하여 읽어옵니다.
     /// </summary>
-    public async Task<ushort[]> ReadWordsAsync(MelsecDeviceCode device, int headDeviceNo, ushort count, CancellationToken ct = default)
+    public async Task<ushort[]> ReadWordsAsync(MelsecDeviceCode device, int headDeviceNo, int count, CancellationToken ct = default)
     {
+        if (count <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count), "Word count must be positive.");
+        }
+
+        if (MaxWordsPerFrame == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxWordsPerFrame), "MaxWordsPerFrame must be at least 1.");
+        }
+
+        if (headDeviceNo < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(headDeviceNo), "Head device number cannot be negative.");
+        }
+
         var session = RequireSession();
-        var request = Slmp3EFrame.CreateReadDeviceRequest(
-            device: device,
-            headDeviceNo: headDeviceNo,
-            devicePoints: count,
-            isBitAccess: false,
-            networkNo: NetworkNo,
-            pcNo: PcNo);
+        ushort[] words = new ushort[count];
+        bool isBitDevice = MelsecDeviceAddress.IsBitDevice(device);
+        int offset = 0;
+        int currentHead = headDeviceNo;
 
-        var response = await session.RequestAsync<Slmp3EFrame>(request, DefaultTimeout, ct).ConfigureAwait(false);
-
-        if (!response.IsSuccess)
+        while (offset < count)
         {
-            throw new MelsecException($"MELSEC PLC Error EndCode: 0x{response.EndCode:X4}", response.EndCode);
-        }
+            ushort chunkCount = (ushort)Math.Min(MaxWordsPerFrame, count - offset);
+            var request = Slmp3EFrame.CreateReadDeviceRequest(
+                device: device,
+                headDeviceNo: currentHead,
+                devicePoints: chunkCount,
+                isBitAccess: false,
+                networkNo: NetworkNo,
+                pcNo: PcNo,
+                frameType: FrameType,
+                series: Series,
+                serialNo: NextSerialNo());
 
-        var span = response.Data.Span;
-        if (span.Length != count * 2)
-        {
-            throw new MelsecException($"MELSEC read response length {span.Length} does not match requested {count * 2} bytes.");
-        }
+            var response = await session.RequestAsync<Slmp3EFrame>(request, DefaultTimeout, ct).ConfigureAwait(false);
+            ValidateResponseSuccess(response);
 
-        int wordCount = span.Length / 2;
-        var words = new ushort[wordCount];
+            ReadOnlySpan<byte> span = response.Data.Span;
+            if (span.Length != chunkCount * 2)
+            {
+                throw new MelsecException($"MELSEC read response length {span.Length} does not match requested {chunkCount * 2} bytes.");
+            }
 
-        for (int i = 0; i < wordCount; i++)
-        {
-            words[i] = BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(i * 2, 2));
+            for (int i = 0; i < chunkCount; i++)
+            {
+                words[offset + i] = BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(i * 2, 2));
+            }
+
+            offset += chunkCount;
+            currentHead = checked(currentHead + (isBitDevice ? chunkCount * 16 : chunkCount));
         }
 
         return words;
     }
 
     /// <summary>
-    /// 지정된 워드 디바이스(D, W, R 등)에 values 배열을 일괄 기록합니다.
+    /// 지정된 워드 디바이스에 values 배열을 MaxWordsPerFrame 단위로 자동 청킹하여 일괄 기록합니다.
     /// </summary>
     public async Task WriteWordsAsync(MelsecDeviceCode device, int headDeviceNo, ushort[] values, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(values);
-        if (values.Length == 0 || values.Length > MaxSlmp3EWriteWords)
+        if (values.Length == 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(values), $"Word count must be between 1 and {MaxSlmp3EWriteWords}.");
+            throw new ArgumentOutOfRangeException(nameof(values), "Word count must be positive.");
+        }
+
+        if (MaxWordsPerFrame == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MaxWordsPerFrame), "MaxWordsPerFrame must be at least 1.");
+        }
+
+        if (headDeviceNo < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(headDeviceNo), "Head device number cannot be negative.");
         }
 
         var session = RequireSession();
-        var request = Slmp3EFrame.CreateWriteWordsRequest(
-            device: device,
-            headDeviceNo: headDeviceNo,
-            values: values,
-            networkNo: NetworkNo,
-            pcNo: PcNo);
+        bool isBitDevice = MelsecDeviceAddress.IsBitDevice(device);
+        int offset = 0;
+        int currentHead = headDeviceNo;
 
-        var response = await session.RequestAsync<Slmp3EFrame>(request, DefaultTimeout, ct).ConfigureAwait(false);
-
-        if (!response.IsSuccess)
+        while (offset < values.Length)
         {
-            throw new MelsecException($"MELSEC PLC Error EndCode: 0x{response.EndCode:X4}", response.EndCode);
-        }
+            ushort chunkCount = (ushort)Math.Min(MaxWordsPerFrame, values.Length - offset);
+            var request = Slmp3EFrame.CreateWriteWordsRequest(
+                device: device,
+                headDeviceNo: currentHead,
+                values: values.AsSpan(offset, chunkCount),
+                networkNo: NetworkNo,
+                pcNo: PcNo,
+                frameType: FrameType,
+                series: Series,
+                serialNo: NextSerialNo());
 
-        if (!response.Data.IsEmpty)
-        {
-            throw new MelsecException("MELSEC write acknowledgement must not contain data.");
+            var response = await session.RequestAsync<Slmp3EFrame>(request, DefaultTimeout, ct).ConfigureAwait(false);
+            ValidateWriteAck(response);
+
+            offset += chunkCount;
+            currentHead = checked(currentHead + (isBitDevice ? chunkCount * 16 : chunkCount));
         }
     }
 
@@ -160,4 +212,26 @@ public sealed class MelsecPlcClient : IMelsecPlcClient
 
     private IDeviceSession<Slmp3EFrame> RequireSession()
         => _lifecycle.RequireSession("MELSEC session is not connected. Call ConnectAsync() first.");
+
+    private ushort NextSerialNo() =>
+        FrameType == MelsecFrameType.Frame4E
+            ? unchecked((ushort)Interlocked.Increment(ref _nextSerialNo))
+            : (ushort)0;
+
+    private static void ValidateResponseSuccess(Slmp3EFrame response)
+    {
+        if (!response.IsSuccess)
+        {
+            throw new MelsecException($"MELSEC PLC Error EndCode: 0x{response.EndCode:X4}", response.EndCode);
+        }
+    }
+
+    private static void ValidateWriteAck(Slmp3EFrame response)
+    {
+        ValidateResponseSuccess(response);
+        if (!response.Data.IsEmpty)
+        {
+            throw new MelsecException("MELSEC write acknowledgement must not contain data.");
+        }
+    }
 }

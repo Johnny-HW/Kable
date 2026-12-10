@@ -43,13 +43,12 @@ public sealed class MelsecLengthValidationTests
     }
 
     [Fact]
-    public async Task MelsecPlcClient_WriteWords_Over16BitFrameLimit_Throws()
+    public async Task MelsecPlcClient_WriteWords_EmptyArray_Throws()
     {
         var session = new KableSession<Slmp3EFrame>(new TcpConnectionFactory("127.0.0.1", 5000), new MelsecSlmpCodec());
         await using var client = new MelsecPlcClient(session, new MelsecOptions { Host = "127.0.0.1", Port = 5000 });
-        var tooManyWords = new ushort[32_765];
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
-            await client.WriteWordsAsync(MelsecDeviceCode.D, 0, tooManyWords));
+            await client.WriteWordsAsync(MelsecDeviceCode.D, 0, []));
     }
 }
