@@ -58,7 +58,11 @@ public sealed class KableTransportServiceImpl : KableTransportService.KableTrans
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken, serverToken, connectionCtx.ConnectionClosed);
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
+#if NETSTANDARD2_0
+            using (linkedCts.Token.Register(() => tcs.TrySetResult(true)))
+#else
             await using (linkedCts.Token.Register(() => tcs.TrySetResult(true)).ConfigureAwait(false))
+#endif
             {
                 await tcs.Task.ConfigureAwait(false);
             }
