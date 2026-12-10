@@ -74,6 +74,7 @@ internal static class Gem300LoopbackRunner
                         await WaitUntilCommunicatingAsync(equipment.Gem, ct);
                         telemetry.IncrementReconnect();
                         byte rsda = await host.Gem.PurgeOrTransmitSpoolAsync(0, ct);
+                        await gem.Spooling.WaitForTransmitIdleAsync(ct);
                         _ = await host.E40.DequeueProcessJobsAsync(lotIndex, [$"PJ-{lotIndex:D6}"], ct);
                         telemetry.AddTx(2);
                         telemetry.AddRx();

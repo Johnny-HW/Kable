@@ -190,6 +190,7 @@ public sealed class Gem300FaultRegressionTests
             await Gem300AcceptancePair.ConnectAndWaitAsync(eq.Gem, host2.Gem);
             (await host2.Gem.PurgeOrTransmitSpoolAsync(0)).Should().Be(0);
             await flushDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await gem.Spooling.WaitForTransmitIdleAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
             flushedOrder.Should().Equal(["S6F11:5205", "S5F1:9001:SET", "S5F1:9001:CLR"]);
             eq.Gem.State.SpoolState.Should().Be(GemSpoolState.Inactive);

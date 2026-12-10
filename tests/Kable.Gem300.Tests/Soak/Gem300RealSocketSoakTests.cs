@@ -68,6 +68,7 @@ public sealed class Gem300RealSocketSoakTests
                     byte rsda = await host.Gem.PurgeOrTransmitSpoolAsync(0);
                     rsda.Should().Be(0);
                     await tracker.WaitForCountsAsync((int)nextSeq, expectedAlarms, TimeSpan.FromSeconds(15));
+                    await rig.Gem.Spooling.WaitForTransmitIdleAsync().WaitAsync(TimeSpan.FromSeconds(15));
 
                     GemSpoolStats statsAfterFlush = await rig.SpoolStore.GetStatsAsync();
                     statsAfterFlush.Count.Should().Be(0);
