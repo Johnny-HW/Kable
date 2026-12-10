@@ -14,7 +14,8 @@ using Kable.Simple;
 internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
     where TPeriodic : notnull
 {
-    private readonly IKableSimpleClient _client;
+    private IKableSimpleClient? _client;
+    private readonly Func<IKableSimpleClient>? _clientFactory;
     private readonly KableProfileConfigBase _configBase;
     private readonly ICommObserver? _observer;
     private readonly ConcurrentDictionary<TPeriodic, (string Value, DateTime LastUpdatedUtc)> _latestCache;
@@ -24,12 +25,12 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
     private readonly object _subLock = new();
     private int _disposed;
 
-    public bool IsConnected => _client.IsConnected;
-    public CommHealthMetrics HealthMetrics => _client.HealthMetrics;
+    public bool IsConnected => Volatile.Read(ref _client)?.IsConnected ?? false;
+    public CommHealthMetrics HealthMetrics => RequireClient().HealthMetrics;
     public event Action<TPeriodic, string>? PeriodicDataReceived;
     public event Action<Exception?>? Disconnected;
 
-    protected IKableSimpleClient Client => _client;
+    protected IKableSimpleClient Client => RequireClient();
     protected KableProfileConfigBase ConfigBase => _configBase;
     protected ICommObserver? Observer => _observer;
 
@@ -38,15 +39,45 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
         KableProfileConfigBase configBase,
         ICommObserver? observer,
         IEqualityComparer<TPeriodic>? keyComparer = null)
+        : this(configBase, observer, keyComparer)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
+        _client.Disconnected += OnClientDisconnected;
+    }
+
+    protected KableProfileClientBase(
+        Func<IKableSimpleClient> clientFactory,
+        KableProfileConfigBase configBase,
+        ICommObserver? observer,
+        IEqualityComparer<TPeriodic>? keyComparer = null)
+        : this(configBase, observer, keyComparer)
+    {
+        _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
+    }
+
+    private KableProfileClientBase(
+        KableProfileConfigBase configBase,
+        ICommObserver? observer,
+        IEqualityComparer<TPeriodic>? keyComparer)
+    {
         _configBase = configBase ?? throw new ArgumentNullException(nameof(configBase));
         _observer = observer;
         _latestCache = keyComparer != null
             ? new ConcurrentDictionary<TPeriodic, (string Value, DateTime LastUpdatedUtc)>(keyComparer)
             : new ConcurrentDictionary<TPeriodic, (string Value, DateTime LastUpdatedUtc)>();
+    }
 
-        _client.Disconnected += OnClientDisconnected;
+    private IKableSimpleClient RequireClient()
+    {
+        ThrowIfDisposed();
+        if (Volatile.Read(ref _client) is { } existing) return existing;
+        var factory = _clientFactory ?? throw new ObjectDisposedException(GetType().FullName);
+        var created = factory();
+        if (Interlocked.CompareExchange(ref _client, created, null) == null)
+        {
+            created.Disconnected += OnClientDisconnected;
+        }
+        return Volatile.Read(ref _client)!;
     }
 
     private void OnClientDisconnected(Exception? reason)
@@ -61,7 +92,7 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
     {
         var safeInterval = interval <= TimeSpan.Zero ? TimeSpan.FromMilliseconds(200) : interval;
         var token = _cts.Token;
-        _pollingTasks.Add(Task.Run(() => PollingLoopAsync(key, rawCommand, safeInterval, token)));
+        _pollingTasks.Add(Task.Run(() => PollingLoopAsync(key, rawCommand, safeInterval, token), token));
     }
 
     private async Task PollingLoopAsync(TPeriodic key, string rawCommand, TimeSpan interval, CancellationToken ct)
@@ -74,10 +105,11 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
             {
                 if (!await timer.WaitForNextTickAsync(ct).ConfigureAwait(false)) break;
 
-                if (!_client.IsConnected) continue;
+                var client = Volatile.Read(ref _client);
+                if (client == null || !client.IsConnected) continue;
 
                 var queryTimeout = _configBase.DefaultCommandTimeout <= TimeSpan.Zero ? TimeSpan.FromSeconds(2) : _configBase.DefaultCommandTimeout;
-                var response = await _client.QueryAsync(rawCommand, queryTimeout, ct).ConfigureAwait(false);
+                var response = await client.QueryAsync(rawCommand, queryTimeout, ct).ConfigureAwait(false);
                 _latestCache[key] = (response, DateTime.UtcNow);
 #else
         while (!ct.IsCancellationRequested)
@@ -86,10 +118,11 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
             {
                 await Task.Delay(interval, ct).ConfigureAwait(false);
 
-                if (!_client.IsConnected) continue;
+                var client = Volatile.Read(ref _client);
+                if (client == null || !client.IsConnected) continue;
 
                 var queryTimeout = _configBase.DefaultCommandTimeout <= TimeSpan.Zero ? TimeSpan.FromSeconds(2) : _configBase.DefaultCommandTimeout;
-                var response = await _client.QueryAsync(rawCommand, queryTimeout, ct).ConfigureAwait(false);
+                var response = await client.QueryAsync(rawCommand, queryTimeout, ct).ConfigureAwait(false);
                 _latestCache[key] = (response, DateTime.UtcNow);
 #endif
 
@@ -219,7 +252,12 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _client.Disconnected -= OnClientDisconnected;
+        var client = _client;
+        Volatile.Write(ref _client, null);
+        if (client != null)
+        {
+            client.Disconnected -= OnClientDisconnected;
+        }
         try
         {
 #if !NETSTANDARD2_0
@@ -229,7 +267,10 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
 #endif
             try
             {
-                await _client.DisposeAsync().ConfigureAwait(false);
+                if (client != null)
+                {
+                    await client.DisposeAsync().ConfigureAwait(false);
+                }
             }
             finally
             {

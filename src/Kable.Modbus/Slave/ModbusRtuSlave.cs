@@ -20,10 +20,12 @@ public sealed class ModbusRtuSlave : IAsyncDisposable
     private readonly IConnectionListener? _listener;
     private readonly ModbusRtuCodec _codec = new();
     private readonly object _sync = new();
-    private CancellationTokenSource? _cts;
+    private Func<Task>? _cancelLoop;
     private IConnectionContext? _ownedConnection;
     private Task? _loopTask;
     private Task? _disposeTask;
+    private long _runEpoch;
+    private long _stopEpoch;
     private int _running;
 
     public IModbusRegisterStore Store { get; }
@@ -66,83 +68,85 @@ public sealed class ModbusRtuSlave : IAsyncDisposable
     public async Task StartAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        CancellationTokenSource cts;
+        long epoch;
         lock (_sync)
         {
-            if (_disposeTask != null)
-            {
-                throw new ObjectDisposedException(nameof(ModbusRtuSlave));
-            }
-
-            if (_running != 0)
-            {
-                throw new InvalidOperationException("ModbusRtuSlave is already running.");
-            }
-
-            cts = new CancellationTokenSource();
-            _cts = cts;
+            if (_disposeTask != null) throw new ObjectDisposedException(nameof(ModbusRtuSlave));
+            if (_running != 0) throw new InvalidOperationException("ModbusRtuSlave is already running.");
+            epoch = ++_runEpoch;
             Volatile.Write(ref _running, 1);
         }
 
-        if (_factory != null)
+        try
         {
-            _ownedConnection = await _factory.ConnectAsync(ct);
-            _loopTask = Task.Run(() => ServeConnectionAsync(_ownedConnection, cts.Token), CancellationToken.None);
+            if (_factory != null)
+            {
+                _ownedConnection = await _factory.ConnectAsync(ct).ConfigureAwait(false);
+                _loopTask = Task.Run(() => RunOwnedLoopAsync(epoch, token => ServeConnectionAsync(_ownedConnection, token)), CancellationToken.None);
+            }
+            else if (_injectedConnection != null)
+            {
+                _loopTask = Task.Run(() => RunOwnedLoopAsync(epoch, token => ServeConnectionAsync(_injectedConnection, token)), CancellationToken.None);
+            }
+            else if (_listener != null)
+            {
+                _loopTask = Task.Run(() => RunOwnedLoopAsync(epoch, token => AcceptLoopAsync(_listener, token)), CancellationToken.None);
+            }
         }
-        else if (_injectedConnection != null)
+        catch
         {
-            _loopTask = Task.Run(() => ServeConnectionAsync(_injectedConnection, cts.Token), CancellationToken.None);
+            lock (_sync) Volatile.Write(ref _running, 0);
+            throw;
         }
-        else if (_listener != null)
+    }
+
+    private async Task RunOwnedLoopAsync(long epoch, Func<CancellationToken, Task> body)
+    {
+        using var cts = new CancellationTokenSource();
+        bool alreadyStopped;
+        lock (_sync)
         {
-            _loopTask = Task.Run(() => AcceptLoopAsync(_listener, cts.Token), CancellationToken.None);
+            alreadyStopped = _stopEpoch >= epoch || _disposeTask != null;
+            if (!alreadyStopped) _cancelLoop = cts.CancelAsync;
+        }
+        if (alreadyStopped) return;
+
+        try { await body(cts.Token).ConfigureAwait(false); }
+        finally
+        {
+            lock (_sync) _cancelLoop = null;
         }
     }
 
     public async Task StopAsync(CancellationToken ct = default)
     {
-        CancellationTokenSource? cts;
+        Func<Task>? cancelLoop;
         Task? loopTask;
         IConnectionContext? owned;
         lock (_sync)
         {
             Volatile.Write(ref _running, 0);
-            cts = _cts;
-            _cts = null;
+            _stopEpoch = _runEpoch;
+            cancelLoop = _cancelLoop;
+            _cancelLoop = null;
             loopTask = _loopTask;
             _loopTask = null;
             owned = _ownedConnection;
             _ownedConnection = null;
         }
 
-        if (cts != null)
+        if (cancelLoop != null)
         {
-            await cts.CancelAsync();
-            cts.Dispose();
+            try { await cancelLoop().ConfigureAwait(false); }
+            catch (ObjectDisposedException) { /* Loop completed and disposed its CTS. */ }
         }
-
-        if (owned != null)
-        {
-            await owned.DisposeAsync();
-        }
-
-        if (loopTask != null)
-        {
-            await loopTask.WaitAsync(ct);
-        }
+        if (owned != null) await owned.DisposeAsync().ConfigureAwait(false);
+        if (loopTask != null) await loopTask.WaitAsync(ct).ConfigureAwait(false);
     }
 
     public ValueTask DisposeAsync()
     {
-        lock (_sync)
-        {
-            return new ValueTask(_disposeTask ??= DisposeCoreAsync());
-        }
-    }
-
-    private async Task DisposeCoreAsync()
-    {
-        await StopAsync(CancellationToken.None);
+        lock (_sync) return new ValueTask(_disposeTask ??= StopAsync(CancellationToken.None));
     }
 
     private async Task AcceptLoopAsync(IConnectionListener listener, CancellationToken ct)
@@ -152,7 +156,7 @@ public sealed class ModbusRtuSlave : IAsyncDisposable
             IConnectionContext connection;
             try
             {
-                connection = await listener.AcceptAsync(ct);
+                connection = await listener.AcceptAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -166,9 +170,9 @@ public sealed class ModbusRtuSlave : IAsyncDisposable
 
             try
             {
-                await using (connection)
+                await using (connection.ConfigureAwait(false))
                 {
-                    await ServeConnectionAsync(connection, ct);
+                    await ServeConnectionAsync(connection, ct).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -186,7 +190,7 @@ public sealed class ModbusRtuSlave : IAsyncDisposable
         {
             while (!token.IsCancellationRequested)
             {
-                ReadResult read = await connection.Input.ReadAsync(token);
+                ReadResult read = await connection.Input.ReadAsync(token).ConfigureAwait(false);
                 ReadOnlySequence<byte> buffer = read.Buffer;
 
                 while (!buffer.IsEmpty)
@@ -194,7 +198,7 @@ public sealed class ModbusRtuSlave : IAsyncDisposable
                     long before = buffer.Length;
                     if (_codec.TryDecode(ref buffer, out ReadOnlyMemory<byte> frame))
                     {
-                        await HandleFrameAsync(connection, frame, token);
+                        await HandleFrameAsync(connection, frame, token).ConfigureAwait(false);
                     }
                     else if (buffer.Length >= before)
                     {
@@ -257,7 +261,7 @@ public sealed class ModbusRtuSlave : IAsyncDisposable
         response.Payload.Span.CopyTo(responsePdu.AsSpan(2));
 
         _codec.Encode(responsePdu, connection.Output);
-        await connection.Output.FlushAsync(ct);
+        await connection.Output.FlushAsync(ct).ConfigureAwait(false);
     }
 
     private static bool IsBroadcastWriteFunction(byte functionCode) =>

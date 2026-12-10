@@ -1,8 +1,10 @@
 namespace Kable.Modbus.Rtu;
 
 using System.Diagnostics;
+using Kable.Core;
 using Kable.Engine;
 using Kable.Exceptions;
+using Kable.Modbus.Codecs;
 using Kable.Modbus.Messages;
 using Kable.Observability;
 
@@ -19,11 +21,12 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
     private int _disposed;
 
     internal ModbusRtuRequestSession(
-        IDeviceSession<ModbusTcpMessage> inner,
+        IConnectionFactory factory,
         TimeSpan frameDelay,
         bool allowBroadcast = true)
     {
-        _inner = inner;
+        ArgumentNullException.ThrowIfNull(factory);
+        _inner = new KableSession<ModbusTcpMessage>(factory, new ModbusRtuMasterCodec());
         _frameDelay = frameDelay;
         _allowBroadcast = allowBroadcast;
         _shutdownToken = _shutdown.Token;
@@ -36,7 +39,7 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
     public async ValueTask StartAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        await _inner.StartAsync(ct);
+        await _inner.StartAsync(ct).ConfigureAwait(false);
         Volatile.Write(ref _lastCompleted, Stopwatch.GetTimestamp());
     }
 
@@ -56,14 +59,14 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
         bool entered = false;
         try
         {
-            await _gate.WaitAsync(linked.Token);
+            await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
             entered = true;
             if (!IsConnected)
             {
                 throw new DeviceDisconnectedException("RTU session is not connected.");
             }
 
-            await WaitSilentGapAsync(linked.Token);
+            await WaitSilentGapAsync(linked.Token).ConfigureAwait(false);
 
             TimeSpan remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
@@ -73,7 +76,7 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
 
             try
             {
-                return await _inner.RequestAsync<TResponse>(request, remaining, linked.Token);
+                return await _inner.RequestAsync<TResponse>(request, remaining, linked.Token).ConfigureAwait(false);
             }
             finally
             {
@@ -116,21 +119,21 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
         bool entered = false;
         try
         {
-            await _gate.WaitAsync(linked.Token);
+            await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
             entered = true;
             if (!IsConnected)
             {
                 throw new DeviceDisconnectedException("RTU session is not connected.");
             }
 
-            await WaitSilentGapAsync(linked.Token);
+            await WaitSilentGapAsync(linked.Token).ConfigureAwait(false);
 
             try
             {
-                await _inner.SendAsync(message, linked.Token);
+                await _inner.SendAsync(message, linked.Token).ConfigureAwait(false);
                 if (_frameDelay > TimeSpan.Zero)
                 {
-                    await Task.Delay(_frameDelay, linked.Token);
+                    await Task.Delay(_frameDelay, linked.Token).ConfigureAwait(false);
                 }
             }
             finally
@@ -159,8 +162,8 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
             return;
         }
 
-        await _shutdown.CancelAsync();
-        await _inner.DisposeAsync();
+        await _shutdown.CancelAsync().ConfigureAwait(false);
+        await _inner.DisposeAsync().ConfigureAwait(false);
         _shutdown.Dispose();
     }
 
@@ -169,7 +172,7 @@ internal sealed class ModbusRtuRequestSession : IDeviceSession<ModbusTcpMessage>
         TimeSpan remainingGap;
         while ((remainingGap = _frameDelay - Stopwatch.GetElapsedTime(Volatile.Read(ref _lastCompleted))) > TimeSpan.Zero)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(remainingGap.TotalMilliseconds)), ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(remainingGap.TotalMilliseconds)), ct).ConfigureAwait(false);
         }
     }
 }

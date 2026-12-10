@@ -8,129 +8,53 @@ namespace Kable.Tests.Cases.Localization;
 
 public sealed class KableLocalizationTests
 {
-    [Fact]
-    public void Localizer_ShouldTranslateToEnglishByDefault()
+    [Theory]
+    [InlineData("en-US", "Command 'READ' timed out after 3000ms", null, null, null)]
+    [InlineData("ko-KR", "명령어 'READ'이(가) 3000ms 동안 응답이 없어 시간 초과되었습니다", KableErrorCode.DeviceDisconnected, null, "하드웨어 연결이 끊어졌습니다")]
+    [InlineData("zh-CN", "命令 'READ' 在 3000ms 后响应超时", KableErrorCode.ProtocolViolation, "Invalid header", "发生协议违规: Invalid header")]
+    [InlineData("zh-TW", "指令 'READ' 在 3000ms 後回應逾時", KableErrorCode.DeviceDisconnected, null, "硬體連線已中斷")]
+    [InlineData("ja-JP", "コマンド 'READ' の応答が 3000ms 待機後にタイムアウトしました", KableErrorCode.DeviceDisconnected, null, "ハードウェア接続が切断されました")]
+    [InlineData("de-DE", "Befehl 'READ' hat nach 3000ms eine Zeitüberschreitung verursacht", KableErrorCode.DeviceDisconnected, null, "Hardware-Verbindung wurde getrennt")]
+    [InlineData("fr-FR", "La commande 'READ' a expiré après 3000ms", KableErrorCode.DeviceDisconnected, null, "La connexion matérielle a été interrompue")]
+    [InlineData("es-ES", "El comando 'READ' agotó el tiempo de espera tras 3000ms", KableErrorCode.DeviceDisconnected, null, "La conexión de hardware se ha desconectado")]
+    public void Localizer_ShouldTranslateErrorMessagesByCulture(
+        string culture,
+        string expectedTimeoutMessage,
+        KableErrorCode? secondaryCode,
+        string? secondaryArg,
+        string? expectedSecondaryMessage)
     {
         var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("en-US"));
+        localizer.SetCulture(new CultureInfo(culture));
 
         var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("Command 'READ' timed out after 3000ms", msg);
+        Assert.Contains(expectedTimeoutMessage, msg);
+
+        if (secondaryCode is { } code && expectedSecondaryMessage is not null)
+        {
+            var secondaryMsg = secondaryArg is null
+                ? localizer.GetErrorMessage(code)
+                : localizer.GetErrorMessage(code, secondaryArg);
+            Assert.Contains(expectedSecondaryMessage, secondaryMsg);
+        }
     }
 
-    [Fact]
-    public void Localizer_ShouldTranslateToKorean()
+    [Theory]
+    [InlineData("ko-KR", "💬 수시 명령 통신 (Aperiodic)", "순번(#)", "수동 명령 전송")]
+    [InlineData("en-US", "💬 Aperiodic Commands", "#", "Send Manual Command")]
+    [InlineData("es-ES", "💬 Comandos Aperiódicos", "#", "Enviar Comando Manual")]
+    public void Localizer_ShouldTranslateUiStringsDynamicallyAcrossLanguages(
+        string culture,
+        string expectedHeader,
+        string expectedSeqCol,
+        string expectedSendButton)
     {
         var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("ko-KR"));
+        localizer.SetCulture(new CultureInfo(culture));
 
-        var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("명령어 'READ'이(가) 3000ms 동안 응답이 없어 시간 초과되었습니다", msg);
-
-        var discMsg = localizer.GetErrorMessage(KableErrorCode.DeviceDisconnected);
-        Assert.Contains("하드웨어 연결이 끊어졌습니다", discMsg);
-    }
-
-    [Fact]
-    public void Localizer_ShouldTranslateToChineseSimplified()
-    {
-        var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("zh-CN"));
-
-        var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("命令 'READ' 在 3000ms 后响应超时", msg);
-
-        var protoMsg = localizer.GetErrorMessage(KableErrorCode.ProtocolViolation, "Invalid header");
-        Assert.Contains("发生协议违规: Invalid header", protoMsg);
-    }
-
-    [Fact]
-    public void Localizer_ShouldTranslateToChineseTraditional()
-    {
-        var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("zh-TW"));
-
-        var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("指令 'READ' 在 3000ms 後回應逾時", msg);
-
-        var discMsg = localizer.GetErrorMessage(KableErrorCode.DeviceDisconnected);
-        Assert.Contains("硬體連線已中斷", discMsg);
-    }
-
-    [Fact]
-    public void Localizer_ShouldTranslateToJapanese()
-    {
-        var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("ja-JP"));
-
-        var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("コマンド 'READ' の応答が 3000ms 待機後にタイムアウトしました", msg);
-
-        var discMsg = localizer.GetErrorMessage(KableErrorCode.DeviceDisconnected);
-        Assert.Contains("ハードウェア接続が切断されました", discMsg);
-    }
-
-    [Fact]
-    public void Localizer_ShouldTranslateToGerman()
-    {
-        var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("de-DE"));
-
-        var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("Befehl 'READ' hat nach 3000ms eine Zeitüberschreitung verursacht", msg);
-
-        var discMsg = localizer.GetErrorMessage(KableErrorCode.DeviceDisconnected);
-        Assert.Contains("Hardware-Verbindung wurde getrennt", discMsg);
-    }
-
-    [Fact]
-    public void Localizer_ShouldTranslateToFrench()
-    {
-        var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("fr-FR"));
-
-        var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("La commande 'READ' a expiré après 3000ms", msg);
-
-        var discMsg = localizer.GetErrorMessage(KableErrorCode.DeviceDisconnected);
-        Assert.Contains("La connexion matérielle a été interrompue", discMsg);
-    }
-
-    [Fact]
-    public void Localizer_ShouldTranslateToSpanish()
-    {
-        var localizer = KableLocalizer.Instance;
-        localizer.SetCulture(new CultureInfo("es-ES"));
-
-        var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains("El comando 'READ' agotó el tiempo de espera tras 3000ms", msg);
-
-        var discMsg = localizer.GetErrorMessage(KableErrorCode.DeviceDisconnected);
-        Assert.Contains("La conexión de hardware se ha desconectado", discMsg);
-    }
-
-    [Fact]
-    public void Localizer_ShouldTranslateUiStringsDynamicallyAcrossLanguages()
-    {
-        var localizer = KableLocalizer.Instance;
-
-        // Korean
-        localizer.SetCulture(new CultureInfo("ko-KR"));
-        Assert.Equal("💬 수시 명령 통신 (Aperiodic)", localizer.GetString("Header_CommandConsole"));
-        Assert.Equal("순번(#)", localizer.GetString("Col_Seq"));
-        Assert.Equal("수동 명령 전송", localizer.GetString("Btn_SendManual"));
-
-        // English
-        localizer.SetCulture(new CultureInfo("en-US"));
-        Assert.Equal("💬 Aperiodic Commands", localizer.GetString("Header_CommandConsole"));
-        Assert.Equal("#", localizer.GetString("Col_Seq"));
-        Assert.Equal("Send Manual Command", localizer.GetString("Btn_SendManual"));
-
-        // Spanish
-        localizer.SetCulture(new CultureInfo("es-ES"));
-        Assert.Equal("💬 Comandos Aperiódicos", localizer.GetString("Header_CommandConsole"));
-        Assert.Equal("#", localizer.GetString("Col_Seq"));
-        Assert.Equal("Enviar Comando Manual", localizer.GetString("Btn_SendManual"));
+        Assert.Equal(expectedHeader, localizer.GetString("Header_CommandConsole"));
+        Assert.Equal(expectedSeqCol, localizer.GetString("Col_Seq"));
+        Assert.Equal(expectedSendButton, localizer.GetString("Btn_SendManual"));
     }
 
     [Fact]

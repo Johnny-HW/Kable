@@ -36,97 +36,50 @@ public sealed class ModbusRtuCodecDualRoleTests
         seq.Length.Should().Be(0);
     }
 
-    [Fact]
-    public void TryDecode_Fc03RequestWithHighAddressByte_DoesNotTreatAddrHiAsByteCount()
+    [Theory]
+    [InlineData(512, new byte[] { 0x11, 0x03, 0x04, 0x00, 0x00, 0x0A }, 8, null)]
+    [InlineData(256, new byte[] { 0x01, 0x03, 0xFF, 0x00, 0x00, 0x01 }, 8, null)]
+    [InlineData(512, new byte[] { 0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78 }, 9, (byte)0x04)]
+    [InlineData(512, new byte[] { 0x01, 0x02, 0x01, 0x03 }, 6, null)]
+    [InlineData(512, new byte[] { 0x01, 0x10, 0x00, 0x00, 0x00, 0x02, 0x04, 0x12, 0x34, 0x56, 0x78 }, 13, (byte)0x04)]
+    [InlineData(512, new byte[] { 0x01, 0x10, 0x00, 0x00, 0x00, 0x02 }, 8, null)]
+    public void TryDecode_DualRoleFrames_DecodesExpectedLength(
+        int maxFrameSize,
+        byte[] payload,
+        int expectedLength,
+        byte? expectedByteCountAtIndex)
     {
-        var codec = new ModbusRtuCodec();
-        // Addr=0x0400 would look like ByteCount=4 → response length 9 if request discrimination is missing.
-        byte[] frame = CreateFrame(0x11, 0x03, 0x04, 0x00, 0x00, 0x0A);
+        var codec = new ModbusRtuCodec(maxFrameSize: maxFrameSize);
+        byte[] frame = CreateFrame(payload);
 
         var seq = new ReadOnlySequence<byte>(frame);
         bool success = codec.TryDecode(ref seq, out var message);
 
         success.Should().BeTrue();
-        message.Length.Should().Be(8);
+        message.Length.Should().Be(expectedLength);
+        message.Span[1].Should().Be(payload[1]);
+        if (expectedByteCountAtIndex is { } byteCount)
+        {
+            int byteCountIndex = payload[1] == 0x10 ? 6 : 2;
+            message.Span[byteCountIndex].Should().Be(byteCount);
+        }
         seq.Length.Should().Be(0);
     }
 
-    [Fact]
-    public void TryDecode_Fc03RequestWithAddrHiAboveMaxFrame_DoesNotDropByte()
-    {
-        var codec = new ModbusRtuCodec(maxFrameSize: 256);
-        // AddrHi=0xFF → naive ByteCount path yields expectedLength=260 > 256 and used to Slice(1).
-        byte[] frame = CreateFrame(0x01, 0x03, 0xFF, 0x00, 0x00, 0x01);
-
-        var seq = new ReadOnlySequence<byte>(frame);
-        bool success = codec.TryDecode(ref seq, out var message);
-
-        success.Should().BeTrue();
-        message.Length.Should().Be(8);
-        seq.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TryDecode_IncompleteEightByteRequest_WaitsWithoutConsuming()
+    [Theory]
+    [InlineData(new byte[] { 0x01, 0x03, 0x00, 0x00, 0x00, 0x02 }, 7)]
+    [InlineData(new byte[] { 0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78 }, 8)]
+    public void TryDecode_PartialDualRoleFrame_WaitsWithoutConsuming(byte[] payload, int sliceLength)
     {
         var codec = new ModbusRtuCodec();
-        byte[] complete = CreateFrame(0x01, 0x03, 0x00, 0x00, 0x00, 0x02);
-        byte[] truncated = complete.AsSpan(0, 7).ToArray();
+        byte[] frame = CreateFrame(payload);
 
-        var seq = new ReadOnlySequence<byte>(truncated);
+        var seq = new ReadOnlySequence<byte>(frame.AsMemory(0, sliceLength));
         bool success = codec.TryDecode(ref seq, out var message);
 
         success.Should().BeFalse();
         message.IsEmpty.Should().BeTrue();
-        seq.Length.Should().Be(7);
-    }
-
-    [Fact]
-    public void TryDecode_Fc03ResponseWithTwoRegisters_StillDecodesAsMaster()
-    {
-        var codec = new ModbusRtuCodec();
-        // Slave + FC03 + ByteCount(4) + 2 registers + CRC = 9 bytes
-        byte[] payload = [0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78];
-        byte[] frame = new byte[payload.Length + 2];
-        Crc16Modbus.Append(payload, frame);
-
-        var seq = new ReadOnlySequence<byte>(frame);
-        bool success = codec.TryDecode(ref seq, out var message);
-
-        success.Should().BeTrue();
-        message.Length.Should().Be(9);
-        message.Span[2].Should().Be(0x04);
-        seq.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TryDecode_PartialFc03Response_WaitsInsteadOfStealingEightBytePrefix()
-    {
-        var codec = new ModbusRtuCodec();
-        byte[] payload = [0x01, 0x03, 0x04, 0x12, 0x34, 0x56, 0x78];
-        byte[] frame = new byte[payload.Length + 2];
-        Crc16Modbus.Append(payload, frame);
-
-        var seq = new ReadOnlySequence<byte>(frame.AsMemory(0, 8));
-        bool success = codec.TryDecode(ref seq, out var message);
-
-        success.Should().BeFalse();
-        message.IsEmpty.Should().BeTrue();
-        seq.Length.Should().Be(8);
-    }
-
-    [Fact]
-    public void TryDecode_Fc02SixByteResponse_StillDecodes()
-    {
-        var codec = new ModbusRtuCodec();
-        byte[] payload = [0x01, 0x02, 0x01, 0x03];
-        byte[] frame = new byte[payload.Length + 2];
-        Crc16Modbus.Append(payload, frame);
-
-        var seq = new ReadOnlySequence<byte>(frame);
-        codec.TryDecode(ref seq, out var message).Should().BeTrue();
-        message.Length.Should().Be(6);
-        seq.Length.Should().Be(0);
+        seq.Length.Should().Be(sliceLength);
     }
 
     [Theory]
@@ -136,43 +89,6 @@ public sealed class ModbusRtuCodecDualRoleTests
     {
         var codec = new ModbusRtuCodec();
         byte[] frame = CreateFrame(0x01, functionCode, 0x00, 0x01, 0xFF, 0x00);
-
-        var seq = new ReadOnlySequence<byte>(frame);
-        codec.TryDecode(ref seq, out var message).Should().BeTrue();
-        message.Length.Should().Be(8);
-        seq.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TryDecode_Fc16WriteMultipleRequest_UsesByteCountNotEightByteAck()
-    {
-        var codec = new ModbusRtuCodec();
-        byte[] payload =
-        [
-            0x01, 0x10,
-            0x00, 0x00,
-            0x00, 0x02,
-            0x04,
-            0x12, 0x34, 0x56, 0x78
-        ];
-        byte[] frame = new byte[payload.Length + 2];
-        Crc16Modbus.Append(payload, frame);
-
-        var seq = new ReadOnlySequence<byte>(frame);
-        bool success = codec.TryDecode(ref seq, out var message);
-
-        success.Should().BeTrue();
-        message.Length.Should().Be(13);
-        message.Span[1].Should().Be(0x10);
-        message.Span[6].Should().Be(0x04);
-        seq.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TryDecode_Fc16EightByteResponse_StillDecodesAsMasterAck()
-    {
-        var codec = new ModbusRtuCodec();
-        byte[] frame = CreateFrame(0x01, 0x10, 0x00, 0x00, 0x00, 0x02);
 
         var seq = new ReadOnlySequence<byte>(frame);
         codec.TryDecode(ref seq, out var message).Should().BeTrue();

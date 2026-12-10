@@ -245,6 +245,7 @@ public sealed class SerialPortHardeningTests
         public IConnectionContext CreateContext(SerialPortOptions options, Action onClosed)
             => new SerialPortConnectionContext(new SerialPort(options.PortName), new MemoryStream(), ownsStream: true, options, onClosed);
         public void Release() { }
+        public void Dispose() { }
     }
 
     private sealed class FaultingStream(Exception fault) : Stream

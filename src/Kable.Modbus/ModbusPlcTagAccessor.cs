@@ -47,11 +47,11 @@ public sealed partial class ModbusPlcTagAccessor : IPlcTagAccessor
         {
             if (area is TagArea.Coil or TagArea.DiscreteInput)
             {
-                bool bit = await ReadSingleBitAsync(area, modbusAddr, ct);
+                bool bit = await ReadSingleBitAsync(area, modbusAddr, ct).ConfigureAwait(false);
                 return ConvertBitResult<T>(bit);
             }
 
-            return await ReadRegisterValueAsync<T>(area, modbusAddr, ct);
+            return await ReadRegisterValueAsync<T>(area, modbusAddr, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -85,11 +85,11 @@ public sealed partial class ModbusPlcTagAccessor : IPlcTagAccessor
         {
             if (area is TagArea.Coil or TagArea.DiscreteInput)
             {
-                return await ReadBitBytesAsync(area, modbusAddr, length, ct);
+                return await ReadBitBytesAsync(area, modbusAddr, length, ct).ConfigureAwait(false);
             }
 
             int regCount = (length + 1) / 2;
-            ushort[] regs = await ReadRegistersAsync(area, modbusAddr, regCount, ct);
+            ushort[] regs = await ReadRegistersAsync(area, modbusAddr, regCount, ct).ConfigureAwait(false);
             return PlcReadResult<byte[]>.Ok(UnpackRegisterBytes(regs, length));
         }
         catch (Exception ex)
@@ -124,11 +124,11 @@ public sealed partial class ModbusPlcTagAccessor : IPlcTagAccessor
                     return PlcReadResult<bool>.Fail("UNSUPPORTED_TYPE", $"Cannot write '{typeof(T).Name}' to a coil.");
                 }
 
-                await _master.WriteSingleCoilAsync(modbusAddr, bit, _unitId, ct);
+                await _master.WriteSingleCoilAsync(modbusAddr, bit, _unitId, ct).ConfigureAwait(false);
                 return PlcReadResult<bool>.Ok(true);
             }
 
-            return await WriteRegisterValueAsync(modbusAddr, value, ct);
+            return await WriteRegisterValueAsync(modbusAddr, value, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -139,8 +139,8 @@ public sealed partial class ModbusPlcTagAccessor : IPlcTagAccessor
     private async Task<bool> ReadSingleBitAsync(TagArea area, ushort addr, CancellationToken ct)
     {
         bool[] bits = area == TagArea.Coil
-            ? await ReadCoilsCoreAsync(addr, 1, ct)
-            : await _master.ReadDiscreteInputsAsync(addr, 1, _unitId, ct);
+            ? await ReadCoilsCoreAsync(addr, 1, ct).ConfigureAwait(false)
+            : await _master.ReadDiscreteInputsAsync(addr, 1, _unitId, ct).ConfigureAwait(false);
         return bits[0];
     }
 
@@ -152,8 +152,8 @@ public sealed partial class ModbusPlcTagAccessor : IPlcTagAccessor
         }
 
         bool[] bits = area == TagArea.Coil
-            ? await ReadCoilsCoreAsync(addr, (ushort)length, ct)
-            : await _master.ReadDiscreteInputsAsync(addr, (ushort)length, _unitId, ct);
+            ? await ReadCoilsCoreAsync(addr, (ushort)length, ct).ConfigureAwait(false)
+            : await _master.ReadDiscreteInputsAsync(addr, (ushort)length, _unitId, ct).ConfigureAwait(false);
 
         byte[] result = new byte[length];
         for (int i = 0; i < length; i++)

@@ -62,7 +62,7 @@ public sealed partial class ModbusRtuMaster : IModbusExtendedMaster
         byte targetUnit = unitId ?? DefaultUnitId;
         if (targetUnit != 0)
         {
-            await _operations.WriteMultipleRegistersChunkedAsync(startAddress, values, unitId, ct);
+            await _operations.WriteMultipleRegistersChunkedAsync(startAddress, values, unitId, ct).ConfigureAwait(false);
             return;
         }
 
@@ -80,7 +80,7 @@ public sealed partial class ModbusRtuMaster : IModbusExtendedMaster
                 0,
                 (ushort)(startAddress + offset),
                 values.Span.Slice(offset, chunkCount));
-            await SendBroadcastAsync(request, ct);
+            await SendBroadcastAsync(request, ct).ConfigureAwait(false);
             offset += chunkCount;
         }
     }

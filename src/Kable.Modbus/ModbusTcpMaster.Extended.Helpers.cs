@@ -36,7 +36,7 @@ public sealed partial class ModbusTcpMaster
                     (ushort)(startAddress + regOffset),
                     scratch.AsMemory(0, chunkRegs),
                     unitId,
-                    ct);
+                    ct).ConfigureAwait(false);
 
                 ModbusTypedRegisterReader.DecodeChunk(
                     scratch.AsSpan(0, chunkRegs),
@@ -62,7 +62,7 @@ public sealed partial class ModbusTcpMaster
     {
         ValidateChunkRange(startAddress, count);
         var result = new ushort[count];
-        await ReadRegistersIntoAsync(functionCode, startAddress, result.AsMemory(), unitId, ct);
+        await ReadRegistersIntoAsync(functionCode, startAddress, result.AsMemory(), unitId, ct).ConfigureAwait(false);
         return result;
     }
 
@@ -88,7 +88,7 @@ public sealed partial class ModbusTcpMaster
                 chunkAddress,
                 chunkCount);
 
-            var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct);
+            var response = await session.RequestAsync<ModbusTcpMessage>(request, DefaultTimeout, ct).ConfigureAwait(false);
             ModbusValidation.Response(request, response);
             var span = response.Payload.Span;
             ValidateReadPayload(span, chunkCount * 2);

@@ -59,7 +59,7 @@ public sealed class MockHardwareSimulator : IAsyncDisposable
     /// </summary>
     public void Start()
     {
-        _processingLoopTask = Task.Run(ProcessLoopAsync);
+        _processingLoopTask = Task.Run(ProcessLoopAsync, _cts.Token);
     }
 
     private async Task ProcessLoopAsync()

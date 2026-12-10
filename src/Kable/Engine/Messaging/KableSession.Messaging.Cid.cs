@@ -38,60 +38,14 @@ public sealed partial class KableSession<TMessage>
             : _responses.ReserveCid(cid!, timeout, ct);
         var slot = reservation.Slot;
         bool trackSend = _observer != null;
-        CancellationTokenSource? timeoutCts = null;
-        CancellationTokenSource? linkedCts = null;
+        using CancellationTokenSource? timeoutCts = trackSend ? CreateRequestDeadline(timeout) : null;
+        using CancellationTokenSource? linkedCts = timeoutCts != null
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token)
+            : null;
 
         try
         {
-            TMessage responseMsg;
-            if (!trackSend)
-            {
-                var cmd = Outbound.OutboundCommand<TMessage>.RentFireAndForget(
-                    request,
-                    isUrgent: false,
-                    ct,
-                    slot,
-                    slot);
-
-                try
-                {
-                    await _outboundQueue.EnqueueNormalAsync(cmd, ct).ConfigureAwait(false);
-                }
-                catch
-                {
-                    cmd.ReleaseUnqueued();
-                    throw;
-                }
-
-                responseMsg = await slot.WaitAsync().ConfigureAwait(false);
-            }
-            else
-            {
-                timeoutCts = CreateRequestDeadline(timeout);
-                linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-                var effectiveToken = linkedCts.Token;
-
-                var cmd = Outbound.OutboundCommand<TMessage>.Rent(
-                    request,
-                    isUrgent: false,
-                    effectiveToken,
-                    cancelSource: slot);
-
-                try
-                {
-                    await _outboundQueue.EnqueueNormalAsync(cmd, effectiveToken).ConfigureAwait(false);
-                }
-                catch
-                {
-                    cmd.ReleaseUnqueued();
-                    throw;
-                }
-
-                await WaitWithCancellationAsync(cmd.CompletionTask, effectiveToken).ConfigureAwait(false);
-                TraceRequestPacket(request, PacketDirection.Tx, CommTrafficContext.CurrentKind, "REQ_TX", TimeSpan.Zero);
-
-                responseMsg = await slot.WaitAsync().ConfigureAwait(false);
-            }
+            TMessage responseMsg = await SendAndAwaitCidAsync(request, slot, trackSend, linkedCts?.Token ?? ct).ConfigureAwait(false);
 
             var latency = _timeProvider.GetElapsedTime(startTimestamp);
             _healthTracker.RecordRttTicks(System.Diagnostics.Stopwatch.GetTimestamp() - startStopwatch);
@@ -101,40 +55,71 @@ public sealed partial class KableSession<TMessage>
         }
         catch (Exception ex)
         {
-            var outcome = slot.Outcome;
-            if (outcome == Messaging.FifoSlotOutcome.TimedOut ||
-                (ex is OperationCanceledException && timeoutCts?.IsCancellationRequested == true && !ct.IsCancellationRequested))
-            {
-                _healthTracker.RecordError(1);
-                throw TraceAndBuildTimeout(request, timeout);
-            }
-
-            if (outcome == Messaging.FifoSlotOutcome.CallerCanceled)
-            {
-                if (ex is OperationCanceledException) throw;
-                throw new OperationCanceledException(ct);
-            }
-
-            if (ex is ChannelClosedException cce)
-            {
-                _healthTracker.RecordError(1);
-                throw new DeviceDisconnectedException("Hardware connection has been disconnected.", cce);
-            }
-
-            throw;
+            throw TranslateCidFailure(ex, request, timeout, slot, timeoutCts, ct);
         }
         finally
         {
-            linkedCts?.Dispose();
-            timeoutCts?.Dispose();
-            if (isNumeric)
-            {
-                _responses.ReleaseNumericCid(numericCid, reservation);
-            }
-            else
-            {
-                _responses.ReleaseCid(cid!, reservation);
-            }
+            if (isNumeric) _responses.ReleaseNumericCid(numericCid, reservation);
+            else _responses.ReleaseCid(cid!, reservation);
         }
+    }
+
+    private async ValueTask<TMessage> SendAndAwaitCidAsync(
+        TMessage request,
+        Messaging.CidRequestSlot<TMessage> slot,
+        bool trackSend,
+        CancellationToken effectiveToken)
+    {
+        var cmd = trackSend
+            ? Outbound.OutboundCommand<TMessage>.Rent(request, isUrgent: false, effectiveToken, cancelSource: slot)
+            : Outbound.OutboundCommand<TMessage>.RentFireAndForget(request, isUrgent: false, effectiveToken, slot, slot);
+
+        try
+        {
+            await _outboundQueue.EnqueueNormalAsync(cmd, effectiveToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            cmd.ReleaseUnqueued();
+            throw;
+        }
+
+        if (trackSend)
+        {
+            await WaitWithCancellationAsync(cmd.CompletionTask, effectiveToken).ConfigureAwait(false);
+            TraceRequestPacket(request, PacketDirection.Tx, CommTrafficContext.CurrentKind, "REQ_TX", TimeSpan.Zero);
+        }
+
+        return await slot.WaitAsync().ConfigureAwait(false);
+    }
+
+    private Exception TranslateCidFailure(
+        Exception ex,
+        TMessage request,
+        TimeSpan timeout,
+        Messaging.CidRequestSlot<TMessage> slot,
+        CancellationTokenSource? timeoutCts,
+        CancellationToken ct)
+    {
+        var outcome = slot.Outcome;
+        if (outcome == Messaging.FifoSlotOutcome.TimedOut ||
+            (ex is OperationCanceledException && timeoutCts?.IsCancellationRequested == true && !ct.IsCancellationRequested))
+        {
+            _healthTracker.RecordError(1);
+            return TraceAndBuildTimeout(request, timeout);
+        }
+
+        if (outcome == Messaging.FifoSlotOutcome.CallerCanceled)
+        {
+            return ex is OperationCanceledException ? ex : new OperationCanceledException(ct);
+        }
+
+        if (ex is ChannelClosedException cce)
+        {
+            _healthTracker.RecordError(1);
+            return new DeviceDisconnectedException("Hardware connection has been disconnected.", cce);
+        }
+
+        return ex;
     }
 }

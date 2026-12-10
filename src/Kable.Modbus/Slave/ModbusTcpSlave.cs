@@ -30,11 +30,31 @@ public sealed class ModbusTcpSlave : IAsyncDisposable
         byte? unitId = null,
         Action<KableServerOptions>? configureServer = null)
         : this(
-            store,
-            new TcpConnectionListener(listenAddress ?? IPAddress.Any, port),
+            store ?? throw new ArgumentNullException(nameof(store)),
+            listenAddress ?? IPAddress.Any,
+            port,
             unitId,
             configureServer)
     {
+    }
+
+    private ModbusTcpSlave(
+        IModbusRegisterStore store,
+        IPAddress listenAddress,
+        int port,
+        byte? unitId,
+        Action<KableServerOptions>? configureServer)
+    {
+        Store = store;
+        _unitId = unitId;
+
+        var options = new KableServerOptions();
+        configureServer?.Invoke(options);
+
+        var tcpListener = new TcpConnectionListener(listenAddress, port);
+        _server = new KableServer<ModbusTcpMessage>(tcpListener, () => new ModbusTcpCodec(), options);
+        Port = tcpListener.LocalEndPoint is IPEndPoint ep ? ep.Port : 0;
+        _server.MessageReceived += OnMessageReceived;
     }
 
     public ModbusTcpSlave(
@@ -94,7 +114,7 @@ public sealed class ModbusTcpSlave : IAsyncDisposable
     {
         try
         {
-            await sendTask;
+            await sendTask.ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException)
         {

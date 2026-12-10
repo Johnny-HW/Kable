@@ -56,9 +56,21 @@ public sealed class SerialPortConnectionContext : IConnectionContext
         EndpointDescription = $"Serial {port.PortName} ({port.BaudRate},{port.DataBits},{port.Parity},{port.StopBits})";
 
         var guardedStream = new SerialFaultNormalizingStream(port, stream, ownsStream);
-        Input = PipeReader.Create(guardedStream, new StreamPipeReaderOptions(leaveOpen: true));
-        Output = PipeWriter.Create(guardedStream, new StreamPipeWriterOptions(leaveOpen: true));
-        _lifetime = new StreamConnectionLifetime(guardedStream, Input, Output, ClosePort);
+        bool transferred = false;
+        try
+        {
+            Input = PipeReader.Create(guardedStream, new StreamPipeReaderOptions(leaveOpen: true));
+            Output = PipeWriter.Create(guardedStream, new StreamPipeWriterOptions(leaveOpen: true));
+            _lifetime = new StreamConnectionLifetime(guardedStream, Input, Output, ClosePort);
+            transferred = true;
+        }
+        finally
+        {
+            if (!transferred)
+            {
+                guardedStream.Close();
+            }
+        }
 
         _port.ErrorReceived += OnPortErrorReceived;
     }

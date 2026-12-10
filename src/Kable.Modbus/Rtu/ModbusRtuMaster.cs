@@ -47,7 +47,7 @@ public sealed partial class ModbusRtuMaster : IModbusCoilMaster
         TimeSpan delay = options.GetFrameDelay();
         _allowBroadcast = options.AllowBroadcast;
         _session = new ModbusRtuRequestSession(
-            new KableSession<ModbusTcpMessage>(factory, new ModbusRtuMasterCodec()),
+            factory,
             delay,
             options.AllowBroadcast);
         // Command/PDU semantics are identical to TCP; the RTU codec supplies address and CRC instead of MBAP.

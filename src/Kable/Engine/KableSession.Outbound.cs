@@ -27,128 +27,25 @@ public sealed partial class KableSession<TMessage>
             {
                 if (!_outboundQueue.TryDequeue(out var cmd))
                 {
-                    if (!await _outboundQueue.WaitToReadAsync(token).ConfigureAwait(false))
-                    {
-                        break;
-                    }
-
-                    if (!_outboundQueue.TryDequeue(out cmd))
-                    {
-                        continue;
-                    }
+                    if (!await _outboundQueue.WaitToReadAsync(token).ConfigureAwait(false)) break;
+                    if (!_outboundQueue.TryDequeue(out cmd)) continue;
                 }
 
-                // If primary command was canceled while waiting in queue, skip transmission completely
                 if (cmd.IsCanceled)
                 {
                     cmd.TrySetCanceled(cmd.CancellationToken);
                     continue;
                 }
 
-                // 2. Encode primary and batched messages inside safe bulkhead
                 commandsToComplete.Clear();
                 commandsToComplete.Add(cmd);
                 try
                 {
-                    _codec.Encode(cmd.Message, output);
-
-                    // 3. Batching: drain any currently pending messages before triggering syscall flush
-                    while (_outboundQueue.TryDequeueUrgent(out var queuedUrgent))
+                    EncodeOutboundBatch(output, cmd, commandsToComplete);
+                    if (!await FlushOutboundBatchAsync(output, commandsToComplete, token).ConfigureAwait(false))
                     {
-                        if (queuedUrgent.IsCanceled)
-                        {
-                            queuedUrgent.TrySetCanceled(queuedUrgent.CancellationToken);
-                            continue;
-                        }
-                        commandsToComplete.Add(queuedUrgent);
-                        _codec.Encode(queuedUrgent.Message, output);
-                    }
-
-                    while (commandsToComplete.Count < 32 && _outboundQueue.TryDequeueNormal(out var queuedNormal))
-                    {
-                        if (queuedNormal.IsCanceled)
-                        {
-                            queuedNormal.TrySetCanceled(queuedNormal.CancellationToken);
-                            continue;
-                        }
-                        commandsToComplete.Add(queuedNormal);
-                        _codec.Encode(queuedNormal.Message, output);
-                    }
-                }
-                catch (Exception encodeEx)
-                {
-                    Exception translatedEx = encodeEx;
-                    if (encodeEx is InvalidOperationException ||
-                        encodeEx is System.IO.IOException ||
-                        encodeEx.InnerException is System.Net.Sockets.SocketException ||
-                        encodeEx.InnerException is System.IO.IOException)
-                    {
-                        translatedEx = new DeviceDisconnectedException("Transport disconnected or closed during encoding/writing.", encodeEx);
-                    }
-
-                    foreach (var c in commandsToComplete)
-                    {
-                        c.TrySetException(translatedEx);
-                    }
-                    throw;
-                }
-
-                // 4. Single consolidated FlushAsync
-                try
-                {
-                    var flushResult = await output.FlushAsync(token).ConfigureAwait(false);
-                    if (flushResult.IsCanceled)
-                    {
-                        var discEx = new DeviceDisconnectedException("Hardware connection closed during outbound flush.");
-                        foreach (var c in commandsToComplete)
-                        {
-                            c.TrySetException(discEx);
-                        }
                         break;
                     }
-
-                    if (flushResult.IsCompleted)
-                    {
-                        var discEx = new DeviceDisconnectedException("Transport output pipe completed during flush.");
-                        foreach (var c in commandsToComplete)
-                        {
-                            c.TrySetException(discEx);
-                        }
-                        break;
-                    }
-
-                    foreach (var c in commandsToComplete)
-                    {
-                        c.NotifySent();
-                        c.TrySetResult(true);
-                    }
-                    _healthTracker.RecordTx(commandsToComplete.Count);
-                }
-                catch (OperationCanceledException ocex)
-                {
-                    var discEx = new DeviceDisconnectedException("Hardware connection closed during outbound flush.", ocex);
-                    foreach (var c in commandsToComplete)
-                    {
-                        c.TrySetException(discEx);
-                    }
-                    break;
-                }
-                catch (Exception flushEx)
-                {
-                    Exception translatedEx = flushEx;
-                    if (flushEx is InvalidOperationException ||
-                        flushEx is System.IO.IOException ||
-                        flushEx.InnerException is System.Net.Sockets.SocketException ||
-                        flushEx.InnerException is System.IO.IOException)
-                    {
-                        translatedEx = new DeviceDisconnectedException("Transport disconnected during outbound flush.", flushEx);
-                    }
-
-                    foreach (var c in commandsToComplete)
-                    {
-                        c.TrySetException(translatedEx);
-                    }
-                    throw;
                 }
                 finally { commandsToComplete.Clear(); }
             }
@@ -167,6 +64,93 @@ public sealed partial class KableSession<TMessage>
         {
             OnConnectionClosed();
         }
+    }
+
+    private void EncodeOutboundBatch(
+        PipeWriter output,
+        Outbound.OutboundCommand<TMessage> primary,
+        List<Outbound.OutboundCommand<TMessage>> batch)
+    {
+        try
+        {
+            _codec.Encode(primary.Message, output);
+            DrainLaneToBatch(output, batch, urgent: true);
+            DrainLaneToBatch(output, batch, urgent: false);
+        }
+        catch (Exception encodeEx)
+        {
+            var translated = TranslateOutboundException(encodeEx, "Transport disconnected or closed during encoding/writing.");
+            FailBatch(batch, translated);
+            throw;
+        }
+    }
+
+    private void DrainLaneToBatch(PipeWriter output, List<Outbound.OutboundCommand<TMessage>> batch, bool urgent)
+    {
+        while ((urgent || batch.Count < 32) &&
+            (urgent ? _outboundQueue.TryDequeueUrgent(out var next) : _outboundQueue.TryDequeueNormal(out next)))
+        {
+            if (next.IsCanceled)
+            {
+                next.TrySetCanceled(next.CancellationToken);
+                continue;
+            }
+            batch.Add(next);
+            _codec.Encode(next.Message, output);
+        }
+    }
+
+    private async Task<bool> FlushOutboundBatchAsync(
+        PipeWriter output,
+        List<Outbound.OutboundCommand<TMessage>> batch,
+        CancellationToken token)
+    {
+        try
+        {
+            var flushResult = await output.FlushAsync(token).ConfigureAwait(false);
+            if (flushResult.IsCanceled)
+            {
+                FailBatch(batch, new DeviceDisconnectedException("Hardware connection closed during outbound flush."));
+                return false;
+            }
+
+            if (flushResult.IsCompleted)
+            {
+                FailBatch(batch, new DeviceDisconnectedException("Transport output pipe completed during flush."));
+                return false;
+            }
+
+            foreach (var c in batch)
+            {
+                c.NotifySent();
+                c.TrySetResult(true);
+            }
+            _healthTracker.RecordTx(batch.Count);
+            return true;
+        }
+        catch (OperationCanceledException ocex)
+        {
+            FailBatch(batch, new DeviceDisconnectedException("Hardware connection closed during outbound flush.", ocex));
+            return false;
+        }
+        catch (Exception flushEx)
+        {
+            FailBatch(batch, TranslateOutboundException(flushEx, "Transport disconnected during outbound flush."));
+            throw;
+        }
+    }
+
+    private static Exception TranslateOutboundException(Exception ex, string message) =>
+        ex is InvalidOperationException ||
+        ex is System.IO.IOException ||
+        ex.InnerException is System.Net.Sockets.SocketException ||
+        ex.InnerException is System.IO.IOException
+            ? new DeviceDisconnectedException(message, ex)
+            : ex;
+
+    private static void FailBatch(List<Outbound.OutboundCommand<TMessage>> batch, Exception error)
+    {
+        foreach (var c in batch) c.TrySetException(error);
     }
 
 }
