@@ -76,40 +76,31 @@ public sealed class FifoRequestSlotTests
         slot.End().Should().Be(FifoSlotOutcome.Completed);
     }
 
-    [Fact]
-    public async Task CallerCancellation_BeforeBegin_CompletesImmediatelyWithCanceled()
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public async Task CallerCancellation_SetsCallerCanceledAndDisarmsTimer(bool cancelBeforeBegin)
     {
         using var slot = CreateSlot(out var clock);
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        if (cancelBeforeBegin) cts.Cancel();
         slot.Begin(TimeSpan.FromSeconds(10), cts.Token);
-        slot.IsCanceled.Should().BeTrue();
-        slot.Outcome.Should().Be(FifoSlotOutcome.CallerCanceled);
-        var ex = await Assert.ThrowsAsync<OperationCanceledException>(() => slot.WaitAsync().AsTask());
-        ex.CancellationToken.Should().Be(cts.Token);
-        slot.End().Should().Be(FifoSlotOutcome.CallerCanceled);
-        clock.Advance(TimeSpan.FromSeconds(20));
-        slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
-        slot.TrySetResult("after-cancel").Should().BeTrue();
-        (await slot.WaitAsync()).Should().Be("after-cancel");
-        slot.End().Should().Be(FifoSlotOutcome.Completed);
-    }
 
-    [Fact]
-    public async Task CallerCancellation_DuringWait_SetsCallerCanceledAndDisarmsTimer()
-    {
-        using var slot = CreateSlot(out var clock);
-        using var cts = new CancellationTokenSource();
-        slot.Begin(TimeSpan.FromSeconds(10), cts.Token);
         Task<string> waitTask = slot.WaitAsync().AsTask();
-        cts.Cancel();
+        if (!cancelBeforeBegin) cts.Cancel();
+
         var ex = await Assert.ThrowsAsync<OperationCanceledException>(() => waitTask);
         ex.CancellationToken.Should().Be(cts.Token);
         slot.IsCanceled.Should().BeTrue();
         slot.IsTimedOut.Should().BeFalse();
+        slot.Outcome.Should().Be(FifoSlotOutcome.CallerCanceled);
         slot.TrySetResult("late").Should().BeFalse();
-        clock.Advance(TimeSpan.FromSeconds(15));
+        clock.Advance(TimeSpan.FromSeconds(20));
         slot.End().Should().Be(FifoSlotOutcome.CallerCanceled);
+
+        slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
+        slot.TrySetResult("after-cancel").Should().BeTrue();
+        (await slot.WaitAsync()).Should().Be("after-cancel");
+        slot.End().Should().Be(FifoSlotOutcome.Completed);
     }
 
     [Fact]
@@ -159,24 +150,36 @@ public sealed class FifoRequestSlotTests
         slot.End().Should().Be(FifoSlotOutcome.Completed);
     }
 
-    [Theory]
-    [InlineData(-2), InlineData(-1000), InlineData(4294967295)]
-    public void ValidateTimeout_And_Begin_WithInvalidMilliseconds_ThrowArgumentOutOfRange(long milliseconds)
+    public static TheoryData<TimeSpan> InvalidTimeoutCases() => new()
     {
-        var invalid = TimeSpan.FromMilliseconds(milliseconds);
+        TimeSpan.FromMilliseconds(-2),
+        TimeSpan.FromMilliseconds(-1000),
+        TimeSpan.FromMilliseconds(4294967295),
+        TimeSpan.FromTicks(-1),
+        TimeSpan.MaxValue,
+        TimeSpan.MinValue
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidTimeoutCases))]
+    public void ValidateTimeout_And_Begin_WithInvalidTimeouts_ThrowArgumentOutOfRange(TimeSpan invalid)
+    {
         using var slot = CreateSlot(out _);
         Assert.Throws<ArgumentOutOfRangeException>(() => FifoRequestSlot<string>.ValidateTimeout(invalid));
         Assert.Throws<ArgumentOutOfRangeException>(() => slot.Begin(invalid));
     }
 
-    [Fact]
-    public void ValidateTimeout_BoundaryValues_BehaveAsExpected()
+    public static TheoryData<TimeSpan> ValidTimeoutCases() => new()
     {
-        foreach (var valid in new[] { TimeSpan.Zero, Timeout.InfiniteTimeSpan, TimeSpan.FromMilliseconds(uint.MaxValue - 1) })
-            FifoRequestSlot<string>.ValidateTimeout(valid);
-        foreach (var bad in new[] { TimeSpan.FromTicks(-1), TimeSpan.MaxValue, TimeSpan.MinValue })
-            Assert.Throws<ArgumentOutOfRangeException>(() => FifoRequestSlot<string>.ValidateTimeout(bad));
-    }
+        TimeSpan.Zero,
+        Timeout.InfiniteTimeSpan,
+        TimeSpan.FromMilliseconds(uint.MaxValue - 1)
+    };
+
+    [Theory]
+    [MemberData(nameof(ValidTimeoutCases))]
+    public void ValidateTimeout_BoundaryValues_Succeed(TimeSpan valid)
+        => FifoRequestSlot<string>.ValidateTimeout(valid);
 
     [Fact]
     public async Task Dispose_WhilePending_FaultsWaiterAndRejectsSubsequentBegin()

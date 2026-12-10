@@ -2,6 +2,8 @@ namespace Kable.Tests.Cases;
 
 using System;
 using System.Buffers;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using FluentAssertions;
 using Kable.Codecs;
@@ -40,91 +42,95 @@ public class CodecAdvancedFramingTests
         return new ReadOnlySequence<byte>(first, 0, current, current.Memory.Length);
     }
 
-    [Fact]
-    public void TC_COD_01_MultiSegmentSequence_CorrectlyDecodesAndReturnsPooledArray()
+    public static IEnumerable<object[]> SingleFrameMultiSegmentCases()
+    {
+        yield return [new[] { "COMMAND_PART1_", "PART2_", "PART3\n" }, "COMMAND_PART1_PART2_PART3"];
+        yield return [new[] { "SEGMENT1_", "SEGMENT2_", "SEGMENT3\n" }, "SEGMENT1_SEGMENT2_SEGMENT3"];
+        yield return
+        [
+            "STATUS_REPORT_SAMPLE_123_OK\n".Select(c => c.ToString()).ToArray(),
+            "STATUS_REPORT_SAMPLE_123_OK"
+        ];
+        string largeString = new string('X', 8192) + "_END";
+        yield return
+        [
+            new[]
+            {
+                largeString.Substring(0, 3000),
+                largeString.Substring(3000, 3000),
+                largeString.Substring(6000) + "\n"
+            },
+            largeString
+        ];
+    }
+
+    [Theory]
+    [MemberData(nameof(SingleFrameMultiSegmentCases))]
+    public void MultiSegmentSequence_DecodesSingleMessageAndConsumesAllBytes(string[] parts, string expected)
     {
         var codec = new AsciiLineCodec(delimiter: 0x0A);
-        var sequence = CreateMultiSegmentSequence("COMMAND_PART1_", "PART2_", "PART3\n");
+        var sequence = CreateMultiSegmentSequence(parts);
 
         sequence.IsSingleSegment.Should().BeFalse();
 
         bool success = codec.TryDecode(ref sequence, out var message);
 
         success.Should().BeTrue();
-        message.Should().Be("COMMAND_PART1_PART2_PART3");
+        message.Should().Be(expected);
         sequence.Length.Should().Be(0);
     }
 
-    [Fact]
-    public void TC_COD_02_DelimiterSplitAcrossSegments_SplitsCleanly()
-    {
-        var codec = new AsciiLineCodec(delimiter: 0x0A);
-        var sequence = CreateMultiSegmentSequence("FIRST_PAYLOAD\r", "\nSECOND_PAYLOAD\r\n");
-
-        bool success1 = codec.TryDecode(ref sequence, out var msg1);
-        success1.Should().BeTrue();
-        msg1.Should().Be("FIRST_PAYLOAD");
-
-        bool success2 = codec.TryDecode(ref sequence, out var msg2);
-        success2.Should().BeTrue();
-        msg2.Should().Be("SECOND_PAYLOAD");
-        sequence.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TC_COD_06_Utf8MultibyteSplitAcrossSegments_DecodesWithoutLoss()
+    [Theory]
+    [InlineData("Data_€_Sample_Café", new[] { 4 })]
+    [InlineData("Test_Résultat_OK", new[] { 1, 2 })]
+    public void Utf8MultibyteSplitAcrossSegments_DecodesWithoutLoss(string expected, int[] splitSizes)
     {
         var codec = new AsciiLineCodec(delimiter: 0x0A, encoding: Encoding.UTF8);
+        byte[] utf8Bytes = Encoding.UTF8.GetBytes(expected + "\n");
 
-        // UTF-8 multibyte payload split across buffer segment boundaries (Euro symbol € and accented characters)
-        byte[] utf8Bytes = Encoding.UTF8.GetBytes("Data_€_Sample_Café\n");
+        int offset = 0;
+        var first = new CustomBufferSegment(utf8Bytes.AsMemory(offset, splitSizes[0]));
+        offset += splitSizes[0];
+        var current = first;
 
-        var seg1 = new CustomBufferSegment(utf8Bytes.AsMemory(0, 4));
-        var seg2 = new CustomBufferSegment(utf8Bytes.AsMemory(4, utf8Bytes.Length - 4));
-        seg1.SetNext(seg2);
-        var sequence = new ReadOnlySequence<byte>(seg1, 0, seg2, seg2.Memory.Length);
+        for (int i = 1; i < splitSizes.Length; i++)
+        {
+            var next = new CustomBufferSegment(utf8Bytes.AsMemory(offset, splitSizes[i]));
+            offset += splitSizes[i];
+            current = current.SetNext(next);
+        }
 
+        var tail = new CustomBufferSegment(utf8Bytes.AsMemory(offset, utf8Bytes.Length - offset));
+        current = current.SetNext(tail);
+
+        var sequence = new ReadOnlySequence<byte>(first, 0, current, current.Memory.Length);
         bool success = codec.TryDecode(ref sequence, out var message);
 
         success.Should().BeTrue();
-        message.Should().Be("Data_€_Sample_Café");
+        message.Should().Be(expected);
         sequence.Length.Should().Be(0);
     }
 
-    [Fact]
-    public void TC_COD_03_EmptyLinesBetweenMessages_DecodesAsEmptyString()
+    public static IEnumerable<object[]> MultiFrameDelimiterCases()
     {
-        var codec = new AsciiLineCodec(delimiter: 0x0A);
-        var sequence = CreateMultiSegmentSequence("\n", "\r\n", "VALID_LINE\n");
-
-        // First frame: empty line
-        codec.TryDecode(ref sequence, out var msg1).Should().BeTrue();
-        msg1.Should().BeEmpty();
-
-        // Second frame: empty line (\r\n)
-        codec.TryDecode(ref sequence, out var msg2).Should().BeTrue();
-        msg2.Should().BeEmpty();
-
-        // Third frame: valid message
-        codec.TryDecode(ref sequence, out var msg3).Should().BeTrue();
-        msg3.Should().Be("VALID_LINE");
-        sequence.Length.Should().Be(0);
+        yield return [new[] { "FIRST_PAYLOAD\r", "\nSECOND_PAYLOAD\r\n" }, new[] { "FIRST_PAYLOAD", "SECOND_PAYLOAD" }];
+        yield return [new[] { "\n", "\r\n", "VALID_LINE\n" }, new[] { string.Empty, string.Empty, "VALID_LINE" }];
+        yield return [new[] { "\r\n\r\n\n\nFINAL\n" }, new[] { string.Empty, string.Empty, string.Empty, string.Empty, "FINAL" }];
     }
 
-    [Fact]
-    public void TC_COD_04_LargePayload_ExceedingSingleChunk_AssemblesCorrectly()
+    [Theory]
+    [MemberData(nameof(MultiFrameDelimiterCases))]
+    public void MultiFrameSequences_DecodeAllExpectedFrames(string[] parts, string[] expectedMessages)
     {
         var codec = new AsciiLineCodec(delimiter: 0x0A);
-        string largeString = new string('X', 8192) + "_END";
-        var sequence = CreateMultiSegmentSequence(
-            largeString.Substring(0, 3000),
-            largeString.Substring(3000, 3000),
-            largeString.Substring(6000) + "\n");
+        var sequence = CreateMultiSegmentSequence(parts);
 
-        bool success = codec.TryDecode(ref sequence, out var message);
+        foreach (string expected in expectedMessages)
+        {
+            codec.TryDecode(ref sequence, out var actual).Should().BeTrue();
+            actual.Should().Be(expected);
+        }
 
-        success.Should().BeTrue();
-        message.Should().Be(largeString);
         sequence.Length.Should().Be(0);
     }
 
@@ -151,79 +157,6 @@ public class CodecAdvancedFramingTests
         Action act = () => codec.TryDecode(ref sequence, out _);
         act.Should().Throw<Kable.Exceptions.ProtocolViolationException>()
            .WithMessage("*Frame size limit exceeded*");
-    }
-
-    [Fact]
-    public void TC_COD_102_Codec_SingleByteSlidingWindow_ReassemblesCompleteMessage()
-    {
-        var codec = new AsciiLineCodec(delimiter: 0x0A);
-        string rawMessage = "STATUS_REPORT_SAMPLE_123_OK\n";
-        var parts = new string[rawMessage.Length];
-        for (int i = 0; i < rawMessage.Length; i++)
-        {
-            parts[i] = rawMessage[i].ToString();
-        }
-
-        var sequence = CreateMultiSegmentSequence(parts);
-        sequence.IsSingleSegment.Should().BeFalse();
-
-        bool success = codec.TryDecode(ref sequence, out var message);
-        success.Should().BeTrue();
-        message.Should().Be("STATUS_REPORT_SAMPLE_123_OK");
-        sequence.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TC_COD_103_Codec_ConsecutiveDelimiters_EmitsEmptyFramesWithoutException()
-    {
-        var codec = new AsciiLineCodec(delimiter: 0x0A);
-        var sequence = CreateMultiSegmentSequence("\r\n\r\n\n\nFINAL\n");
-
-        codec.TryDecode(ref sequence, out var f1).Should().BeTrue();
-        f1.Should().BeEmpty();
-
-        codec.TryDecode(ref sequence, out var f2).Should().BeTrue();
-        f2.Should().BeEmpty();
-
-        codec.TryDecode(ref sequence, out var f3).Should().BeTrue();
-        f3.Should().BeEmpty();
-
-        codec.TryDecode(ref sequence, out var f4).Should().BeTrue();
-        f4.Should().BeEmpty();
-
-        codec.TryDecode(ref sequence, out var f5).Should().BeTrue();
-        f5.Should().Be("FINAL");
-        sequence.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TC_COD_104_Codec_MultiByteUtf8SplitAcrossSegments_PreservesCharacters()
-    {
-        var codec = new AsciiLineCodec(delimiter: 0x0A, encoding: Encoding.UTF8);
-        byte[] utf8Bytes = Encoding.UTF8.GetBytes("Test_Résultat_OK\n");
-
-        var seg1 = new CustomBufferSegment(utf8Bytes.AsMemory(0, 1));
-        var seg2 = new CustomBufferSegment(utf8Bytes.AsMemory(1, 2));
-        var seg3 = new CustomBufferSegment(utf8Bytes.AsMemory(3, utf8Bytes.Length - 3));
-        seg1.SetNext(seg2).SetNext(seg3);
-
-        var sequence = new ReadOnlySequence<byte>(seg1, 0, seg3, seg3.Memory.Length);
-
-        bool success = codec.TryDecode(ref sequence, out var message);
-        success.Should().BeTrue();
-        message.Should().Be("Test_Résultat_OK");
-        sequence.Length.Should().Be(0);
-    }
-
-    [Fact]
-    public void TC_COD_105_Codec_ArrayPoolRentAndReturn_MaintainsPerfectBalance()
-    {
-        var codec = new AsciiLineCodec(delimiter: 0x0A);
-        var sequence = CreateMultiSegmentSequence("SEGMENT1_", "SEGMENT2_", "SEGMENT3\n");
-
-        bool success = codec.TryDecode(ref sequence, out var message);
-        success.Should().BeTrue();
-        message.Should().Be("SEGMENT1_SEGMENT2_SEGMENT3");
     }
 
     private sealed class BinaryLengthPrefixedCodec : IProtocolCodec<byte[]>
