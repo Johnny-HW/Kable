@@ -1,0 +1,125 @@
+# Reference 200mm SEMI E30 GEM equipment model template (U2 IDs, 12-byte clock)
+profile: Fab200mm
+modelName: KABLE-FAB200-EQ
+softwareRevision: 1.0.0
+deviceId: 1
+dialect:
+  idFormat: U2
+  clockFormat: Format12
+  s6F11RequireReply: true
+  reportDefinitionPolicy: Overwrite
+  autoInitiateS1F13: true
+  enableEnhancedRemoteCommands: false
+  enableFormattedRecipes: false
+  strictDeviceIdValidation: false
+  enableGem300: false
+  enableFdcTrace: false
+
+svids:
+  - id: 100
+    name: ChamberPressure
+    format: F8
+    units: mTorr
+    default: 0.0
+  - id: 101
+    name: ChamberTemperature
+    format: F8
+    units: C
+    default: 25.0
+  - id: 102
+    name: ActiveRecipeId
+    format: Ascii
+    units: ""
+    default: ""
+
+dvids:
+  - id: 200
+    name: LotId
+    format: Ascii
+    units: ""
+    default: ""
+  - id: 201
+    name: WaferId
+    format: Ascii
+    units: ""
+    default: ""
+  - id: 202
+    name: SlotNumber
+    format: U2
+    units: ""
+    default: 1
+
+ecids:
+  - id: 300
+    name: ProcessPressureSetpoint
+    format: F8
+    units: mTorr
+    min: 1.0
+    max: 1000.0
+    default: 50.0
+  - id: 301
+    name: MaxRetryCount
+    format: U2
+    units: count
+    min: 0
+    max: 10
+    default: 3
+
+ceids:
+  - ceid: 500
+    name: ControlStateLocal
+    enabled: true
+  - ceid: 501
+    name: ControlStateRemote
+    enabled: true
+  - ceid: 502
+    name: EquipmentOffline
+    enabled: true
+  - ceid: 503
+    name: ProcessStateChanged
+    enabled: true
+  - ceid: 510
+    name: ProcessStarted
+    enabled: true
+  - ceid: 511
+    name: ProcessCompleted
+    enabled: true
+  - ceid: 520
+    name: PressureAlarmSet
+    enabled: true
+  - ceid: 521
+    name: PressureAlarmCleared
+    enabled: true
+
+reports:
+  600: [100, 101, 102]
+  601: [200, 201, 202, 100]
+
+eventLinks:
+  510: [600, 601]
+  511: [600, 601]
+
+alarms:
+  - id: 700
+    text: ChamberOverPressure
+    code: 1
+    enabled: true
+    setEventId: 520
+    clearEventId: 521
+
+remoteCommands:
+  - name: START
+    description: Start processing loaded lot
+    parameters: [LOTID, PPID]
+  - name: STOP
+    description: Stop active process gracefully
+    parameters: []
+  - name: PP_SELECT
+    description: Select process program before start
+    parameters: [PPID]
+
+roles:
+  E30.Event.ControlStateLocal: 500
+  E30.Event.ControlStateRemote: 501
+  E30.Event.EquipmentOffline: 502
+  E30.Event.ProcessStateChanged: 503

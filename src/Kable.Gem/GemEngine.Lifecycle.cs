@@ -91,6 +91,8 @@ public sealed partial class GemEngine
             await lifetimeCts.CancelAsync().ConfigureAwait(false);
         }
 
+        Spooling.CancelActiveTransmit();
+
         if (establishTask is not null)
         {
             try
@@ -101,6 +103,8 @@ public sealed partial class GemEngine
             {
             }
         }
+
+        await Spooling.WaitForTransmitIdleAsync(CancellationToken.None).ConfigureAwait(false);
 
         lock (_lifecycleSync)
         {
@@ -134,6 +138,8 @@ public sealed partial class GemEngine
         catch (ObjectDisposedException)
         {
         }
+
+        await Spooling.DisposeAsync().ConfigureAwait(false);
 
         if (_ownsSpoolStore)
         {

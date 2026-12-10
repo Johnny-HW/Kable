@@ -33,8 +33,46 @@ internal static class SqliteSpoolSql
         VALUES (1, 0, 0, 0);
         """;
 
-    public static Task InitializeSchemaAsync(SqliteConnection conn, CancellationToken ct)
-        => ExecuteNonQueryAsync(conn, tx: null, InitSql, ct);
+    public static async Task InitializeSchemaAsync(
+        SqliteConnection conn,
+        long journalSizeLimitBytes,
+        CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(journalSizeLimitBytes);
+        string sql = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{InitSql}\nPRAGMA journal_size_limit={journalSizeLimitBytes};");
+        await ExecuteNonQueryAsync(conn, tx: null, sql, ct).ConfigureAwait(false);
+    }
+
+    public static Task CheckpointTruncateAsync(SqliteConnection conn, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(conn);
+        if (IsInMemoryConnection(conn))
+        {
+            return Task.CompletedTask;
+        }
+
+        return ExecuteNonQueryAsync(conn, tx: null, "PRAGMA wal_checkpoint(TRUNCATE);", ct);
+    }
+
+    private static bool IsInMemoryConnection(SqliteConnection conn)
+    {
+        string dataSource = conn.DataSource;
+        if (string.IsNullOrWhiteSpace(dataSource))
+        {
+            var builder = new SqliteConnectionStringBuilder(conn.ConnectionString);
+            if (builder.Mode == SqliteOpenMode.Memory)
+            {
+                return true;
+            }
+
+            dataSource = builder.DataSource;
+        }
+
+        return string.IsNullOrWhiteSpace(dataSource) ||
+               GemSpoolPathValidator.IsInMemoryPath(dataSource);
+    }
 
     public static async Task<long> CountMessagesAsync(SqliteConnection conn, DbTransaction tx, CancellationToken ct)
     {

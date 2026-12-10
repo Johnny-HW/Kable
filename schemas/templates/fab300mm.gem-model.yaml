@@ -1,0 +1,384 @@
+# Reference 300mm GEM300 equipment model template (U4 IDs, 16-byte clock, E87/E40/E94/E90/E116/E157 roles)
+profile: Fab300mm
+modelName: KABLE-FAB300-EQ
+softwareRevision: 1.0.0
+deviceId: 10
+dialect:
+  idFormat: U4
+  clockFormat: Format16
+  s6F11RequireReply: true
+  reportDefinitionPolicy: Overwrite
+  autoInitiateS1F13: true
+  enableEnhancedRemoteCommands: true
+  enableFormattedRecipes: true
+  strictDeviceIdValidation: false
+  enableGem300: true
+  enableFdcTrace: true
+
+svids:
+  - id: 70101
+    name: E87_LoadPortState
+    format: U1
+    default: 0
+  - id: 70102
+    name: E87_TransferState
+    format: U1
+    default: 0
+  - id: 70103
+    name: E87_CarrierIdStatus
+    format: U1
+    default: 0
+  - id: 70104
+    name: E87_SlotMapStatus
+    format: U1
+    default: 0
+  - id: 70105
+    name: E87_AccessMode
+    format: U1
+    default: 1
+  - id: 70106
+    name: E87_CarrierId
+    format: Ascii
+    default: ""
+  - id: 70107
+    name: E87_PortId
+    format: U1
+    default: 1
+  - id: 70108
+    name: E87_SlotMap
+    format: List
+  - id: 70109
+    name: E87_Capacity
+    format: U1
+    default: 25
+  - id: 70201
+    name: E40_ProcessJobState
+    format: U1
+    default: 0
+  - id: 70202
+    name: E40_ProcessJobId
+    format: Ascii
+    default: ""
+  - id: 70203
+    name: E40_RecipeId
+    format: Ascii
+    default: ""
+  - id: 70204
+    name: E40_MaterialList
+    format: List
+  - id: 70301
+    name: E94_ControlJobState
+    format: U1
+    default: 0
+  - id: 70302
+    name: E94_ControlJobId
+    format: Ascii
+    default: ""
+  - id: 70303
+    name: E94_CurrentControlJob
+    format: Ascii
+    default: ""
+  - id: 70304
+    name: E94_QueuedControlJobs
+    format: List
+  - id: 70401
+    name: E90_SubstrateState
+    format: U1
+    default: 0
+  - id: 70402
+    name: E90_SubstrateId
+    format: Ascii
+    default: ""
+  - id: 70403
+    name: E90_SubstrateLocation
+    format: Ascii
+    default: ""
+  - id: 70404
+    name: E90_LotId
+    format: Ascii
+    default: ""
+  - id: 70501
+    name: E116_EptState
+    format: U1
+    default: 0
+  - id: 70502
+    name: E116_PreviousEptState
+    format: U1
+    default: 0
+  - id: 70503
+    name: E116_BlockedReason
+    format: Ascii
+    default: ""
+  - id: 70504
+    name: E116_TaskName
+    format: Ascii
+    default: ""
+  - id: 70601
+    name: E157_StepId
+    format: Ascii
+    default: ""
+  - id: 70602
+    name: E157_StepName
+    format: Ascii
+    default: ""
+  - id: 70603
+    name: E157_ChamberId
+    format: Ascii
+    default: ""
+  - id: 70604
+    name: E157_RecipeStepNumber
+    format: U4
+    default: 0
+
+dvids:
+  - id: 70701
+    name: ChamberPressure
+    format: F8
+    units: mTorr
+    default: 0.0
+  - id: 70702
+    name: RfForwardPower
+    format: F8
+    units: W
+    default: 0.0
+
+ecids:
+  - id: 70801
+    name: CarrierVerifyTimeout
+    format: U4
+    units: s
+    min: 1
+    max: 300
+    default: 30
+  - id: 70802
+    name: ChamberTempSetpoint
+    format: F8
+    units: C
+    min: 20.0
+    max: 450.0
+    default: 65.0
+
+ceids:
+  - ceid: 71001
+    name: ControlStateLocal
+  - ceid: 71002
+    name: ControlStateRemote
+  - ceid: 71003
+    name: EquipmentOffline
+  - ceid: 71101
+    name: CarrierArrived
+  - ceid: 71102
+    name: CarrierRemoved
+  - ceid: 71103
+    name: CarrierIdRead
+  - ceid: 71104
+    name: CarrierIdVerified
+  - ceid: 71105
+    name: SlotMapVerified
+  - ceid: 71106
+    name: LoadPortReadyToLoad
+  - ceid: 71107
+    name: LoadPortReadyToUnload
+  - ceid: 71108
+    name: TransferBlocked
+  - ceid: 71109
+    name: PortOutOfService
+  - ceid: 71110
+    name: PortInService
+  - ceid: 71201
+    name: ProcessJobCreated
+  - ceid: 71202
+    name: ProcessJobStarted
+  - ceid: 71203
+    name: ProcessJobPaused
+  - ceid: 71204
+    name: ProcessJobResumed
+  - ceid: 71205
+    name: ProcessJobCompleted
+  - ceid: 71206
+    name: ProcessJobAborted
+  - ceid: 71207
+    name: ProcessJobStopped
+  - ceid: 71301
+    name: ControlJobCreated
+  - ceid: 71302
+    name: ControlJobSelected
+  - ceid: 71303
+    name: ControlJobStarted
+  - ceid: 71304
+    name: ControlJobPaused
+  - ceid: 71305
+    name: ControlJobResumed
+  - ceid: 71306
+    name: ControlJobCompleted
+  - ceid: 71307
+    name: ControlJobAborted
+  - ceid: 71308
+    name: ControlJobStopped
+  - ceid: 71401
+    name: SubstrateCreated
+  - ceid: 71402
+    name: SubstrateLocationChanged
+  - ceid: 71403
+    name: SubstrateProcessingStarted
+  - ceid: 71404
+    name: SubstrateProcessingCompleted
+  - ceid: 71405
+    name: SubstrateRemoved
+  - ceid: 71501
+    name: EptStateChanged
+  - ceid: 71502
+    name: EptBlocked
+  - ceid: 71503
+    name: EptUnblocked
+  - ceid: 71601
+    name: RecipeStepStarted
+  - ceid: 71602
+    name: RecipeStepCompleted
+  - ceid: 71603
+    name: ModuleProcessStarted
+  - ceid: 71604
+    name: ModuleProcessCompleted
+  - ceid: 71901
+    name: VacuumFaultSet
+  - ceid: 71902
+    name: VacuumFaultCleared
+
+reports:
+  72101: [70107, 70106, 70103, 70104]
+  72201: [70202, 70201, 70203]
+  72301: [70302, 70301, 70303]
+  72401: [70402, 70403, 70401, 70404]
+  72501: [70501, 70502, 70504, 70503]
+  72601: [70603, 70601, 70602, 70604, 70701, 70702]
+
+eventLinks:
+  71101: [72101]
+  71104: [72101]
+  71105: [72101]
+  71201: [72201]
+  71202: [72201]
+  71205: [72201]
+  71301: [72301]
+  71303: [72301]
+  71306: [72301]
+  71401: [72401]
+  71403: [72401]
+  71404: [72401]
+  71501: [72501]
+  71502: [72501]
+  71503: [72501]
+  71601: [72601]
+  71602: [72601]
+  71603: [72601]
+  71604: [72601]
+
+alarms:
+  - id: 73001
+    text: ChamberVacuumFault
+    code: 1
+    enabled: true
+    setEventId: 71901
+    clearEventId: 71902
+
+remoteCommands:
+  - name: START
+    description: Start queued control job
+    parameters: [CJID]
+  - name: ABORT
+    description: Abort active job
+    parameters: [CJID]
+
+roles:
+  E30.Event.ControlStateLocal: 71001
+  E30.Event.ControlStateRemote: 71002
+  E30.Event.EquipmentOffline: 71003
+  E87.LoadPortState: 70101
+  E87.TransferState: 70102
+  E87.CarrierIdStatus: 70103
+  E87.SlotMapStatus: 70104
+  E87.AccessMode: 70105
+  E87.CarrierId: 70106
+  E87.PortId: 70107
+  E87.SlotMap: 70108
+  E87.Capacity: 70109
+  E87.Event.CarrierArrived: 71101
+  E87.Event.CarrierRemoved: 71102
+  E87.Event.CarrierIdRead: 71103
+  E87.Event.CarrierIdVerified: 71104
+  E87.Event.SlotMapVerified: 71105
+  E87.Event.LoadPortReadyToLoad: 71106
+  E87.Event.LoadPortReadyToUnload: 71107
+  E87.Event.TransferBlocked: 71108
+  E87.Event.OutOfService: 71109
+  E87.Event.InService: 71110
+  E40.ProcessJobState: 70201
+  E40.ProcessJobId: 70202
+  E40.RecipeId: 70203
+  E40.MaterialList: 70204
+  E40.Event.ProcessJobCreated: 71201
+  E40.Event.ProcessJobStarted: 71202
+  E40.Event.ProcessJobPaused: 71203
+  E40.Event.ProcessJobResumed: 71204
+  E40.Event.ProcessJobCompleted: 71205
+  E40.Event.ProcessJobAborted: 71206
+  E40.Event.ProcessJobStopped: 71207
+  E94.ControlJobState: 70301
+  E94.ControlJobId: 70302
+  E94.CurrentControlJob: 70303
+  E94.QueuedControlJobs: 70304
+  E94.Event.ControlJobCreated: 71301
+  E94.Event.ControlJobSelected: 71302
+  E94.Event.ControlJobStarted: 71303
+  E94.Event.ControlJobPaused: 71304
+  E94.Event.ControlJobResumed: 71305
+  E94.Event.ControlJobCompleted: 71306
+  E94.Event.ControlJobAborted: 71307
+  E94.Event.ControlJobStopped: 71308
+  E90.SubstrateState: 70401
+  E90.SubstrateId: 70402
+  E90.SubstrateLocation: 70403
+  E90.LotId: 70404
+  E90.Event.SubstrateCreated: 71401
+  E90.Event.SubstrateLocationChanged: 71402
+  E90.Event.SubstrateProcessingStarted: 71403
+  E90.Event.SubstrateProcessingCompleted: 71404
+  E90.Event.SubstrateRemoved: 71405
+  E116.EptState: 70501
+  E116.PreviousEptState: 70502
+  E116.BlockedReason: 70503
+  E116.TaskName: 70504
+  E116.Event.EptStateChanged: 71501
+  E116.Event.EptBlocked: 71502
+  E116.Event.EptUnblocked: 71503
+  E157.StepId: 70601
+  E157.StepName: 70602
+  E157.ChamberId: 70603
+  E157.RecipeStepNumber: 70604
+  E157.Event.RecipeStepStarted: 71601
+  E157.Event.RecipeStepCompleted: 71602
+  E157.Event.ModuleProcessStarted: 71603
+  E157.Event.ModuleProcessCompleted: 71604
+
+gem300:
+  objectTypes:
+    - typeName: Carrier
+      attributes: [CarrierID, SlotMap]
+    - typeName: Substrate
+      attributes: [SubstrateID, SubstrateLocation]
+  loadPorts:
+    - portId: LP1
+      portNumber: 1
+      capacity: 25
+      accessMode: Auto
+    - portId: LP2
+      portNumber: 2
+      capacity: 25
+      accessMode: Auto
+  processModules:
+    - moduleId: PM1
+      name: ProcessChamber1
+      capacity: 1
+    - moduleId: PM2
+      name: ProcessChamber2
+      capacity: 1

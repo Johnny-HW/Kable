@@ -82,9 +82,9 @@ public sealed partial class GemEngine : IGemEngine
         _ownsSpoolStore = spoolStore is null;
         _timeProvider = _options.TimeProvider ?? TimeProvider.System;
         _logger = logger;
+        _options.Validate();
 
         _spoolStore = spoolStore ?? CreateDefaultSpoolStore(_options);
-        IGemRecipeStore resolvedRecipeStore = recipeStore ?? new InMemoryGemRecipeStore();
 
         Roles = new GemRoleBindingMap();
         State = new GemStateMachine(_options);
@@ -93,8 +93,8 @@ public sealed partial class GemEngine : IGemEngine
         Events = new GemEventManager(Variables, _options.Dialect);
         Alarms = new GemAlarmManager(_options.Dialect);
         Commands = new GemRemoteCommandRouter();
-        Spooling = new GemSpoolManager(_spoolStore, State, _options, TransmitSpoolRecordAsync);
-        Recipes = new GemRecipeManager(resolvedRecipeStore, _options);
+        Spooling = new GemSpoolManager(_spoolStore, State, _options, TransmitSpoolRecordAsync, _logger);
+        Recipes = new GemRecipeManager(recipeStore ?? new InMemoryGemRecipeStore(), _options);
         Terminal = new GemTerminalManager();
         Limits = new GemLimitsManager(
             vid => Variables.TryGetDefinition(

@@ -137,6 +137,7 @@ public sealed class GemSpoolManagerTests
             });
 
         Assert.Equal(expectedReplyCode, reply.GetBytes()[0]);
+        await manager.WaitForTransmitIdleAsync();
         Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
         Assert.Equal(0, (await store.GetStatsAsync()).Count);
         Assert.Equal(enqueueMessages && rsdaCode == 0 ? [10, 20] : Array.Empty<byte>(), sent);

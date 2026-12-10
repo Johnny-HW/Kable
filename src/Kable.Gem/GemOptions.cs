@@ -3,6 +3,7 @@ namespace Kable.Gem;
 using System;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Dialects;
+using Kable.Gem.Spooling;
 using Kable.Gem.States;
 
 /// <summary>
@@ -10,6 +11,8 @@ using Kable.Gem.States;
 /// </summary>
 public sealed class GemOptions
 {
+    public const long DefaultSpoolJournalSizeLimitBytes = 16L * 1024 * 1024;
+
     public string ModelName { get; set; } = "Kable.Gem";
     public string SoftwareRevision { get; set; } = "3.0.2";
     public ushort DeviceId { get; set; }
@@ -19,7 +22,36 @@ public sealed class GemOptions
     public int MaxSpoolCount { get; set; } = 10_000;
     public GemSpoolFullPolicy SpoolFullPolicy { get; set; } = GemSpoolFullPolicy.Overwrite;
     public string? SpoolDatabasePath { get; set; }
+    public long SpoolJournalSizeLimitBytes { get; set; } = DefaultSpoolJournalSizeLimitBytes;
     public TimeProvider? TimeProvider { get; set; }
     public GemDialectOptions Dialect { get; set; } = new();
     public bool RegisterDevelopmentDefaults { get; set; } = true;
+
+    /// <summary>
+    /// Validates option bounds and local filesystem constraints for SQLite WAL spooling.
+    /// </summary>
+    public void Validate()
+        => ValidateValues(MaxSpoolCount, MaxSpoolTransmit, SpoolJournalSizeLimitBytes, SpoolFullPolicy, SpoolDatabasePath);
+
+    private static void ValidateValues(
+        int maxSpoolCount,
+        int maxSpoolTransmit,
+        long spoolJournalSizeLimitBytes,
+        GemSpoolFullPolicy spoolFullPolicy,
+        string? spoolDatabasePath)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxSpoolCount, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxSpoolTransmit);
+        ArgumentOutOfRangeException.ThrowIfNegative(spoolJournalSizeLimitBytes);
+
+        if (!Enum.IsDefined(spoolFullPolicy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(spoolFullPolicy), spoolFullPolicy, "Unsupported spool full policy.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(spoolDatabasePath))
+        {
+            GemSpoolPathValidator.ValidateLocalPath(spoolDatabasePath);
+        }
+    }
 }

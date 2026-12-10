@@ -1,18 +1,23 @@
 namespace Kable.Gem.Spooling;
 
 using System;
-using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Gem.Abstractions;
 using Kable.Gem.States;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// SEMI E30 message spooling manager supporting S2F43/44 stream/function filtering and S6F23/24 transmit/purge.
 /// </summary>
-public sealed class GemSpoolManager
+[SuppressMessage(
+    "IDisposableAnalyzers.Correctness",
+    "IDISP006:Implement IDisposable",
+    Justification = "GemSpoolManager implements IAsyncDisposable and releases managed transmitter asynchronously.")]
+public sealed class GemSpoolManager : IAsyncDisposable
 {
     public const byte RspackOk = GemSpoolFilter.RspackOk;
     public const byte RspackRejected = GemSpoolFilter.RspackRejected;
@@ -22,26 +27,34 @@ public sealed class GemSpoolManager
     public const byte RsdaBusy = 1;
     public const byte RsdaEmpty = 2;
 
-    private const int DefaultPeekBatchSize = 64;
-
     private readonly IGemSpoolStore _store;
     private readonly GemStateMachine _stateMachine;
     private readonly GemOptions _options;
     private readonly Func<GemSpoolRecord, CancellationToken, Task<bool>>? _transmitHandler;
     private readonly GemSpoolFilter _filter = new();
-    private int _transferBusy;
+    private readonly GemSpoolTransmitter _transmitter;
 
     public GemSpoolManager(
         IGemSpoolStore store,
         GemStateMachine stateMachine,
         GemOptions? options = null,
-        Func<GemSpoolRecord, CancellationToken, Task<bool>>? transmitHandler = null)
+        Func<GemSpoolRecord, CancellationToken, Task<bool>>? transmitHandler = null,
+        ILogger? logger = null,
+        Action<Exception>? onTransmitError = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
         _options = options ?? new GemOptions();
         _transmitHandler = transmitHandler;
+        _transmitter = new GemSpoolTransmitter(_store, _stateMachine, logger, onTransmitError);
     }
+
+    public Task ActiveTransmitTask => _transmitter.ActiveTransmitTask;
+
+    public Task WaitForTransmitIdleAsync(CancellationToken ct = default)
+        => _transmitter.WaitForIdleAsync(ct);
+
+    public void CancelActiveTransmit() => _transmitter.CancelActive();
 
     public async Task<GemSpoolStats> InitializeAsync(CancellationToken ct = default)
     {
@@ -101,98 +114,37 @@ public sealed class GemSpoolManager
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(sender);
-        if (Interlocked.CompareExchange(ref _transferBusy, 1, 0) != 0)
+        _transmitter.ThrowIfDisposed();
+        if (!_transmitter.TryAcquireBusy())
         {
             throw new InvalidOperationException("A spool transmit or purge operation is already in progress.");
         }
 
-        int transmitted = 0;
         try
         {
-            GemSpoolStats initial = await _store.GetStatsAsync(ct).ConfigureAwait(false);
-            if (initial.Count == 0)
-            {
-                _stateMachine.SetSpoolState(GemSpoolState.Inactive, "SpoolEmpty");
-                return 0;
-            }
-
-            _stateMachine.SetSpoolState(GemSpoolState.Transmit, "TransmitSpool");
-
-            while (maxTransmit == 0 || transmitted < maxTransmit)
-            {
-                int batchLimit = maxTransmit == 0
-                    ? DefaultPeekBatchSize
-                    : (int)Math.Min((uint)DefaultPeekBatchSize, maxTransmit - (uint)transmitted);
-
-                IReadOnlyList<GemSpoolRecord> batch = await _store.PeekBatchAsync(batchLimit, ct).ConfigureAwait(false);
-                if (batch.Count == 0)
-                {
-                    break;
-                }
-
-                long lastSentId = 0;
-                bool stopped = false;
-                for (int i = 0; i < batch.Count; i++)
-                {
-                    GemSpoolRecord record = batch[i];
-                    if (!await sender(record, ct).ConfigureAwait(false))
-                    {
-                        stopped = true;
-                        break;
-                    }
-
-                    lastSentId = record.SequenceId;
-                    transmitted++;
-                }
-
-                if (lastSentId > 0)
-                {
-                    await _store.DeleteUpToAsync(lastSentId, ct).ConfigureAwait(false);
-                }
-
-                if (stopped)
-                {
-                    break;
-                }
-            }
-
-            GemSpoolStats remaining = await _store.GetStatsAsync(ct).ConfigureAwait(false);
-            _stateMachine.SetSpoolState(
-                remaining.Count == 0 ? GemSpoolState.Inactive : GemSpoolState.Active,
-                remaining.Count == 0 ? "SpoolTransmitted" : "SpoolTransmitPartial");
-            return transmitted;
-        }
-        catch
-        {
-            if (_stateMachine.SpoolState == GemSpoolState.Transmit)
-            {
-                _stateMachine.SetSpoolState(GemSpoolState.Active, "SpoolTransmitInterrupted");
-            }
-
-            throw;
+            return await _transmitter.TransmitCoreAsync(sender, maxTransmit, ct).ConfigureAwait(false);
         }
         finally
         {
-            Interlocked.Exchange(ref _transferBusy, 0);
+            _transmitter.ReleaseBusy();
         }
     }
 
     public async Task PurgeSpoolAsync(CancellationToken ct = default)
     {
-        if (Interlocked.CompareExchange(ref _transferBusy, 1, 0) != 0)
+        _transmitter.ThrowIfDisposed();
+        if (!_transmitter.TryAcquireBusy())
         {
             throw new InvalidOperationException("A spool transmit or purge operation is already in progress.");
         }
 
         try
         {
-            _stateMachine.SetSpoolState(GemSpoolState.Purge, "PurgeSpool");
-            await _store.PurgeAsync(ct).ConfigureAwait(false);
-            _stateMachine.SetSpoolState(GemSpoolState.Inactive, "SpoolPurged");
+            await _transmitter.PurgeCoreAsync(ct).ConfigureAwait(false);
         }
         finally
         {
-            Interlocked.Exchange(ref _transferBusy, 0);
+            _transmitter.ReleaseBusy();
         }
     }
 
@@ -204,41 +156,51 @@ public sealed class GemSpoolManager
         Func<GemSpoolRecord, CancellationToken, Task<bool>>? sender,
         CancellationToken ct = default)
     {
+        _transmitter.ThrowIfDisposed();
         byte rsdc = GemSpoolFilter.ReadU1OrBinaryByte(requestBody, "RSDC");
         if (rsdc > 1)
         {
             throw new FormatException($"Unsupported S6F23 RSDC value: {rsdc}.");
         }
 
-        if (Volatile.Read(ref _transferBusy) != 0)
+        if (!_transmitter.TryAcquireBusy())
         {
             return SecsItem.B(RsdaBusy);
         }
 
-        GemSpoolStats stats = await _store.GetStatsAsync(ct).ConfigureAwait(false);
-        if (stats.Count == 0)
+        bool ownershipTransferred = false;
+        try
         {
-            _stateMachine.SetSpoolState(GemSpoolState.Inactive, "SpoolEmpty");
-            return SecsItem.B(RsdaEmpty);
-        }
+            GemSpoolStats stats = await _store.GetStatsAsync(ct).ConfigureAwait(false);
+            if (stats.Count == 0)
+            {
+                _stateMachine.SetSpoolState(GemSpoolState.Inactive, "SpoolEmpty");
+                return SecsItem.B(RsdaEmpty);
+            }
 
-        if (rsdc == 1)
-        {
-            await PurgeSpoolAsync(ct).ConfigureAwait(false);
+            if (rsdc == 1)
+            {
+                await _transmitter.PurgeCoreAsync(ct).ConfigureAwait(false);
+                return SecsItem.B(RsdaOk);
+            }
+
+            _stateMachine.SetSpoolState(GemSpoolState.Transmit, "S6F23");
+            if (sender is not null)
+            {
+                uint maxTx = _options.MaxSpoolTransmit > 0 ? (uint)_options.MaxSpoolTransmit : 0u;
+                _transmitter.StartBackground(sender, maxTx);
+                ownershipTransferred = true;
+            }
+
             return SecsItem.B(RsdaOk);
         }
-
-        if (sender != null)
+        finally
         {
-            uint maxTx = _options.MaxSpoolTransmit > 0 ? (uint)_options.MaxSpoolTransmit : 0u;
-            await TransmitSpoolAsync(sender, maxTx, ct).ConfigureAwait(false);
+            if (!ownershipTransferred)
+            {
+                _transmitter.ReleaseBusy();
+            }
         }
-        else
-        {
-            _stateMachine.SetSpoolState(GemSpoolState.Transmit, "S6F23");
-        }
-
-        return SecsItem.B(RsdaOk);
     }
 
     public async Task<SecsItem?> HandleS6F23Async(HsmsMessage message, CancellationToken ct = default)
@@ -246,4 +208,6 @@ public sealed class GemSpoolManager
         ArgumentNullException.ThrowIfNull(message);
         return await HandleS6F23Async(message.DecodeBody(), ct).ConfigureAwait(false);
     }
+
+    public ValueTask DisposeAsync() => _transmitter.DisposeAsync();
 }

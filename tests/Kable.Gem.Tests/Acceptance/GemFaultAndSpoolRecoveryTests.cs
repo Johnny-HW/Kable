@@ -123,11 +123,17 @@ public sealed class GemFaultAndSpoolRecoveryTests
             // While spool is active, newly fired events also preserve FIFO order behind persisted rows
             Assert.Equal((byte)0, await host2.PurgeOrTransmitSpoolAsync(0));
             await doneTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await engine2.Spooling.WaitForTransmitIdleAsync();
 
             Assert.Equal(
                 ["S6F11:1000:1", "S5F1:500:SET", "S6F11:1000:2", "S5F1:500:CLR"],
                 receivedOrder);
             Assert.Equal(GemSpoolState.Inactive, engine2.State.SpoolState);
+            string walPath = dbPath + "-wal";
+            if (File.Exists(walPath))
+            {
+                Assert.Equal(0L, new FileInfo(walPath).Length);
+            }
             _ = port;
         }
         finally

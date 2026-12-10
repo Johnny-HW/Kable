@@ -3,7 +3,6 @@ namespace Kable.Gem.Spooling;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
@@ -16,6 +15,8 @@ using Microsoft.Data.Sqlite;
 /// </summary>
 public sealed class SqliteGemSpoolStore : IGemSpoolStore
 {
+    public const long DefaultJournalSizeLimitBytes = GemOptions.DefaultSpoolJournalSizeLimitBytes;
+
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SqliteConnection _connection;
     private readonly bool _ownsConnection;
@@ -23,16 +24,17 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
     private readonly int _maxSpoolCount;
     private readonly GemSpoolFullPolicy _fullPolicy;
     private readonly TimeProvider _timeProvider;
+    private readonly long _journalSizeLimitBytes;
     private bool _initialized;
     private bool _disposed;
 
     public SqliteGemSpoolStore(GemOptions options)
         : this(
-            (options ?? throw new ArgumentNullException(nameof(options))).SpoolDatabasePath
-                ?? throw new ArgumentException("SpoolDatabasePath must be configured.", nameof(options)),
-            options.MaxSpoolCount,
+            ValidateOptionsAndGetPath(options),
+            options!.MaxSpoolCount,
             options.SpoolFullPolicy,
-            options.TimeProvider)
+            options.TimeProvider,
+            options.SpoolJournalSizeLimitBytes)
     {
     }
 
@@ -40,17 +42,16 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
         string databasePath,
         int maxSpoolCount = 10_000,
         GemSpoolFullPolicy fullPolicy = GemSpoolFullPolicy.Overwrite,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        long journalSizeLimitBytes = DefaultJournalSizeLimitBytes)
         : this(
-            new SqliteConnection(SqliteSpoolSql.BuildConnectionString(
-                !string.IsNullOrWhiteSpace(databasePath)
-                    ? databasePath
-                    : throw new ArgumentException("Database path cannot be null or whitespace.", nameof(databasePath)))),
+            CreateValidatedConnection(databasePath),
             ownsConnection: true,
             databasePath,
             maxSpoolCount,
             fullPolicy,
-            timeProvider)
+            timeProvider,
+            journalSizeLimitBytes)
     {
     }
 
@@ -59,7 +60,8 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
         bool ownsConnection = true,
         int maxSpoolCount = 10_000,
         GemSpoolFullPolicy fullPolicy = GemSpoolFullPolicy.Overwrite,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        long journalSizeLimitBytes = DefaultJournalSizeLimitBytes)
         : this(
             (connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory)))()
                 ?? throw new InvalidOperationException("SqliteConnection factory returned null."),
@@ -67,7 +69,8 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
             databasePath: null,
             maxSpoolCount,
             fullPolicy,
-            timeProvider)
+            timeProvider,
+            journalSizeLimitBytes)
     {
     }
 
@@ -77,12 +80,19 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
         string? databasePath,
         int maxSpoolCount,
         GemSpoolFullPolicy fullPolicy,
-        TimeProvider? timeProvider)
+        TimeProvider? timeProvider,
+        long journalSizeLimitBytes)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSpoolCount, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(journalSizeLimitBytes);
         if (!Enum.IsDefined(fullPolicy))
         {
             throw new ArgumentOutOfRangeException(nameof(fullPolicy), fullPolicy, "Unsupported spool full policy.");
+        }
+
+        if (databasePath is null && !string.IsNullOrWhiteSpace(connection.DataSource))
+        {
+            GemSpoolPathValidator.ValidateLocalPath(connection.DataSource);
         }
 
         _connection = connection;
@@ -91,6 +101,7 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
         _maxSpoolCount = maxSpoolCount;
         _fullPolicy = fullPolicy;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _journalSizeLimitBytes = journalSizeLimitBytes;
     }
 
     public Task<bool> EnqueueAsync(
@@ -101,54 +112,18 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
         CancellationToken ct = default)
     {
         byte[] payload = body.IsEmpty ? Array.Empty<byte>() : body.ToArray();
-        return RunGatedAsync(async token =>
-        {
-            DbTransaction tx = await _connection.BeginTransactionAsync(token).ConfigureAwait(false);
-            await using (tx.ConfigureAwait(false))
-            {
-                long count = await SqliteSpoolSql.CountMessagesAsync(_connection, tx, token).ConfigureAwait(false);
-                if (count >= _maxSpoolCount)
-                {
-                    if (_fullPolicy == GemSpoolFullPolicy.DiscardNew)
-                    {
-                        await SqliteSpoolSql.ExecuteNonQueryAsync(
-                            _connection,
-                            tx,
-                            "UPDATE SpoolMetadata SET TotalDropped = TotalDropped + 1 WHERE Id = 1;",
-                            token).ConfigureAwait(false);
-                        await tx.CommitAsync(token).ConfigureAwait(false);
-                        return false;
-                    }
-
-                    int evicted = await SqliteSpoolSql.DeleteOldestAsync(
-                        _connection,
-                        tx,
-                        count - _maxSpoolCount + 1,
-                        token).ConfigureAwait(false);
-                    if (evicted > 0)
-                    {
-                        await SqliteSpoolSql.IncrementCounterAsync(
-                            _connection,
-                            tx,
-                            "UPDATE SpoolMetadata SET TotalDropped = TotalDropped + @delta WHERE Id = 1;",
-                            evicted,
-                            token).ConfigureAwait(false);
-                    }
-                }
-
-                long ticks = _timeProvider.GetUtcNow().UtcTicks;
-                await SqliteSpoolSql.InsertMessageAsync(_connection, tx, stream, function, replyExpected, payload, ticks, token)
-                    .ConfigureAwait(false);
-                await SqliteSpoolSql.ExecuteNonQueryAsync(
-                    _connection,
-                    tx,
-                    "UPDATE SpoolMetadata SET TotalEnqueued = TotalEnqueued + 1 WHERE Id = 1;",
-                    token).ConfigureAwait(false);
-
-                await tx.CommitAsync(token).ConfigureAwait(false);
-                return true;
-            }
-        }, ct);
+        return RunGatedAsync(
+            token => SqliteSpoolTransactions.EnqueueWithPolicyAsync(
+                _connection,
+                stream,
+                function,
+                replyExpected,
+                payload,
+                _maxSpoolCount,
+                _fullPolicy,
+                _timeProvider.GetUtcNow().UtcTicks,
+                token),
+            ct);
     }
 
     public Task<IReadOnlyList<GemSpoolRecord>> PeekBatchAsync(int maxCount, CancellationToken ct = default)
@@ -166,35 +141,23 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
     }
 
     public Task DeleteUpToAsync(long maxSequenceId, CancellationToken ct = default)
-        => RunGatedAsync(async token =>
-        {
-            DbTransaction tx = await _connection.BeginTransactionAsync(token).ConfigureAwait(false);
-            await using (tx.ConfigureAwait(false))
+        => RunGatedAsync(
+            async token =>
             {
-                int deleted = await SqliteSpoolSql.DeleteUpToAsync(_connection, tx, maxSequenceId, token).ConfigureAwait(false);
-                if (deleted > 0)
-                {
-                    await SqliteSpoolSql.IncrementCounterAsync(
-                        _connection,
-                        tx,
-                        "UPDATE SpoolMetadata SET TotalTransmitted = TotalTransmitted + @delta WHERE Id = 1;",
-                        deleted,
-                        token).ConfigureAwait(false);
-                }
-
-                await tx.CommitAsync(token).ConfigureAwait(false);
-            }
-
-            return true;
-        }, ct);
+                await SqliteSpoolTransactions.DeleteUpToAndCheckpointAsync(_connection, maxSequenceId, token)
+                    .ConfigureAwait(false);
+                return true;
+            },
+            ct);
 
     public Task PurgeAsync(CancellationToken ct = default)
-        => RunGatedAsync(async token =>
-        {
-            await SqliteSpoolSql.ExecuteNonQueryAsync(_connection, tx: null, "DELETE FROM SpoolMessages;", token)
-                .ConfigureAwait(false);
-            return true;
-        }, ct);
+        => RunGatedAsync(
+            async token =>
+            {
+                await SqliteSpoolTransactions.PurgeAndCheckpointAsync(_connection, token).ConfigureAwait(false);
+                return true;
+            },
+            ct);
 
     public Task<GemSpoolStats> GetStatsAsync(CancellationToken ct = default)
         => RunGatedAsync(token => SqliteSpoolSql.ReadStatsAsync(_connection, token), ct);
@@ -255,8 +218,7 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
         }
 
         if (!string.IsNullOrWhiteSpace(_databasePath) &&
-            !string.Equals(_databasePath, ":memory:", StringComparison.OrdinalIgnoreCase) &&
-            !_databasePath.StartsWith("file::memory:", StringComparison.OrdinalIgnoreCase))
+            !GemSpoolPathValidator.IsInMemoryPath(_databasePath))
         {
             string? directory = Path.GetDirectoryName(Path.GetFullPath(_databasePath));
             if (!string.IsNullOrEmpty(directory))
@@ -270,7 +232,21 @@ public sealed class SqliteGemSpoolStore : IGemSpoolStore
             await _connection.OpenAsync(ct).ConfigureAwait(false);
         }
 
-        await SqliteSpoolSql.InitializeSchemaAsync(_connection, ct).ConfigureAwait(false);
+        await SqliteSpoolSql.InitializeSchemaAsync(_connection, _journalSizeLimitBytes, ct).ConfigureAwait(false);
         _initialized = true;
+    }
+
+    private static string ValidateOptionsAndGetPath(GemOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        return options.SpoolDatabasePath
+               ?? throw new ArgumentException("SpoolDatabasePath must be configured.", nameof(options));
+    }
+
+    private static SqliteConnection CreateValidatedConnection(string databasePath)
+    {
+        GemSpoolPathValidator.ValidateLocalPath(databasePath);
+        return new SqliteConnection(SqliteSpoolSql.BuildConnectionString(databasePath));
     }
 }

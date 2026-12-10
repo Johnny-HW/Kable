@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kable.dev/schemas/gem-model.schema.json",
+  "title": "Kable Declarative GEM / GEM300 Equipment Model",
+  "description": "Schema for Kable gem-model.yaml equipment models (SEMI E30 / E39 / E40 / E87 / E90 / E94 / E116 / E157).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "profile": {
+      "type": "string",
+      "enum": ["Fab200mm", "Fab300mm"],
+      "description": "Baseline equipment fab profile preset."
+    },
+    "modelName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Equipment MDLN reported in S1F2/S1F14."
+    },
+    "softwareRevision": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Equipment SOFTREV reported in S1F2/S1F14."
+    },
+    "deviceId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "HSMS/SECS-II Device ID (Session ID)."
+    },
+    "dialect": {
+      "$ref": "#/$defs/dialectOverride"
+    },
+    "svids": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/variableDefinition" },
+      "description": "Status Variable (SVID) definitions."
+    },
+    "dvids": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/variableDefinition" },
+      "description": "Data Variable (DVID) definitions."
+    },
+    "ecids": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ecidDefinition" },
+      "description": "Equipment Constant (ECID) definitions."
+    },
+    "ceids": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/eventDefinition" },
+      "description": "Collection Event (CEID) definitions."
+    },
+    "reports": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/gemId" }
+          }
+        },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/reportDefinition" }
+        }
+      ],
+      "description": "Data Report (RPTID -> VIDs) definitions."
+    },
+    "eventLinks": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/gemId" }
+          }
+        },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/eventLinkDefinition" }
+        }
+      ],
+      "description": "Collection Event to Report links (CEID -> RPTIDs)."
+    },
+    "alarms": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/alarmDefinition" },
+      "description": "Alarm (ALID) definitions."
+    },
+    "remoteCommands": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/remoteCommandDefinition" },
+      "description": "Supported host remote commands (S2F41 / S2F49)."
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/gemId" },
+      "description": "Semantic role bindings (GemSemanticRoles key -> VID or CEID)."
+    },
+    "gem300": {
+      "$ref": "#/$defs/gem300Metadata"
+    }
+  },
+  "$defs": {
+    "gemId": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
+    },
+    "secsItemFormat": {
+      "type": "string",
+      "enum": [
+        "List", "L",
+        "Binary", "B",
+        "Boolean", "Bool",
+        "Ascii", "A",
+        "Jis8", "J",
+        "I8", "I1", "I2", "I4",
+        "F8", "F4",
+        "U8", "U1", "U2", "U4"
+      ]
+    },
+    "secsValue": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "integer", "minimum": 0, "maximum": 255 },
+              { "type": "string", "pattern": "^0[xX][0-9a-fA-F]{1,2}$" }
+            ]
+          }
+        }
+      ]
+    },
+    "dialectOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idFormat": {
+          "type": "string",
+          "enum": ["U4", "U2", "Ascii"]
+        },
+        "clockFormat": {
+          "type": "string",
+          "enum": ["Format12", "Format16"]
+        },
+        "s6F11RequireReply": { "type": "boolean" },
+        "reportDefinitionPolicy": {
+          "type": "string",
+          "enum": ["Overwrite", "Merge"]
+        },
+        "autoInitiateS1F13": { "type": "boolean" },
+        "enableEnhancedRemoteCommands": { "type": "boolean" },
+        "enableFormattedRecipes": { "type": "boolean" },
+        "strictDeviceIdValidation": { "type": "boolean" },
+        "enableGem300": { "type": "boolean" },
+        "enableFdcTrace": { "type": "boolean" }
+      }
+    },
+    "variableDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/gemId" },
+        "name": { "type": "string", "minLength": 1 },
+        "format": { "$ref": "#/$defs/secsItemFormat" },
+        "units": { "type": "string" },
+        "default": { "$ref": "#/$defs/secsValue" },
+        "defaultValue": { "$ref": "#/$defs/secsValue" }
+      }
+    },
+    "ecidDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/gemId" },
+        "name": { "type": "string", "minLength": 1 },
+        "format": { "$ref": "#/$defs/secsItemFormat" },
+        "units": { "type": "string" },
+        "default": { "$ref": "#/$defs/secsValue" },
+        "defaultValue": { "$ref": "#/$defs/secsValue" },
+        "min": { "$ref": "#/$defs/secsValue" },
+        "minValue": { "$ref": "#/$defs/secsValue" },
+        "max": { "$ref": "#/$defs/secsValue" },
+        "maxValue": { "$ref": "#/$defs/secsValue" }
+      }
+    },
+    "eventDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "anyOf": [
+        { "required": ["ceid"] },
+        { "required": ["id"] }
+      ],
+      "properties": {
+        "ceid": { "$ref": "#/$defs/gemId" },
+        "id": { "$ref": "#/$defs/gemId" },
+        "name": { "type": "string", "minLength": 1 },
+        "enabled": { "type": "boolean" },
+        "enabledByDefault": { "type": "boolean" }
+      }
+    },
+    "reportDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["rptid"] },
+        { "required": ["id"] }
+      ],
+      "properties": {
+        "rptid": { "$ref": "#/$defs/gemId" },
+        "id": { "$ref": "#/$defs/gemId" },
+        "vids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gemId" }
+        },
+        "variableIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gemId" }
+        }
+      }
+    },
+    "eventLinkDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["ceid"] },
+        { "required": ["id"] }
+      ],
+      "properties": {
+        "ceid": { "$ref": "#/$defs/gemId" },
+        "id": { "$ref": "#/$defs/gemId" },
+        "rptids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gemId" }
+        },
+        "reportIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gemId" }
+        }
+      }
+    },
+    "alarmDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["id"] },
+        { "required": ["alid"] }
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/gemId" },
+        "alid": { "$ref": "#/$defs/gemId" },
+        "text": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "code": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0, "maximum": 255 },
+            { "type": "string", "pattern": "^0[xX][0-9a-fA-F]{1,2}$" }
+          ]
+        },
+        "enabled": { "type": "boolean" },
+        "enabledByDefault": { "type": "boolean" },
+        "setEventId": { "$ref": "#/$defs/gemId" },
+        "clearEventId": { "$ref": "#/$defs/gemId" }
+      }
+    },
+    "remoteCommandDefinition": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "anyOf": [
+            { "required": ["name"] },
+            { "required": ["command"] }
+          ],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "command": { "type": "string", "minLength": 1 },
+            "description": { "type": "string" },
+            "parameters": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "gem300Metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "objectTypes": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "anyOf": [
+                  { "required": ["typeName"] },
+                  { "required": ["name"] }
+                ],
+                "properties": {
+                  "typeName": { "type": "string", "minLength": 1 },
+                  "name": { "type": "string", "minLength": 1 },
+                  "attributes": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "loadPorts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "anyOf": [
+              { "required": ["portId"] },
+              { "required": ["id"] }
+            ],
+            "properties": {
+              "portId": { "type": "string", "minLength": 1 },
+              "id": { "type": "string", "minLength": 1 },
+              "portNumber": { "type": "integer", "minimum": 1, "maximum": 255 },
+              "capacity": { "type": "integer", "minimum": 1 },
+              "accessMode": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "processModules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "anyOf": [
+              { "required": ["moduleId"] },
+              { "required": ["id"] }
+            ],
+            "properties": {
+              "moduleId": { "type": "string", "minLength": 1 },
+              "id": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" },
+              "capacity": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}
