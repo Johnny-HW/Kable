@@ -68,7 +68,7 @@ public sealed partial class HsmsServer
             primary.Header.SystemBytes,
             body);
 
-        await SendToSessionAsync(session, reply, ct);
+        await SendToSessionAsync(session, reply, ct).ConfigureAwait(false);
     }
 
     public Task SendS9ErrorAsync(HsmsMessage offendingPrimary, byte s9Function, CancellationToken ct = default)
@@ -91,7 +91,7 @@ public sealed partial class HsmsServer
         }
 
         var s9 = HsmsMessage.CreateS9Error(_options.SessionId, s9Function, offendingHeader, NextSystemBytes());
-        await SendToSessionAsync(session, s9, ct);
+        await SendToSessionAsync(session, s9, ct).ConfigureAwait(false);
     }
 
     private async Task<HsmsMessage?> SendPrimaryCoreAsync(
@@ -107,7 +107,7 @@ public sealed partial class HsmsServer
 
         if (!replyExpected)
         {
-            await SendToSessionAsync(state.Session, request, ct);
+            await SendToSessionAsync(state.Session, request, ct).ConfigureAwait(false);
             return null;
         }
 
@@ -119,7 +119,7 @@ public sealed partial class HsmsServer
 
         try
         {
-            await SendToSessionAsync(state.Session, request, ct);
+            await SendToSessionAsync(state.Session, request, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -127,7 +127,7 @@ public sealed partial class HsmsServer
             throw;
         }
 
-        return await AwaitPendingReplyAsync(state, systemBytes, tcs, stream, function, ct);
+        return await AwaitPendingReplyAsync(state, systemBytes, tcs, stream, function, ct).ConfigureAwait(false);
     }
 
     private async Task<HsmsMessage> AwaitPendingReplyAsync(
@@ -153,7 +153,7 @@ public sealed partial class HsmsServer
             TimeSpan timeout = _options.T3ReplyTimeout;
             if (timeout <= TimeSpan.Zero)
             {
-                return await tcs.Task;
+                return await tcs.Task.ConfigureAwait(false);
             }
 
             var timer = _timeProvider.CreateTimer(
@@ -171,16 +171,16 @@ public sealed partial class HsmsServer
 
             try
             {
-                return await tcs.Task;
+                return await tcs.Task.ConfigureAwait(false);
             }
             finally
             {
-                await timer.DisposeAsync();
+                await timer.DisposeAsync().ConfigureAwait(false);
             }
         }
         finally
         {
-            await ctr.DisposeAsync();
+            await ctr.DisposeAsync().ConfigureAwait(false);
             state.TryRemovePending(systemBytes, tcs);
         }
     }
@@ -220,7 +220,7 @@ public sealed partial class HsmsServer
     {
         try
         {
-            await session.SendAsync(message, ct);
+            await session.SendAsync(message, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
         {
@@ -248,7 +248,7 @@ public sealed partial class HsmsServer
         if (_options.AutoRejectUnexpected && session.IsConnected)
         {
             var reject = HsmsMessage.CreateRejectRequest(headerByte2, reasonCode, offendingHeader.SystemBytes, offendingHeader.SessionId);
-            await session.SendAsync(reject, ct);
+            await session.SendAsync(reject, ct).ConfigureAwait(false);
         }
 
         NotifyProtocolError(kind, errorMessage, offendingHeader, reasonCode);
