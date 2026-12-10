@@ -112,10 +112,11 @@ public sealed class S7FaultRegressionTests
         await using var context = new FaultInjectionConnectionContext(blackhole);
         await using var responder = new S7FaultResponder(context);
         await using var session = new KableSession<S7Frame>(new FaultInjectionConnectionFactory(context), new S7Codec());
-        var options = S7Options.ForCpu(S7CpuType.S7_1200, "127.0.0.1", timeout: TimeSpan.FromMilliseconds(90));
+        var options = S7Options.ForCpu(S7CpuType.S7_1200, "127.0.0.1", timeout: TimeSpan.FromSeconds(2));
         await using var client = new S7Client(session, options);
 
         await client.ConnectAsync();
+        client.DefaultTimeout = TimeSpan.FromMilliseconds(90);
 
         await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("DB1.DBB0", 4));
         Assert.True(blackhole.BlackholeTriggered);
@@ -147,10 +148,11 @@ public sealed class S7FaultRegressionTests
         await using var context = new FaultInjectionConnectionContext(late);
         await using var responder = new S7FaultResponder(context);
         await using var session = new KableSession<S7Frame>(new FaultInjectionConnectionFactory(context), new S7Codec());
-        var options = S7Options.ForCpu(S7CpuType.S7_400, "127.0.0.1", timeout: TimeSpan.FromMilliseconds(60));
+        var options = S7Options.ForCpu(S7CpuType.S7_400, "127.0.0.1", timeout: TimeSpan.FromSeconds(2));
         await using var client = new S7Client(session, options);
 
         await client.ConnectAsync();
+        client.DefaultTimeout = TimeSpan.FromMilliseconds(60);
 
         await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("DB1.DBB0", 4));
         Assert.Equal(1, late.DelayedCount);

@@ -23,7 +23,7 @@ public sealed partial class S7Client : IS7Client
     private bool _handshakeComplete;
     private ushort _negotiatedPduSize;
     private ushort _negotiatedMaxAmqCalling;
-    private SemaphoreSlim? _amqGate;
+    private S7AmqGate? _amqGate;
     private int _nextPduRef;
 
     public bool IsConnected => _lifecycle.IsConnected && _handshakeComplete;
@@ -87,8 +87,9 @@ public sealed partial class S7Client : IS7Client
 
                 _negotiatedPduSize = negotiated.PduSize;
                 _negotiatedMaxAmqCalling = Math.Max((ushort)1, negotiated.MaxAmqCalling);
-                var newGate = new SemaphoreSlim(_negotiatedMaxAmqCalling, _negotiatedMaxAmqCalling);
-                Interlocked.Exchange(ref _amqGate, newGate)?.Dispose();
+                var newGate = new S7AmqGate(_negotiatedMaxAmqCalling);
+                Interlocked.Exchange(ref _amqGate, newGate)?.FailAll(
+                    new DeviceDisconnectedException("S7 session was reinitialized."));
                 _handshakeComplete = true;
                 if (_logger is not null)
                 {
@@ -120,7 +121,8 @@ public sealed partial class S7Client : IS7Client
         _handshakeComplete = false;
         _negotiatedPduSize = 0;
         _negotiatedMaxAmqCalling = 0;
-        Interlocked.Exchange(ref _amqGate, null)?.Dispose();
+        Interlocked.Exchange(ref _amqGate, null)?.FailAll(
+            new DeviceDisconnectedException("S7 session disconnected while waiting for AMQ concurrency slot."));
     }
 
     private async Task<S7Frame> SendS7RequestAsync(
@@ -134,29 +136,14 @@ public sealed partial class S7Client : IS7Client
             return await session.RequestAsync<S7Frame>(request, DefaultTimeout, ct).ConfigureAwait(false);
         }
 
-        try
-        {
-            await gate.WaitAsync(ct).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException ex)
-        {
-            throw new DeviceDisconnectedException("S7 session disconnected while waiting for AMQ concurrency slot.", ex);
-        }
-
+        await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             return await session.RequestAsync<S7Frame>(request, DefaultTimeout, ct).ConfigureAwait(false);
         }
         finally
         {
-            try
-            {
-                gate.Release();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Ignore if DisconnectAsync or DisposeAsync disposed the gate while this request was in flight.
-            }
+            gate.Release();
         }
     }
 
