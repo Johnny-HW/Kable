@@ -26,5 +26,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../Kable.Comparison.Benchmarks/Kable.Comparison.Benchmarks.csproj" />
+    <ProjectReference Include="..\Kable.Testing.Faults\Kable.Testing.Faults.csproj" />
   </ItemGroup>
 </Project>
