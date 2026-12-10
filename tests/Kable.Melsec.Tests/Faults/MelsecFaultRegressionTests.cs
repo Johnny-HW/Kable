@@ -170,7 +170,9 @@ public sealed class MelsecFaultRegressionTests
         await using (var session = new KableSession<Slmp3EFrame>(
             new FaultInjectionConnectionFactory(ctx),
             new MelsecSlmpCodec(frameType: MelsecFrameType.Frame4E)))
-        await using (var client = new MelsecPlcClient(session, new MelsecOptions { FrameType = MelsecFrameType.Frame4E, Timeout = TimeSpan.FromMilliseconds(60) }))
+        await using (var client = new MelsecPlcClient(
+            session,
+            new MelsecOptions { FrameType = MelsecFrameType.Frame4E, Timeout = TimeSpan.FromMilliseconds(60) }))
         {
             await client.ConnectAsync();
             await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadWordsAsync("D0", 1));

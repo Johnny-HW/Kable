@@ -1,6 +1,7 @@
 namespace Kable.Melsec;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 /// <summary>SLMP / MC Protocol binary frame format.</summary>
 public enum MelsecFrameType
@@ -12,6 +13,7 @@ public enum MelsecFrameType
 /// <summary>Mitsubishi PLC series controlling device specifier width (QnA/L 3-byte vs iQ-R 4-byte).</summary>
 public enum MelsecSeries
 {
+    [SuppressMessage("Naming", "CA1707:Identifiers should not contain underscores", Justification = "Matches Mitsubishi QnA/L series naming.")]
     QnA_L = 0,
     IqR = 1
 }

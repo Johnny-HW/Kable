@@ -111,7 +111,7 @@ public sealed partial class MelsecPlcClient : IMelsecPlcClient
 
         if (MaxWordsPerFrame == 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(MaxWordsPerFrame), "MaxWordsPerFrame must be at least 1.");
+            throw new InvalidOperationException("MaxWordsPerFrame must be at least 1.");
         }
 
         if (headDeviceNo < 0)
@@ -173,7 +173,7 @@ public sealed partial class MelsecPlcClient : IMelsecPlcClient
 
         if (MaxWordsPerFrame == 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(MaxWordsPerFrame), "MaxWordsPerFrame must be at least 1.");
+            throw new InvalidOperationException("MaxWordsPerFrame must be at least 1.");
         }
 
         if (headDeviceNo < 0)

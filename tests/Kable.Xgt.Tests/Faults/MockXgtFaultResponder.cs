@@ -18,7 +18,8 @@ internal sealed class MockXgtFaultResponder : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _pumpTask;
 
-    public List<XgtFrame> ReceivedFrames { get; } = [];
+    public List<XgtFrame> ReceivedFrames { get; }
+        = [];
 
     public MockXgtFaultResponder(FaultInjectionConnectionContext ctx)
     {
@@ -41,6 +42,7 @@ internal sealed class MockXgtFaultResponder : IAsyncDisposable
             while (!ct.IsCancellationRequested)
             {
                 var readResult = await _ctx.PeerInput.ReadAsync(ct);
+                if (readResult.IsCanceled) break;
                 var buffer = readResult.Buffer;
                 if (buffer.IsEmpty && readResult.IsCompleted) break;
 
@@ -59,12 +61,20 @@ internal sealed class MockXgtFaultResponder : IAsyncDisposable
                 if (remaining.Length > 0) seqBuffer.Write(remaining);
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
         {
+            // Expected during responder shutdown.
         }
         finally
         {
-            try { await Task.WhenAll(inFlight); } catch { }
+            try
+            {
+                await Task.WhenAll(inFlight);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+            {
+                // Expected during responder shutdown.
+            }
         }
     }
 
@@ -102,7 +112,14 @@ internal sealed class MockXgtFaultResponder : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _cts.CancelAsync();
-        try { await _pumpTask; } catch { }
+        try
+        {
+            await _pumpTask;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Expected during responder shutdown.
+        }
         _writeGate.Dispose();
         _cts.Dispose();
     }

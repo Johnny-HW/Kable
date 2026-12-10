@@ -43,7 +43,7 @@ public sealed partial class MelsecPlcClient
 
         if (MaxBitsPerFrame == 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(MaxBitsPerFrame), "MaxBitsPerFrame must be at least 1.");
+            throw new InvalidOperationException("MaxBitsPerFrame must be at least 1.");
         }
 
         if (headDeviceNo < 0)
@@ -96,7 +96,7 @@ public sealed partial class MelsecPlcClient
 
         if (MaxBitsPerFrame == 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(MaxBitsPerFrame), "MaxBitsPerFrame must be at least 1.");
+            throw new InvalidOperationException("MaxBitsPerFrame must be at least 1.");
         }
 
         if (headDeviceNo < 0)

@@ -148,7 +148,7 @@ public sealed class MelsecSlmpCodec : INumericCorrelationCodec<Slmp3EFrame>
         {
             throw new ArgumentOutOfRangeException(
                 nameof(message),
-                $"SLMP request length ({totalLength} bytes, data length {reqDataLen}) exceeds limit (maxFrameSize={_maxFrameSize}, max16Bit={ushort.MaxValue}).");
+                $"SLMP request length ({totalLength}B, data {reqDataLen}B) exceeds limit (max={_maxFrameSize}, max16Bit={ushort.MaxValue}).");
         }
 
         Span<byte> span = output.GetSpan(totalLength);
@@ -174,7 +174,7 @@ public sealed class MelsecSlmpCodec : INumericCorrelationCodec<Slmp3EFrame>
         {
             throw new ArgumentOutOfRangeException(
                 nameof(message),
-                $"SLMP response length ({totalLength} bytes, data length {respDataLen}) exceeds limit (maxFrameSize={_maxFrameSize}, max16Bit={ushort.MaxValue}).");
+                $"SLMP response length ({totalLength}B, data {respDataLen}B) exceeds limit (max={_maxFrameSize}, max16Bit={ushort.MaxValue}).");
         }
 
         Span<byte> span = output.GetSpan(totalLength);

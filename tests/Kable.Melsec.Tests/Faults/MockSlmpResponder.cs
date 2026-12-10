@@ -24,7 +24,8 @@ internal sealed class MockSlmpResponder : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _pumpTask;
 
-    public List<Slmp3EFrame> ReceivedRequests { get; } = [];
+    public List<Slmp3EFrame> ReceivedRequests { get; }
+        = [];
 
     public MockSlmpResponder(FaultInjectionConnectionContext ctx, MelsecFrameType frameType = MelsecFrameType.Frame3E)
     {
@@ -48,6 +49,7 @@ internal sealed class MockSlmpResponder : IAsyncDisposable
             while (!ct.IsCancellationRequested)
             {
                 var readResult = await _ctx.PeerInput.ReadAsync(ct);
+                if (readResult.IsCanceled) break;
                 var buffer = readResult.Buffer;
                 if (buffer.IsEmpty && readResult.IsCompleted) break;
 
@@ -66,12 +68,20 @@ internal sealed class MockSlmpResponder : IAsyncDisposable
                 if (remaining.Length > 0) seqBuffer.Write(remaining);
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
         {
+            // Expected during responder shutdown.
         }
         finally
         {
-            try { await Task.WhenAll(inFlight); } catch { }
+            try
+            {
+                await Task.WhenAll(inFlight);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+            {
+                // Expected during responder shutdown.
+            }
         }
     }
 
@@ -124,19 +134,22 @@ internal sealed class MockSlmpResponder : IAsyncDisposable
         var frameType = req.Is4E ? MelsecFrameType.Frame4E : MelsecFrameType.Frame3E;
         if (_errors.TryGetValue((device, headNo), out ushort endCode))
         {
-            return Slmp3EFrame.CreateResponse(endCode, ReadOnlyMemory<byte>.Empty, req.NetworkNo, req.PcNo, req.DestModuleIo, req.DestModuleStation, frameType, req.SerialNo);
+            return Slmp3EFrame.CreateResponse(
+                endCode, ReadOnlyMemory<byte>.Empty, req.NetworkNo, req.PcNo, req.DestModuleIo, req.DestModuleStation, frameType, req.SerialNo);
         }
 
         if (req.Command == 0x0401)
         {
             byte[] data = isBit ? ReadBits(device, headNo, points) : ReadWords(device, headNo, points);
-            return Slmp3EFrame.CreateResponse(0, data, req.NetworkNo, req.PcNo, req.DestModuleIo, req.DestModuleStation, frameType, req.SerialNo);
+            return Slmp3EFrame.CreateResponse(
+                0, data, req.NetworkNo, req.PcNo, req.DestModuleIo, req.DestModuleStation, frameType, req.SerialNo);
         }
 
         ReadOnlySpan<byte> writeData = req.Data.Span.Slice(payloadOffset);
         if (isBit) WriteBits(device, headNo, points, writeData);
         else WriteWords(device, headNo, points, writeData);
-        return Slmp3EFrame.CreateResponse(0, ReadOnlyMemory<byte>.Empty, req.NetworkNo, req.PcNo, req.DestModuleIo, req.DestModuleStation, frameType, req.SerialNo);
+        return Slmp3EFrame.CreateResponse(
+            0, ReadOnlyMemory<byte>.Empty, req.NetworkNo, req.PcNo, req.DestModuleIo, req.DestModuleStation, frameType, req.SerialNo);
     }
 
     private byte[] ReadWords(MelsecDeviceCode device, int headNo, ushort points)
@@ -181,7 +194,14 @@ internal sealed class MockSlmpResponder : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _cts.CancelAsync();
-        try { await _pumpTask; } catch { }
+        try
+        {
+            await _pumpTask;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Expected during responder shutdown.
+        }
         _writeGate.Dispose();
         _cts.Dispose();
     }
