@@ -54,7 +54,25 @@ public static class Secs2Encoder
                 break;
 
             case SecsItemFormat.Ascii:
-                EncodeAscii(item.GetString(), output);
+                if (item.TryGetRawMemory(out var asciiRaw))
+                {
+                    WriteRawItem(output, SecsItemFormat.Ascii, asciiRaw.Span);
+                }
+                else
+                {
+                    EncodeAscii(item.GetString(), output);
+                }
+                break;
+
+            case SecsItemFormat.Jis8:
+                if (item.TryGetRawMemory(out var jisRaw))
+                {
+                    WriteRawItem(output, SecsItemFormat.Jis8, jisRaw.Span);
+                }
+                else
+                {
+                    EncodeJis8(item.GetString(), output);
+                }
                 break;
 
             case SecsItemFormat.Binary:
@@ -129,6 +147,29 @@ public static class Secs2Encoder
         var span = output.GetSpan(byteCount);
         Encoding.ASCII.GetBytes(text.AsSpan(), span);
         output.Advance(byteCount);
+    }
+
+    private static void EncodeJis8(string text, IBufferWriter<byte> output)
+    {
+        int byteCount = Jis8Encoding.GetByteCount(text);
+        WriteItemHeader(output, SecsItemFormat.Jis8, byteCount);
+        if (byteCount == 0)
+        {
+            return;
+        }
+
+        var span = output.GetSpan(byteCount);
+        Jis8Encoding.GetBytes(text.AsSpan(), span);
+        output.Advance(byteCount);
+    }
+
+    private static void WriteRawItem(IBufferWriter<byte> output, SecsItemFormat format, ReadOnlySpan<byte> bytes)
+    {
+        WriteItemHeader(output, format, bytes.Length);
+        if (!bytes.IsEmpty)
+        {
+            output.Write(bytes);
+        }
     }
 
     private static void EncodeBooleans(ReadOnlySpan<bool> values, IBufferWriter<byte> output)

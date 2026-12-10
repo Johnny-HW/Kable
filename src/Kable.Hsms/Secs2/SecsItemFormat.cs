@@ -9,6 +9,7 @@ public enum SecsItemFormat : byte
     Binary = 0x20,
     Boolean = 0x24,
     Ascii = 0x40,
+    Jis8 = 0x44,
     I8 = 0x60,
     I1 = 0x64,
     I2 = 0x68,

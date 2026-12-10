@@ -30,6 +30,18 @@ public sealed partial class SecsItem
         return new(SecsItemFormat.Ascii, value);
     }
 
+    public static SecsItem A(ReadOnlyMemory<byte> asciiBytes)
+        => new(SecsItemFormat.Ascii, asciiBytes);
+
+    public static SecsItem Jis8(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(SecsItemFormat.Jis8, value);
+    }
+
+    public static SecsItem Jis8(ReadOnlyMemory<byte> jis8Bytes)
+        => new(SecsItemFormat.Jis8, jis8Bytes);
+
     public static SecsItem B(params byte[] value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -38,6 +50,9 @@ public sealed partial class SecsItem
 
     public static SecsItem B(ReadOnlySpan<byte> value)
         => new(SecsItemFormat.Binary, value.ToArray());
+
+    public static SecsItem B(ReadOnlyMemory<byte> value)
+        => new(SecsItemFormat.Binary, value);
 
     public static SecsItem Bool(params bool[] values)
     {

@@ -128,4 +128,48 @@ public sealed class Secs2CodecTests
         Assert.Throws<ProtocolViolationException>(() => Secs2Decoder.Decode([0x41, 0x01, (byte)'A', 0x00])); // trailing byte
         Assert.Throws<ProtocolViolationException>(() => Secs2Decoder.Decode([0xFC, 0x01, 0x00])); // unknown format
     }
+
+    [Fact]
+    public void Jis8_RoundTripsAsciiAndHalfWidthKatakana()
+    {
+        const string text = "LOT-01 ｱｲｳｴｵ";
+        var item = SecsItem.Jis8(text);
+        Assert.Equal(SecsItemFormat.Jis8, item.Format);
+        Assert.Equal(text.Length, item.Count);
+
+        byte[] encoded = Secs2Encoder.Encode(item);
+        Assert.Equal((byte)((byte)SecsItemFormat.Jis8 | 1), encoded[0]);
+
+        var decoded = Secs2Decoder.Decode(encoded);
+        Assert.Equal(SecsItemFormat.Jis8, decoded.Format);
+        Assert.Equal(text, decoded.GetString());
+    }
+
+    [Fact]
+    public void DecodeFromMemory_LargeBinaryAndAscii_SlicesZeroCopyIntoSourceBuffer()
+    {
+        byte[] binaryPayload = new byte[70_000];
+        binaryPayload[0] = 0x12;
+        binaryPayload[^1] = 0x34;
+
+        var message = SecsItem.L(
+            SecsItem.A("WAFER-MAP-HEADER"),
+            SecsItem.B(binaryPayload.AsMemory()));
+
+        byte[] wire = Secs2Encoder.Encode(message);
+        var decoded = Secs2Decoder.Decode(wire.AsMemory());
+
+        ReadOnlyMemory<byte> asciiMemory = decoded[0].GetMemory();
+        ReadOnlyMemory<byte> binaryMemory = decoded[1].GetMemory();
+
+        Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(asciiMemory, out var asciiSeg));
+        Assert.Same(wire, asciiSeg.Array);
+        Assert.Equal("WAFER-MAP-HEADER", decoded[0].GetString());
+
+        Assert.True(System.Runtime.InteropServices.MemoryMarshal.TryGetArray(binaryMemory, out var binarySeg));
+        Assert.Same(wire, binarySeg.Array);
+        Assert.Equal(70_000, binaryMemory.Length);
+        Assert.Equal(0x12, binaryMemory.Span[0]);
+        Assert.Equal(0x34, binaryMemory.Span[^1]);
+    }
 }

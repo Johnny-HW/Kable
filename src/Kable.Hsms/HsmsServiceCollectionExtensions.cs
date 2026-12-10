@@ -47,6 +47,7 @@ public static class HsmsServiceCollectionExtensions
             ? (int)Math.Min(int.MaxValue, options.T6ControlTimeout.TotalMilliseconds)
             : 0;
         var factory = new TcpConnectionFactory(options.Host, options.Port, connectTimeoutMs);
-        return new KableSession<HsmsMessage>(factory, new HsmsCodec(options.MaxMessageSize));
+        var codec = new HsmsCodec(options.MaxMessageSize, options.T8NetworkIntercharacterTimeout, options.TimeProvider);
+        return new KableSession<HsmsMessage>(factory, codec);
     }
 }

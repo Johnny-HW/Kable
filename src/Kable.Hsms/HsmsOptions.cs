@@ -4,7 +4,7 @@ using System;
 using Kable.Hsms.Codecs;
 
 /// <summary>
-/// Configuration options for <see cref="HsmsClient"/> (SEMI E37 HSMS-SS).
+/// Configuration options for <see cref="HsmsClient"/> and <see cref="HsmsServer"/> (SEMI E37 HSMS-SS).
 /// </summary>
 public sealed class HsmsOptions
 {
@@ -12,8 +12,14 @@ public sealed class HsmsOptions
     public int Port { get; set; } = 5000;
     public ushort SessionId { get; set; }
     public TimeSpan T3ReplyTimeout { get; set; } = TimeSpan.FromSeconds(45);
+    public TimeSpan T5ConnectSeparation { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan T6ControlTimeout { get; set; } = TimeSpan.FromSeconds(5);
+    public TimeSpan T7NotSelectedTimeout { get; set; } = TimeSpan.FromSeconds(10);
+    public TimeSpan T8NetworkIntercharacterTimeout { get; set; } = TimeSpan.FromSeconds(5);
+    public TimeSpan LinktestInterval { get; set; } = TimeSpan.Zero;
     public int MaxMessageSize { get; set; } = HsmsCodec.DefaultMaxMessageSize;
     public bool AutoSelect { get; set; } = true;
     public bool AutoReplyLinktest { get; set; } = true;
+    public bool AutoRejectUnexpected { get; set; } = true;
+    public TimeProvider? TimeProvider { get; set; }
 }

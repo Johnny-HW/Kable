@@ -13,7 +13,28 @@ public sealed partial class HsmsClient
     private async Task SelectCoreAsync(IDeviceSession<HsmsMessage> session, CancellationToken ct)
     {
         var req = HsmsMessage.CreateSelectRequest(NextSystemBytes(), _options.SessionId);
-        var rsp = await session.RequestAsync<HsmsMessage>(req, _options.T6ControlTimeout, ct).ConfigureAwait(false);
+        TimeSpan selectTimeout = _options.T7NotSelectedTimeout > TimeSpan.Zero
+            ? (_options.T6ControlTimeout > TimeSpan.Zero && _options.T6ControlTimeout < _options.T7NotSelectedTimeout
+                ? _options.T6ControlTimeout
+                : _options.T7NotSelectedTimeout)
+            : _options.T6ControlTimeout;
+
+        HsmsMessage rsp;
+        try
+        {
+            rsp = await RequestWithTimeProviderTimeoutAsync(session, req, selectTimeout, ct).ConfigureAwait(false);
+        }
+        catch (DeviceTimeoutException ex)
+        {
+            NotifyProtocolError(
+                HsmsProtocolErrorKind.NotSelectedTimeoutT7,
+                $"HSMS Select.req did not complete within {selectTimeout.TotalMilliseconds:F0} ms.",
+                req.Header);
+            throw new HsmsException(
+                $"HSMS T7 not-selected timeout ({selectTimeout.TotalMilliseconds:F0} ms) expired.",
+                ex,
+                HsmsSType.SelectReq);
+        }
 
         if (rsp.Header.SType == HsmsSType.RejectReq)
         {
@@ -37,6 +58,25 @@ public sealed partial class HsmsClient
         }
 
         _isSelected = true;
+    }
+
+    private async Task SendLinktestCoreAsync(IDeviceSession<HsmsMessage> session, CancellationToken ct)
+    {
+        var request = HsmsMessage.CreateLinktestRequest(NextSystemBytes());
+        var reply = await RequestWithTimeProviderTimeoutAsync(session, request, _options.T6ControlTimeout, ct).ConfigureAwait(false);
+
+        if (reply.Header.SType == HsmsSType.RejectReq)
+        {
+            throw new HsmsException(
+                $"HSMS Linktest rejected (reason={reply.Header.RejectReason}).",
+                HsmsSType.RejectReq,
+                rejectReason: reply.Header.RejectReason);
+        }
+
+        if (reply.Header.SType != HsmsSType.LinktestRsp)
+        {
+            throw new HsmsException($"Unexpected HSMS SType {reply.Header.SType} in response to Linktest.req.", reply.Header.SType);
+        }
     }
 
     private void StartStreamConsumer(IDeviceSession<HsmsMessage> session)
@@ -82,14 +122,57 @@ public sealed partial class HsmsClient
         finally
         {
             _isSelected = false;
+            RecordDisconnectedTimestamp();
+            CancelAndClearWatchdogsNoWait();
         }
     }
 
     private async Task HandleInboundAutonomousAsync(IDeviceSession<HsmsMessage> session, HsmsMessage message, CancellationToken ct)
     {
-        switch (message.Header.SType)
+        var header = message.Header;
+
+        if (header.PType != HsmsHeader.Secs2PType)
+        {
+            await RejectUnexpectedAsync(
+                session,
+                header.PType,
+                reasonCode: 2,
+                header,
+                HsmsProtocolErrorKind.UnsupportedPType,
+                $"Unsupported HSMS PType 0x{header.PType:X2}.",
+                ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (!Enum.IsDefined(header.SType))
+        {
+            await RejectUnexpectedAsync(
+                session,
+                (byte)header.SType,
+                reasonCode: 1,
+                header,
+                HsmsProtocolErrorKind.UnknownSType,
+                $"Unknown HSMS SType 0x{(byte)header.SType:X2}.",
+                ct).ConfigureAwait(false);
+            return;
+        }
+
+        switch (header.SType)
         {
             case HsmsSType.DataMessage:
+                if (!_isSelected)
+                {
+                    await RejectUnexpectedAsync(
+                        session,
+                        (byte)HsmsSType.DataMessage,
+                        reasonCode: 4,
+                        header,
+                        HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected,
+                        $"Received DataMessage S{header.Stream}F{header.Function} while session is not selected.",
+                        ct).ConfigureAwait(false);
+                    return;
+                }
+
                 try
                 {
                     PrimaryMessageReceived?.Invoke(this, message);
@@ -106,26 +189,57 @@ public sealed partial class HsmsClient
             case HsmsSType.LinktestReq:
                 if (_options.AutoReplyLinktest)
                 {
-                    var rsp = HsmsMessage.CreateLinktestResponse(message.Header.SystemBytes, message.Header.SessionId);
+                    var rsp = HsmsMessage.CreateLinktestResponse(header.SystemBytes, header.SessionId);
                     await session.SendAsync(rsp, ct).ConfigureAwait(false);
                 }
                 break;
 
             case HsmsSType.SelectReq:
                 byte status = _isSelected ? (byte)1 : (byte)0;
-                await session.SendAsync(HsmsMessage.CreateSelectResponse(message.Header.SystemBytes, status, message.Header.SessionId), ct).ConfigureAwait(false);
+                await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, status, header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = true;
+                CancelT7WatchdogNoWait();
+                StartLinktestLoop(session);
                 break;
 
             case HsmsSType.DeselectReq:
-                await session.SendAsync(HsmsMessage.CreateDeselectResponse(message.Header.SystemBytes, 0, message.Header.SessionId), ct).ConfigureAwait(false);
+                await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, 0, header.SessionId), ct).ConfigureAwait(false);
                 _isSelected = false;
+                CancelLinktestLoopNoWait();
+                StartT7Watchdog(session);
+                break;
+
+            case HsmsSType.RejectReq:
+                NotifyProtocolError(
+                    HsmsProtocolErrorKind.RejectedByPeer,
+                    $"Peer sent Reject.req (reason={header.RejectReason}).",
+                    header,
+                    header.RejectReason);
                 break;
 
             case HsmsSType.SeparateReq:
                 _isSelected = false;
+                CancelLinktestLoopNoWait();
                 break;
         }
+    }
+
+    private async Task RejectUnexpectedAsync(
+        IDeviceSession<HsmsMessage> session,
+        byte headerByte2,
+        byte reasonCode,
+        HsmsHeader offendingHeader,
+        HsmsProtocolErrorKind kind,
+        string errorMessage,
+        CancellationToken ct)
+    {
+        if (_options.AutoRejectUnexpected && session.IsConnected)
+        {
+            var reject = HsmsMessage.CreateRejectRequest(headerByte2, reasonCode, offendingHeader.SystemBytes, offendingHeader.SessionId);
+            await session.SendAsync(reject, ct).ConfigureAwait(false);
+        }
+
+        NotifyProtocolError(kind, errorMessage, offendingHeader, reasonCode);
     }
 
     private async Task OnDisconnectingAsync(IDeviceSession<HsmsMessage> session, CancellationToken ct)
@@ -148,34 +262,8 @@ public sealed partial class HsmsClient
             }
         }
 
-        await StopStreamConsumerAsync().ConfigureAwait(false);
-    }
-
-    private async Task StopStreamConsumerAsync()
-    {
-        if (_streamCts != null)
-        {
-            await _streamCts.CancelAsync().ConfigureAwait(false);
-        }
-
-        if (_streamTask != null)
-        {
-            try
-            {
-                await _streamTask.ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is OperationCanceledException or DeviceDisconnectedException)
-            {
-                if (_logger is not null)
-                {
-                    LogStreamConsumerStopped(_logger, ex);
-                }
-            }
-            _streamTask = null;
-        }
-
-        _streamCts?.Dispose();
-        _streamCts = null;
+        await StopBackgroundLoopsAsync().ConfigureAwait(false);
+        RecordDisconnectedTimestamp();
     }
 
     private IDeviceSession<HsmsMessage> RequireSession()

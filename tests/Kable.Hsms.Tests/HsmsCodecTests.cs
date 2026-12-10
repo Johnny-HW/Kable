@@ -7,6 +7,7 @@ using Kable.Exceptions;
 using Kable.Hsms.Codecs;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 public sealed class HsmsCodecTests
@@ -96,6 +97,39 @@ public sealed class HsmsCodecTests
         BinaryPrimitives.WriteUInt32BigEndian(tooLarge, 1025);
         var seqLarge = new ReadOnlySequence<byte>(tooLarge);
         Assert.Throws<ProtocolViolationException>(() => codec.TryDecode(ref seqLarge, out _));
+    }
+
+    [Fact]
+    public void TryDecode_PartialFrameStallsPastT8_ThrowsProtocolViolation()
+    {
+        var clock = new FakeTimeProvider();
+        var codec = new HsmsCodec(
+            maxMessageSize: HsmsCodec.DefaultMaxMessageSize,
+            t8NetworkIntercharacterTimeout: TimeSpan.FromSeconds(5),
+            timeProvider: clock);
+
+        var writer = new ArrayBufferWriter<byte>();
+        codec.Encode(HsmsMessage.CreateData(1, 1, 1, true, 0x10, SecsItem.A("T8-PAYLOAD")), writer);
+        byte[] wire = writer.WrittenSpan.ToArray();
+
+        // First partial chunk arrives at t=0
+        var chunk1 = new ReadOnlySequence<byte>(wire.AsMemory(0, 12));
+        Assert.False(codec.TryDecode(ref chunk1, out _));
+
+        // Advance within T8 and supply more bytes -> resets intercharacter clock, still partial
+        clock.Advance(TimeSpan.FromSeconds(4));
+        var chunk2 = new ReadOnlySequence<byte>(wire.AsMemory(0, 16));
+        Assert.False(codec.TryDecode(ref chunk2, out _));
+
+        // Advance >= T8 -> throws ProtocolViolationException
+        clock.Advance(TimeSpan.FromSeconds(5));
+        var stalled = new ReadOnlySequence<byte>(wire.AsMemory(0, 16));
+        Assert.Throws<ProtocolViolationException>(() => codec.TryDecode(ref stalled, out _));
+
+        // Subsequent complete frame decodes cleanly after timeout reset
+        var full = new ReadOnlySequence<byte>(wire);
+        Assert.True(codec.TryDecode(ref full, out var decoded));
+        Assert.Equal("T8-PAYLOAD", decoded.DecodeBody()!.GetString());
     }
 
     private static ReadOnlySequence<byte> BuildFragmentedSequence(byte[] data, int chunkSize)

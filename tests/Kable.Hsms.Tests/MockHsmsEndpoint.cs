@@ -23,6 +23,8 @@ internal sealed class MockHsmsEndpoint : IAsyncDisposable
 
     public int Port { get; }
     public byte SelectStatus { get; set; }
+    public bool SuppressSelectResponse { get; set; }
+    public bool SuppressLinktestResponse { get; set; }
     public TimeSpan ResponseDelay { get; set; } = TimeSpan.Zero;
     public int SelectCount => Volatile.Read(ref _selectCount);
     public int SeparateCount => Volatile.Read(ref _separateCount);
@@ -128,7 +130,10 @@ internal sealed class MockHsmsEndpoint : IAsyncDisposable
         {
             case HsmsSType.SelectReq:
                 Interlocked.Increment(ref _selectCount);
-                await SendAsync(HsmsMessage.CreateSelectResponse(msg.Header.SystemBytes, SelectStatus, msg.Header.SessionId), ct);
+                if (!SuppressSelectResponse)
+                {
+                    await SendAsync(HsmsMessage.CreateSelectResponse(msg.Header.SystemBytes, SelectStatus, msg.Header.SessionId), ct);
+                }
                 break;
 
             case HsmsSType.DeselectReq:
@@ -136,7 +141,10 @@ internal sealed class MockHsmsEndpoint : IAsyncDisposable
                 break;
 
             case HsmsSType.LinktestReq:
-                await SendAsync(HsmsMessage.CreateLinktestResponse(msg.Header.SystemBytes, msg.Header.SessionId), ct);
+                if (!SuppressLinktestResponse)
+                {
+                    await SendAsync(HsmsMessage.CreateLinktestResponse(msg.Header.SystemBytes, msg.Header.SessionId), ct);
+                }
                 break;
 
             case HsmsSType.LinktestRsp:

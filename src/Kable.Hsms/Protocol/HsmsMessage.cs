@@ -15,7 +15,7 @@ public sealed record HsmsMessage(HsmsHeader Header, ReadOnlyMemory<byte> Body)
 
     /// <summary>Decodes the SECS-II body item, or returns <see langword="null"/> if the body is empty.</summary>
     public SecsItem? DecodeBody(int maxDepth = Secs2Decoder.DefaultMaxDepth)
-        => Body.IsEmpty ? null : Secs2Decoder.Decode(Body.Span, maxDepth);
+        => Body.IsEmpty ? null : Secs2Decoder.Decode(Body, maxDepth);
 
     public static HsmsMessage CreateData(
         ushort sessionId,
@@ -67,6 +67,13 @@ public sealed record HsmsMessage(HsmsHeader Header, ReadOnlyMemory<byte> Body)
 
     public static HsmsMessage CreateRejectRequest(byte headerByte2, byte reasonCode, uint systemBytes, ushort sessionId = HsmsHeader.ControlSessionId)
         => new(HsmsHeader.CreateControl(HsmsSType.RejectReq, systemBytes, sessionId, headerByte2, reasonCode));
+
+    public static HsmsMessage CreateS9Error(ushort sessionId, byte s9Function, HsmsHeader offendingHeader, uint systemBytes)
+    {
+        byte[] headerBytes = new byte[HsmsHeader.HeaderSize];
+        offendingHeader.WriteTo(headerBytes);
+        return CreateData(sessionId, stream: 9, function: s9Function, replyExpected: false, systemBytes, SecsItem.B(headerBytes));
+    }
 
     public override string ToString()
     {

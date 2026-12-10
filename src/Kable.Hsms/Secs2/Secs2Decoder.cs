@@ -34,25 +34,34 @@ public static class Secs2Decoder
         return item;
     }
 
-    private static SecsItem DecodeItem(ref ReadOnlySpan<byte> data, int depth, int maxDepth)
+    /// <summary>
+    /// Decodes a SECS-II payload using zero-copy <see cref="ReadOnlyMemory{T}"/> slicing for Binary, U1, Ascii, and Jis8 items.
+    /// </summary>
+    public static SecsItem Decode(ReadOnlyMemory<byte> data, int maxDepth = DefaultMaxDepth)
     {
-        if (depth > maxDepth)
+        if (maxDepth < 0)
         {
-            throw new ProtocolViolationException($"SECS-II nesting depth ({depth}) exceeds limit ({maxDepth}).");
+            throw new ArgumentOutOfRangeException(nameof(maxDepth), "Max depth must be non-negative.");
         }
 
         if (data.IsEmpty)
         {
-            throw new ProtocolViolationException("Unexpected end of SECS-II payload while reading format byte.");
+            throw new ProtocolViolationException("Cannot decode an empty SECS-II payload.");
         }
 
-        byte formatByte = data[0];
-        var format = (SecsItemFormat)(formatByte & 0xFC);
-        int lenBytes = formatByte & 0x03;
-        data = data.Slice(1);
+        int offset = 0;
+        var item = DecodeItemFromMemory(data, ref offset, depth: 0, maxDepth);
+        if (offset < data.Length)
+        {
+            throw new ProtocolViolationException($"SECS-II payload contains {data.Length - offset} unexpected trailing bytes.");
+        }
 
-        int length = ReadLength(ref data, lenBytes);
+        return item;
+    }
 
+    private static SecsItem DecodeItem(ref ReadOnlySpan<byte> data, int depth, int maxDepth)
+    {
+        ReadItemHeader(ref data, depth, maxDepth, out var format, out int length);
         if (format == SecsItemFormat.List)
         {
             if (length > data.Length)
@@ -77,6 +86,71 @@ public static class Secs2Decoder
         var payload = data.Slice(0, length);
         data = data.Slice(length);
         return DecodeScalarOrArray(format, payload);
+    }
+
+    private static SecsItem DecodeItemFromMemory(ReadOnlyMemory<byte> data, ref int offset, int depth, int maxDepth)
+    {
+        var remaining = data.Span.Slice(offset);
+        int startLength = remaining.Length;
+        ReadItemHeader(ref remaining, depth, maxDepth, out var format, out int length);
+        offset += startLength - remaining.Length;
+
+        if (format == SecsItemFormat.List)
+        {
+            if (length > data.Length - offset)
+            {
+                throw new ProtocolViolationException($"SECS-II list declares {length} items with only {data.Length - offset} bytes remaining.");
+            }
+
+            var children = length == 0 ? Array.Empty<SecsItem>() : new SecsItem[length];
+            for (int i = 0; i < length; i++)
+            {
+                children[i] = DecodeItemFromMemory(data, ref offset, depth + 1, maxDepth);
+            }
+
+            return new SecsItem(SecsItemFormat.List, children);
+        }
+
+        if (length > data.Length - offset)
+        {
+            throw new ProtocolViolationException($"SECS-II item {format} declares {length} bytes with only {data.Length - offset} bytes remaining.");
+        }
+
+        var slice = data.Slice(offset, length);
+        offset += length;
+
+        return format switch
+        {
+            SecsItemFormat.Binary => SecsItem.B(slice),
+            SecsItemFormat.U1 => new SecsItem(SecsItemFormat.U1, slice),
+            SecsItemFormat.Ascii => SecsItem.A(slice),
+            SecsItemFormat.Jis8 => SecsItem.Jis8(slice),
+            _ => DecodeScalarOrArray(format, slice.Span)
+        };
+    }
+
+    private static void ReadItemHeader(
+        ref ReadOnlySpan<byte> data,
+        int depth,
+        int maxDepth,
+        out SecsItemFormat format,
+        out int length)
+    {
+        if (depth > maxDepth)
+        {
+            throw new ProtocolViolationException($"SECS-II nesting depth ({depth}) exceeds limit ({maxDepth}).");
+        }
+
+        if (data.IsEmpty)
+        {
+            throw new ProtocolViolationException("Unexpected end of SECS-II payload while reading format byte.");
+        }
+
+        byte formatByte = data[0];
+        format = (SecsItemFormat)(formatByte & 0xFC);
+        int lenBytes = formatByte & 0x03;
+        data = data.Slice(1);
+        length = ReadLength(ref data, lenBytes);
     }
 
     private static int ReadLength(ref ReadOnlySpan<byte> data, int lenBytes)
@@ -108,6 +182,7 @@ public static class Secs2Decoder
         SecsItemFormat.Binary => SecsItem.B(payload),
         SecsItemFormat.U1 => SecsItem.U1(payload.ToArray()),
         SecsItemFormat.Ascii => SecsItem.A(Encoding.ASCII.GetString(payload)),
+        SecsItemFormat.Jis8 => SecsItem.Jis8(Jis8Encoding.GetString(payload)),
         SecsItemFormat.Boolean => DecodeBooleans(payload),
         SecsItemFormat.I1 => DecodeI1(payload),
         SecsItemFormat.I2 => new SecsItem(SecsItemFormat.I2, ReadFixed(payload, format, 2, static s => BinaryPrimitives.ReadInt16BigEndian(s))),
