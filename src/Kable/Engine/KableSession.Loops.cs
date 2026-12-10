@@ -92,8 +92,8 @@ public sealed partial class KableSession<TMessage>
         if (_heartbeatOptions == null) return;
         var checkInterval = TimeSpan.FromMilliseconds(Math.Max(10, _heartbeatOptions.Interval.TotalMilliseconds / 2));
         Task? pendingPing = null;
-
         var sessionToken = _lifecycle.SessionToken;
+
         try
         {
             while (!sessionToken.IsCancellationRequested)
@@ -104,58 +104,58 @@ public sealed partial class KableSession<TMessage>
 #else
                 await Task.Delay(checkInterval, sessionToken).ConfigureAwait(false);
 #endif
+                if (CheckHeartbeatTimeout(timeProvider)) break;
 
-                var lastTicks = Volatile.Read(ref _lastInboundTicks);
-                var currentTimestamp = timeProvider.GetTimestamp();
-                var elapsed = timeProvider.GetElapsedTime(lastTicks, currentTimestamp);
-
-                if (elapsed > _heartbeatOptions.Timeout)
-                {
-                    OnConnectionClosed();
-                    _observer?.OnPacketTrace(new PacketTraceRecord(
-                        DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
-                        "HEARTBEAT_TIMEOUT", ReadOnlyMemory<byte>.Empty,
-                        $"Heartbeat timeout. No inbound traffic for {elapsed.TotalMilliseconds:F0}ms (limit: {_heartbeatOptions.Timeout.TotalMilliseconds:F0}ms).",
-                        elapsed, LogLevel.Critical));
-
-                    break;
-                }
-
-                // Send Ping via Outbound queue
-                try
-                {
-                    if (pendingPing != null)
-                    {
-                        if (!pendingPing.IsCompleted) continue;
-                        await pendingPing.ConfigureAwait(false);
-                        pendingPing = null;
-                    }
-                    var pingMsg = _heartbeatOptions.PingFactory();
-                    var cmd = Outbound.OutboundCommand<TMessage>.CreateUnpooled(pingMsg, isUrgent: false);
-                    if (_outboundQueue.TryEnqueueNormal(cmd))
-                    {
-                        pendingPing = cmd.CompletionTask;
-                    }
-                    else
-                    {
-                        cmd.ReleaseUnqueued();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    OnConnectionClosed(new DeviceDisconnectedException("Heartbeat failed.", ex));
-                    break;
-                }
+                var (keepRunning, nextPing) = await TryDispatchHeartbeatPingAsync(pendingPing).ConfigureAwait(false);
+                pendingPing = nextPing;
+                if (!keepRunning) break;
             }
         }
-        catch (OperationCanceledException)
-        {
-        }
+        catch (OperationCanceledException) { }
         finally
         {
             if (pendingPing != null)
                 _ = pendingPing.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
                     TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+    }
+
+    private bool CheckHeartbeatTimeout(TimeProvider timeProvider)
+    {
+        var elapsed = timeProvider.GetElapsedTime(Volatile.Read(ref _lastInboundTicks), timeProvider.GetTimestamp());
+        if (elapsed <= _heartbeatOptions!.Timeout) return false;
+
+        OnConnectionClosed();
+        _observer?.OnPacketTrace(new PacketTraceRecord(
+            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
+            "HEARTBEAT_TIMEOUT", ReadOnlyMemory<byte>.Empty,
+            $"Heartbeat timeout. No inbound traffic for {elapsed.TotalMilliseconds:F0}ms (limit: {_heartbeatOptions.Timeout.TotalMilliseconds:F0}ms).",
+            elapsed, LogLevel.Critical));
+        return true;
+    }
+
+    private async Task<(bool KeepRunning, Task? PendingPing)> TryDispatchHeartbeatPingAsync(Task? pendingPing)
+    {
+        try
+        {
+            if (pendingPing != null)
+            {
+                if (!pendingPing.IsCompleted) return (true, pendingPing);
+                await pendingPing.ConfigureAwait(false);
+                pendingPing = null;
+            }
+
+            var pingMsg = _heartbeatOptions!.PingFactory();
+            var cmd = Outbound.OutboundCommand<TMessage>.CreateUnpooled(pingMsg, isUrgent: false, CancellationToken.None);
+            if (_outboundQueue.TryEnqueueNormal(cmd)) return (true, cmd.CompletionTask);
+
+            cmd.ReleaseUnqueued();
+            return (true, null);
+        }
+        catch (Exception ex)
+        {
+            OnConnectionClosed(new DeviceDisconnectedException("Heartbeat failed.", ex));
+            return (false, pendingPing);
         }
     }
 

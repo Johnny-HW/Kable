@@ -11,7 +11,6 @@ using Kable.Core.Transports;
 public sealed class TcpConnectionContext : IConnectionContext
 {
     private readonly Socket _socket;
-    private readonly NetworkStream _stream;
     private readonly StreamConnectionLifetime _lifetime;
 
     public string ConnectionId { get; }
@@ -26,10 +25,18 @@ public sealed class TcpConnectionContext : IConnectionContext
         ConnectionId = Guid.NewGuid().ToString("N");
         EndpointDescription = socket.RemoteEndPoint?.ToString() ?? "TCP Unknown";
 
-        _stream = new NetworkStream(socket, ownsSocket: false);
-        Input = PipeReader.Create(_stream, new StreamPipeReaderOptions(leaveOpen: true));
-        Output = PipeWriter.Create(_stream, new StreamPipeWriterOptions(leaveOpen: true));
-        _lifetime = new StreamConnectionLifetime(_stream, Input, Output, _socket.Dispose);
+        var stream = new NetworkStream(socket, ownsSocket: false);
+        try
+        {
+            Input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
+            Output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
+            _lifetime = new StreamConnectionLifetime(stream, Input, Output, _socket.Dispose);
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
     public void Abort(string reason) => _lifetime.Abort();
@@ -70,54 +77,39 @@ public sealed class TcpConnectionFactory : IConnectionFactory
 
     public async ValueTask<IConnectionContext> ConnectAsync(CancellationToken ct = default)
     {
+        int connectTimeoutMs = GetConnectTimeoutMs();
+        if (connectTimeoutMs <= 0)
+        {
+            return await ConnectOnceAsync(ct).ConfigureAwait(false);
+        }
+
+        using var timeoutCts = new CancellationTokenSource(connectTimeoutMs);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+        try
+        {
+            return await ConnectOnceAsync(linkedCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"TCP connection to {_host}:{_port} timed out after {connectTimeoutMs}ms.");
+        }
+    }
+
+    private async ValueTask<IConnectionContext> ConnectOnceAsync(CancellationToken ct)
+    {
         var socket = _options.AddressFamily is { } addressFamily
             ? new Socket(addressFamily, SocketType.Stream, ProtocolType.Tcp)
             : new Socket(SocketType.Stream, ProtocolType.Tcp);
 
-        _options.ApplyTo(socket);
-
-        int connectTimeoutMs = _options.ConnectTimeout > TimeSpan.Zero
-            ? (int)Math.Min(int.MaxValue, Math.Ceiling(_options.ConnectTimeout.TotalMilliseconds))
-            : 0;
-
-        CancellationTokenSource? timeoutCts = null;
-        CancellationTokenSource? linkedCts = null;
-        var effectiveCt = ct;
-
-        if (connectTimeoutMs > 0)
-        {
-            timeoutCts = new CancellationTokenSource(connectTimeoutMs);
-            linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-            effectiveCt = linkedCts.Token;
-        }
-
         try
         {
+            _options.ApplyTo(socket);
 #if NETSTANDARD2_0
-            var connectTask = Task.Factory.FromAsync(
-                socket.BeginConnect(_host, _port, null, null),
-                socket.EndConnect);
-
-            if (effectiveCt.CanBeCanceled)
-            {
-                using (effectiveCt.Register(() => { try { socket.Dispose(); } catch (ObjectDisposedException) { } }))
-                {
-                    await connectTask.ConfigureAwait(false);
-                }
-            }
-            else
-            {
-                await connectTask.ConfigureAwait(false);
-            }
+            await ConnectNetStandardAsync(socket, ct).ConfigureAwait(false);
 #else
-            await socket.ConnectAsync(_host, _port, effectiveCt).ConfigureAwait(false);
+            await socket.ConnectAsync(_host, _port, ct).ConfigureAwait(false);
 #endif
             return new TcpConnectionContext(socket);
-        }
-        catch (OperationCanceledException) when (timeoutCts?.IsCancellationRequested == true && !ct.IsCancellationRequested)
-        {
-            socket.Dispose();
-            throw new TimeoutException($"TCP connection to {_host}:{_port} timed out after {connectTimeoutMs}ms.");
         }
         catch (Exception ex)
         {
@@ -125,10 +117,30 @@ public sealed class TcpConnectionFactory : IConnectionFactory
             socket.Dispose();
             throw;
         }
-        finally
+    }
+
+#if NETSTANDARD2_0
+    private async Task ConnectNetStandardAsync(Socket socket, CancellationToken effectiveCt)
+    {
+        var connectTask = Task.Factory.FromAsync(
+            socket.BeginConnect(_host, _port, null, null),
+            socket.EndConnect);
+
+        if (effectiveCt.CanBeCanceled)
         {
-            linkedCts?.Dispose();
-            timeoutCts?.Dispose();
+            using (effectiveCt.Register(() => { try { socket.Dispose(); } catch (ObjectDisposedException) { } }))
+            {
+                await connectTask.ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            await connectTask.ConfigureAwait(false);
         }
     }
+#endif
+
+    private int GetConnectTimeoutMs() => _options.ConnectTimeout > TimeSpan.Zero
+        ? (int)Math.Min(int.MaxValue, Math.Ceiling(_options.ConnectTimeout.TotalMilliseconds))
+        : 0;
 }

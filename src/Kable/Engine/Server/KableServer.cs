@@ -11,7 +11,8 @@ using Kable.Core;
 /// <summary>Owns a listener and independent bounded sessions for incoming connections.</summary>
 public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
 {
-    private readonly IConnectionListener _listener;
+    private IConnectionListener? _listener;
+    private readonly Func<IConnectionListener>? _listenerFactory;
     private readonly Func<IProtocolCodec<TMessage>> _codecFactory;
     private readonly KableServerOptions _options;
     private readonly KableServerSessionRegistry<TMessage> _registry = new();
@@ -37,6 +38,14 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
         _options = (options ?? new KableServerOptions()).Snapshot();
     }
 
+    internal KableServer(Func<IConnectionListener> listenerFactory, Func<IProtocolCodec<TMessage>> codecFactory,
+        KableServerOptions? options = null)
+    {
+        _listenerFactory = listenerFactory ?? throw new ArgumentNullException(nameof(listenerFactory));
+        _codecFactory = codecFactory ?? throw new ArgumentNullException(nameof(codecFactory));
+        _options = (options ?? new KableServerOptions()).Snapshot();
+    }
+
     public Task StartAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -44,6 +53,7 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
         {
             if (_state == 3) throw new ObjectDisposedException(nameof(KableServer<TMessage>));
             if (_state != 0) throw new InvalidOperationException("Create a new server after stopping; server is already started or stopped.");
+            _listener ??= _listenerFactory!.Invoke() ?? throw new InvalidOperationException("Listener factory returned null.");
             Volatile.Write(ref _state, 1);
             _acceptLoopTask = Task.Run(() => RunAcceptLoopAsync(_serverCts.Token), CancellationToken.None);
         }
@@ -75,7 +85,7 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
 #else
         _serverCts.Cancel();
 #endif
-        _listener.Stop();
+        _listener?.Stop();
         if (_acceptLoopTask != null) await _acceptLoopTask.ConfigureAwait(false);
         var sessions = _registry.Sessions;
         var completions = new List<Task>(sessions.Count);
@@ -104,7 +114,11 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
     {
         if (!ct.CanBeCanceled) { await operation.ConfigureAwait(false); return; }
         var canceled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+#if !NETSTANDARD2_0
+        await using (ct.Register(() => canceled.TrySetResult(true)).ConfigureAwait(false))
+#else
         using (ct.Register(() => canceled.TrySetResult(true)))
+#endif
         {
             if (await Task.WhenAny(operation, canceled.Task).ConfigureAwait(false) != operation)
                 ct.ThrowIfCancellationRequested();
@@ -118,7 +132,7 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
         {
             if (_disposeTask != null) return new ValueTask(_disposeTask);
             Volatile.Write(ref _state, 3);
-            _stopTask ??= Task.Run(() => StopCoreAsync(_options.DefaultShutdownTimeout));
+            _stopTask ??= Task.Run(() => StopCoreAsync(_options.DefaultShutdownTimeout), CancellationToken.None);
             _disposeTask = DisposeCoreAsync();
             return new ValueTask(_disposeTask);
         }
@@ -129,7 +143,9 @@ public sealed partial class KableServer<TMessage> : IKableServer<TMessage>
         try { await _stopTask!.ConfigureAwait(false); }
         finally
         {
-            try { await _listener.DisposeAsync().ConfigureAwait(false); }
+            var listener = _listener;
+            Volatile.Write(ref _listener, null);
+            try { if (listener != null) await listener.DisposeAsync().ConfigureAwait(false); }
             finally { _serverCts.Dispose(); }
         }
     }

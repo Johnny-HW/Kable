@@ -90,55 +90,34 @@ internal sealed class SessionStreamMultiplexer<TMessage>
             while (!token.IsCancellationRequested)
             {
                 while (_alarmReader.TryRead(out var alarm)) yield return alarm;
-                if (_telemetryReader.TryRead(out var telemetry))
-                {
-                    yield return telemetry;
-                    continue;
-                }
+                if (_telemetryReader.TryRead(out var telemetry)) { yield return telemetry; continue; }
 
-                if (_alarmReader.Completion.IsFaulted) await _alarmReader.Completion.ConfigureAwait(false);
-                if (_telemetryReader.Completion.IsFaulted) await _telemetryReader.Completion.ConfigureAwait(false);
-
-                bool alarmCompleted = _alarmReader.Completion.IsCompleted;
-                bool telemCompleted = _telemetryReader.Completion.IsCompleted;
-                if (alarmCompleted && telemCompleted) break;
-
+                if (await AreBothChannelsCompletedAsync().ConfigureAwait(false)) break;
                 token.ThrowIfCancellationRequested();
 
                 if (StreamChannelWaiter<TMessage>.TryStartCompletedWait(
-                    _alarmReader, alarmCompleted, ref pendingAlarmTask, token, out var alarmVt))
+                    _alarmReader, _alarmReader.Completion.IsCompleted, ref pendingAlarmTask, token, out var alarmVt))
                 {
                     if (await alarmVt.ConfigureAwait(false))
                     {
                         if (_alarmReader.TryRead(out var immediateAlarm)) yield return immediateAlarm;
                         continue;
                     }
-                    alarmCompleted = true;
                 }
 
                 if (StreamChannelWaiter<TMessage>.TryStartCompletedWait(
-                    _telemetryReader, telemCompleted, ref pendingTelemTask, token, out var telemVt))
+                    _telemetryReader, _telemetryReader.Completion.IsCompleted, ref pendingTelemTask, token, out var telemVt))
                 {
                     if (await telemVt.ConfigureAwait(false))
                     {
                         if (_telemetryReader.TryRead(out var immediateTelem)) yield return immediateTelem;
                         continue;
                     }
-                    telemCompleted = true;
                 }
 
-                if (alarmCompleted && telemCompleted) break;
+                if (_alarmReader.Completion.IsCompleted && _telemetryReader.Completion.IsCompleted) break;
 
-                var completedTask = pendingAlarmTask != null && pendingTelemTask != null
-                    ? await Task.WhenAny(pendingAlarmTask, pendingTelemTask).ConfigureAwait(false)
-                    : (pendingAlarmTask ?? pendingTelemTask)!;
-                if (pendingAlarmTask == null || pendingTelemTask == null)
-                {
-                    await completedTask.ConfigureAwait(false);
-                }
-
-                token.ThrowIfCancellationRequested();
-                if (completedTask.IsFaulted) await completedTask.ConfigureAwait(false);
+                await AwaitNextChannelReadinessAsync(pendingAlarmTask, pendingTelemTask, token).ConfigureAwait(false);
 
                 bool gotAlarm = _alarmReader.TryRead(out var pAlarm);
                 if (gotAlarm) yield return pAlarm!;
@@ -146,12 +125,7 @@ internal sealed class SessionStreamMultiplexer<TMessage>
                 bool gotTelem = _telemetryReader.TryRead(out var pTelem);
                 if (gotTelem) yield return pTelem!;
 
-                if (!gotAlarm && !gotTelem)
-                {
-                    if (_alarmReader.Completion.IsFaulted) await _alarmReader.Completion.ConfigureAwait(false);
-                    if (_telemetryReader.Completion.IsFaulted) await _telemetryReader.Completion.ConfigureAwait(false);
-                    if (_alarmReader.Completion.IsCompleted && _telemetryReader.Completion.IsCompleted) break;
-                }
+                if (!gotAlarm && !gotTelem && await AreBothChannelsCompletedAsync().ConfigureAwait(false)) break;
             }
         }
         finally
@@ -160,5 +134,29 @@ internal sealed class SessionStreamMultiplexer<TMessage>
         }
 
         token.ThrowIfCancellationRequested();
+    }
+
+    private static async Task AwaitNextChannelReadinessAsync(
+        Task<bool>? pendingAlarmTask,
+        Task<bool>? pendingTelemTask,
+        CancellationToken token)
+    {
+        var completedTask = pendingAlarmTask != null && pendingTelemTask != null
+            ? await Task.WhenAny(pendingAlarmTask, pendingTelemTask).ConfigureAwait(false)
+            : (pendingAlarmTask ?? pendingTelemTask)!;
+        if (pendingAlarmTask == null || pendingTelemTask == null)
+        {
+            await completedTask.ConfigureAwait(false);
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (completedTask.IsFaulted) await completedTask.ConfigureAwait(false);
+    }
+
+    private async ValueTask<bool> AreBothChannelsCompletedAsync()
+    {
+        if (_alarmReader.Completion.IsFaulted) await _alarmReader.Completion.ConfigureAwait(false);
+        if (_telemetryReader.Completion.IsFaulted) await _telemetryReader.Completion.ConfigureAwait(false);
+        return _alarmReader.Completion.IsCompleted && _telemetryReader.Completion.IsCompleted;
     }
 }

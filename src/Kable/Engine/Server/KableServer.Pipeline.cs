@@ -10,10 +10,11 @@ public sealed partial class KableServer<TMessage>
 {
     private async Task RunAcceptLoopAsync(CancellationToken ct)
     {
+        var listener = _listener!;
         while (!ct.IsCancellationRequested)
         {
             IConnectionContext context;
-            try { context = await _listener.AcceptAsync(ct).ConfigureAwait(false); }
+            try { context = await listener.AcceptAsync(ct).ConfigureAwait(false); }
             catch (Exception) when (ct.IsCancellationRequested) { break; }
             catch (Exception error)
             {
@@ -33,13 +34,21 @@ public sealed partial class KableServer<TMessage>
                 }
                 var codec = _codecFactory() ?? throw new InvalidOperationException("Codec factory returned null.");
                 var session = new KableServerSession<TMessage>(context, codec, _options.SessionQueueCapacity);
-                if (!_registry.TryAdd(session))
+                try
+                {
+                    if (!_registry.TryAdd(session))
+                    {
+                        await session.DisposeAsync().ConfigureAwait(false);
+                        continue;
+                    }
+                    SafeInvoke(ClientConnected, new ServerSessionEventArgs<TMessage>(session));
+                    _ = RunSessionPipelineAsync(session);
+                }
+                catch
                 {
                     await session.DisposeAsync().ConfigureAwait(false);
-                    continue;
+                    throw;
                 }
-                SafeInvoke(ClientConnected, new ServerSessionEventArgs<TMessage>(session));
-                _ = RunSessionPipelineAsync(session);
             }
             catch (Exception error)
             {

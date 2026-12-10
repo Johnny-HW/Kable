@@ -111,7 +111,7 @@ public sealed class SerialPortConnectionFactory : IConnectionFactory
         CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var target = targetFactory(options);
+        using var target = targetFactory(options);
         try
         {
             target.Open();
@@ -127,7 +127,6 @@ public sealed class SerialPortConnectionFactory : IConnectionFactory
         catch (Exception ex)
         {
             Debug.WriteLine($"[SerialPortConnectionFactory] Open failed: {ex.Message}");
-            target.Release();
             throw;
         }
     }
@@ -164,15 +163,17 @@ public sealed class SerialPortConnectionFactory : IConnectionFactory
         await Task.Delay(delay, timeProvider, ct).ConfigureAwait(false);
 #else
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var timer = timeProvider.CreateTimer(
+        await using (timeProvider.CreateTimer(
             static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
             tcs,
             delay,
-            Timeout.InfiniteTimeSpan);
-        using var reg = ct.Register(
-            static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
-            tcs);
-        await tcs.Task.ConfigureAwait(false);
+            Timeout.InfiniteTimeSpan).ConfigureAwait(false))
+        {
+            using var reg = ct.Register(
+                static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
+                tcs);
+            await tcs.Task.ConfigureAwait(false);
+        }
 #endif
     }
 
@@ -184,9 +185,9 @@ public sealed class SerialPortConnectionFactory : IConnectionFactory
     }
 
     private static ISerialPortSessionTarget CreateRealTarget(SerialPortOptions options)
-        => new RealSerialPortTarget(CreateSerialPort(options));
+        => new RealSerialPortTarget(options);
 
-    internal interface ISerialPortSessionTarget
+    internal interface ISerialPortSessionTarget : IDisposable
     {
         void Open();
         void DiscardInBuffer();
@@ -195,9 +196,9 @@ public sealed class SerialPortConnectionFactory : IConnectionFactory
         void Release();
     }
 
-    private sealed class RealSerialPortTarget(SerialPort port) : ISerialPortSessionTarget
+    private sealed class RealSerialPortTarget(SerialPortOptions options) : ISerialPortSessionTarget
     {
-        private SerialPort? _port = port;
+        private SerialPort? _port = CreateSerialPort(options);
 
         public void Open() => (_port ?? throw new ObjectDisposedException(nameof(SerialPort))).Open();
         public void DiscardInBuffer() => (_port ?? throw new ObjectDisposedException(nameof(SerialPort))).DiscardInBuffer();
@@ -214,5 +215,7 @@ public sealed class SerialPortConnectionFactory : IConnectionFactory
         {
             Interlocked.Exchange(ref _port, null)?.Dispose();
         }
+
+        public void Dispose() => Release();
     }
 }

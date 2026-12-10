@@ -12,6 +12,7 @@ using Kable.Core.Transports;
 /// <summary>Owns the accepted/connected TCP client and authenticated stream, but not certificates.</summary>
 public sealed class TlsConnectionContext : IConnectionContext
 {
+    private readonly TcpClient _client;
     private readonly StreamConnectionLifetime _lifetime;
 
     public string ConnectionId { get; } = Guid.NewGuid().ToString("N");
@@ -22,20 +23,24 @@ public sealed class TlsConnectionContext : IConnectionContext
 
     internal TlsConnectionContext(TcpClient client, SslStream stream)
     {
+        _client = client;
         EndpointDescription = "TLS " + client.Client.RemoteEndPoint;
         Input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
         Output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
-        _lifetime = new StreamConnectionLifetime(stream, Input, Output, client.Dispose);
+        _lifetime = new StreamConnectionLifetime(stream, Input, Output, _client.Dispose);
     }
 
     public static async Task<TlsConnectionContext> AcceptAsync(TcpClient client, TlsServerOptions options, CancellationToken ct = default)
     {
-        SslStream? stream = null;
+        ct.ThrowIfCancellationRequested();
+        var stream = new SslStream(client.GetStream(), false, options.RemoteCertificateValidation);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            stream = new SslStream(client.GetStream(), false, options.RemoteCertificateValidation);
+#if NETSTANDARD2_0
             using (ct.Register(client.Dispose))
+#else
+            await using (ct.Register(client.Dispose).ConfigureAwait(false))
+#endif
             {
 #if NETSTANDARD2_0
                 await stream.AuthenticateAsServerAsync(options.Certificate, options.RequireClientCertificate,
@@ -54,24 +59,18 @@ public sealed class TlsConnectionContext : IConnectionContext
             ct.ThrowIfCancellationRequested();
             return new(client, stream);
         }
-        catch (Exception) when (ct.IsCancellationRequested)
-        {
-#if !NETSTANDARD2_0
-            if (stream != null) await stream.DisposeAsync().ConfigureAwait(false);
-#else
-            stream?.Dispose();
-#endif
-            client.Dispose(); throw new OperationCanceledException(ct);
-        }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"[TlsConnectionContext] Handshake failed: {ex.Message}");
 #if !NETSTANDARD2_0
-            if (stream != null) await stream.DisposeAsync().ConfigureAwait(false);
+            await stream.DisposeAsync().ConfigureAwait(false);
 #else
-            stream?.Dispose();
+            stream.Dispose();
 #endif
-            client.Dispose();
+            if (ex is OperationCanceledException || ct.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(ct);
+            }
+            System.Diagnostics.Debug.WriteLine($"[TlsConnectionContext] Handshake failed: {ex.Message}");
             throw;
         }
     }

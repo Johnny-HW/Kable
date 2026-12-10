@@ -45,7 +45,7 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
         if (IsCompleted) throw CreateClosedException();
         if (ct.IsCancellationRequested) return new ValueTask(Task.FromCanceled(ct));
 
-        if (_slots.Wait(0))
+        if (TryAcquireSlotFast())
         {
             if (TryCommit(_normalQueue, cmd)) return default;
             ReleaseSlotSafe();
@@ -58,12 +58,14 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
     public bool TryEnqueueNormal(OutboundCommand<TMessage> cmd)
     {
         if (cmd is null) throw new ArgumentNullException(nameof(cmd));
-        if (IsCompleted || !_slots.Wait(0)) return false;
+        if (IsCompleted || !TryAcquireSlotFast()) return false;
         if (TryCommit(_normalQueue, cmd)) return true;
 
         ReleaseSlotSafe();
         return false;
     }
+
+    private bool TryAcquireSlotFast() => _slots.Wait(0, CancellationToken.None);
 
     public bool TryEnqueueUrgent(OutboundCommand<TMessage> cmd)
     {
@@ -198,12 +200,17 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
             }
         }
 
-#if !NETSTANDARD2_0
-        if (disposeRegOutsideLock) reg.Unregister();
-#else
-        if (disposeRegOutsideLock) reg.Dispose();
-#endif
+        if (disposeRegOutsideLock) UnregisterRegistration(reg);
         return new ValueTask<bool>(this, version);
+    }
+
+    private static void UnregisterRegistration(CancellationTokenRegistration reg)
+    {
+#if !NETSTANDARD2_0
+        reg.Unregister();
+#else
+        reg.Dispose();
+#endif
     }
 
     private CancellationTokenRegistration RegisterCancellation(CancellationToken ct)
@@ -218,13 +225,13 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
     private void SignalReader()
     {
         if (TryTakeWaiter(requireReady: true, out var reg, out _, out var hasItems))
-        { reg.Dispose(); _waitCore.SetResult(hasItems); }
+        { UnregisterRegistration(reg); _waitCore.SetResult(hasItems); }
     }
 
     private void OnWaitCanceled()
     {
         if (TryTakeWaiter(requireReady: false, out var reg, out var ct, out _))
-        { reg.Dispose(); _waitCore.SetException(new OperationCanceledException(ct)); }
+        { UnregisterRegistration(reg); _waitCore.SetException(new OperationCanceledException(ct)); }
     }
 
     private bool TryTakeWaiter(bool requireReady, out CancellationTokenRegistration reg, out CancellationToken ct, out bool hasItems)

@@ -12,38 +12,59 @@ internal sealed class SimulatorConnectionFactory(Action<MockHardwareSimulator> c
     public async ValueTask<IConnectionContext> ConnectAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var (client, server) = InMemoryConnectionContext.CreatePair();
-        var simulator = new MockHardwareSimulator(server);
+        OwnedContext? context = new OwnedContext();
         try
         {
-            configure(simulator);
+            context.Start(configure);
             ct.ThrowIfCancellationRequested();
-            simulator.Start();
-            return new OwnedContext(client, simulator);
+            var result = context;
+            context = null;
+            return result;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[SimulatorConnectionFactory] ConnectAsync failed: {ex.Message}");
-            await simulator.DisposeAsync().ConfigureAwait(false);
-            await client.DisposeAsync().ConfigureAwait(false);
             throw;
+        }
+        finally
+        {
+            if (context != null)
+            {
+                await context.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 
-    private sealed class OwnedContext(InMemoryConnectionContext client, MockHardwareSimulator simulator) : IConnectionContext
+    private sealed class OwnedContext : IConnectionContext
     {
+        private readonly InMemoryConnectionContext _client;
+        private readonly MockHardwareSimulator _simulator;
         private int _disposed;
-        public string ConnectionId => client.ConnectionId;
-        public string EndpointDescription => client.EndpointDescription;
-        public PipeReader Input => client.Input;
-        public PipeWriter Output => client.Output;
-        public CancellationToken ConnectionClosed => client.ConnectionClosed;
-        public void Abort(string reason) => client.Abort(reason);
+
+        public OwnedContext()
+        {
+            var (client, server) = InMemoryConnectionContext.CreatePair();
+            _client = client;
+            _simulator = new MockHardwareSimulator(server);
+        }
+
+        public void Start(Action<MockHardwareSimulator> configure)
+        {
+            configure(_simulator);
+            _simulator.Start();
+        }
+
+        public string ConnectionId => _client.ConnectionId;
+        public string EndpointDescription => _client.EndpointDescription;
+        public PipeReader Input => _client.Input;
+        public PipeWriter Output => _client.Output;
+        public CancellationToken ConnectionClosed => _client.ConnectionClosed;
+        public void Abort(string reason) => _client.Abort(reason);
         public async ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            try { await simulator.DisposeAsync().ConfigureAwait(false); }
-            finally { await client.DisposeAsync().ConfigureAwait(false); }
+            try { await _simulator.DisposeAsync().ConfigureAwait(false); }
+            finally { await _client.DisposeAsync().ConfigureAwait(false); }
         }
     }
 }
