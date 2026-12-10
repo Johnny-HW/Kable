@@ -1,6 +1,7 @@
 namespace Kable.Engine;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -103,6 +104,7 @@ internal sealed class KableServerSession<TMessage> : IServerSession<TMessage>
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "KableServerSession owns the accepted IConnectionContext and disposes it on teardown.")]
     private async Task DisposeCoreAsync()
     {
         try { Disconnect("Session disposed"); }

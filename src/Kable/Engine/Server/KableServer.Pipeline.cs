@@ -2,12 +2,14 @@ namespace Kable.Engine;
 
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Core;
 
 public sealed partial class KableServer<TMessage>
 {
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Disposes unstarted session if registration or ClientConnected fails before RunSessionPipelineAsync takes ownership.")]
     private async Task RunAcceptLoopAsync(CancellationToken ct)
     {
         var listener = _listener!;
@@ -15,8 +17,9 @@ public sealed partial class KableServer<TMessage>
         {
             IConnectionContext context;
             try { context = await listener.AcceptAsync(ct).ConfigureAwait(false); }
-            catch (Exception) when (ct.IsCancellationRequested) { break; }
-            catch (Exception error)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (ObjectDisposedException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception error) when (error is not OutOfMemoryException)
             {
                 Trace.TraceError("KableServer listener failed: {0}", error);
                 // A failed listener cannot safely keep advertising a running server.
@@ -33,24 +36,28 @@ public sealed partial class KableServer<TMessage>
                     continue;
                 }
                 var codec = _codecFactory() ?? throw new InvalidOperationException("Codec factory returned null.");
-                var session = new KableServerSession<TMessage>(context, codec, _options.SessionQueueCapacity);
+                KableServerSession<TMessage>? session = new KableServerSession<TMessage>(context, codec, _options.SessionQueueCapacity);
                 try
                 {
                     if (!_registry.TryAdd(session))
                     {
-                        await session.DisposeAsync().ConfigureAwait(false);
                         continue;
                     }
                     SafeInvoke(ClientConnected, new ServerSessionEventArgs<TMessage>(session));
-                    _ = RunSessionPipelineAsync(session);
+                    var started = session;
+                    session = null;
+                    _ = RunSessionPipelineAsync(started);
                 }
-                catch
+                finally
                 {
-                    await session.DisposeAsync().ConfigureAwait(false);
-                    throw;
+                    if (session != null)
+                    {
+                        _registry.TryRemove(session.ConnectionId, out _);
+                        await session.DisposeAsync().ConfigureAwait(false);
+                    }
                 }
             }
-            catch (Exception error)
+            catch (Exception error) when (error is not OutOfMemoryException)
             {
                 Trace.TraceError("KableServer could not initialize connection: {0}", error);
                 try
@@ -58,11 +65,15 @@ public sealed partial class KableServer<TMessage>
                     context.Abort("Session initialization failed");
                     await context.DisposeAsync().ConfigureAwait(false);
                 }
-                catch (Exception cleanup) { Trace.TraceError("Connection cleanup failed: {0}", cleanup); }
+                catch (Exception cleanup) when (cleanup is not OutOfMemoryException)
+                {
+                    Trace.TraceError("Connection cleanup failed: {0}", cleanup);
+                }
             }
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "RunSessionPipelineAsync takes ownership of the accepted session and disposes it on pipeline exit.")]
     private async Task RunSessionPipelineAsync(KableServerSession<TMessage> session)
     {
         await Task.Yield();
@@ -74,7 +85,7 @@ public sealed partial class KableServer<TMessage>
             var first = await Task.WhenAny(send, receive).ConfigureAwait(false);
             await first.ConfigureAwait(false);
         }
-        catch (Exception error)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
             reason = error.Message;
             Trace.TraceError("KableServer session {0} failed: {1}", session.ConnectionId, error);
@@ -82,11 +93,12 @@ public sealed partial class KableServer<TMessage>
         finally
         {
             try { session.Disconnect(reason); }
-            catch (Exception error) { Trace.TraceError("Session abort failed: {0}", error); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Trace.TraceError("Session abort failed: {0}", error); }
             try { await Task.WhenAll(send, receive).ConfigureAwait(false); }
-            catch (Exception error) { Trace.TraceInformation("Session loops ended: {0}", error.Message); }
+            catch (OperationCanceledException) { }
+            catch (Exception error) when (error is not OutOfMemoryException) { Trace.TraceInformation("Session loops ended: {0}", error.Message); }
             try { await session.DisposeAsync().ConfigureAwait(false); }
-            catch (Exception error) { Trace.TraceError("Session cleanup failed: {0}", error); }
+            catch (Exception error) when (error is not OutOfMemoryException) { Trace.TraceError("Session cleanup failed: {0}", error); }
             _registry.TryRemove(session.ConnectionId, out _);
             SafeInvoke(ClientDisconnected, new ServerSessionEventArgs<TMessage>(session, reason));
             session.MarkCompleted();

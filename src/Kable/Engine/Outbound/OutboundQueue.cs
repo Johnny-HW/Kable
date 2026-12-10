@@ -2,6 +2,7 @@ namespace Kable.Engine.Outbound;
 
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -170,6 +171,8 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
         if (!TryCommit(_normalQueue, cmd)) { ReleaseSlotSafe(); throw CreateClosedException(); }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Detached in TryTakeWaiter and unregistered via UnregisterRegistration outside the lock.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Registration is stored under lock and unregistered outside the lock.")]
     private ValueTask<bool> WaitToReadSlowAsync(CancellationToken ct)
     {
         CancellationTokenRegistration reg = default;
@@ -204,6 +207,7 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
         return new ValueTask<bool>(this, version);
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Unregisters or disposes the detached registration outside lock.")]
     private static void UnregisterRegistration(CancellationTokenRegistration reg)
     {
 #if !NETSTANDARD2_0
@@ -234,6 +238,7 @@ internal sealed class OutboundQueue<TMessage> : IValueTaskSource<bool>, IDisposa
         { UnregisterRegistration(reg); _waitCore.SetException(new OperationCanceledException(ct)); }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Registration is copied under lock and unregistered outside the lock.")]
     private bool TryTakeWaiter(bool requireReady, out CancellationTokenRegistration reg, out CancellationToken ct, out bool hasItems)
     {
         lock (_waitLock)

@@ -2,6 +2,7 @@ namespace Kable.Engine.Messaging;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Exceptions;
@@ -28,6 +29,7 @@ internal sealed class FifoGate : IDisposable
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Waiter is stored in _waiters and disposed by Release(), CompleteDrainedWaiters(), or TryCancelWaiter().")]
     public Task WaitAsync(CancellationToken ct)
     {
         Waiter waiter;
@@ -49,10 +51,10 @@ internal sealed class FifoGate : IDisposable
         return waiter.Task;
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "FifoGate owns queued Waiter instances and disposes them upon release.")]
     public void Release()
     {
         Waiter? next = null;
-        CancellationTokenRegistration reg = default;
 
         lock (_lock)
         {
@@ -68,7 +70,6 @@ internal sealed class FifoGate : IDisposable
                 _waiters.Remove(node);
                 next = node.Value;
                 next.Node = null;
-                reg = next.DetachRegistrationLocked();
             }
             else
             {
@@ -78,8 +79,8 @@ internal sealed class FifoGate : IDisposable
 
         if (next != null)
         {
-            Unregister(reg);
             next.TrySetResult(true);
+            next.Dispose();
         }
     }
 
@@ -87,7 +88,7 @@ internal sealed class FifoGate : IDisposable
     {
         if (reason is null) throw new ArgumentNullException(nameof(reason));
 
-        List<WaiterEntry>? drained;
+        List<Waiter>? drained;
         Exception effectiveReason;
         lock (_lock)
         {
@@ -100,7 +101,7 @@ internal sealed class FifoGate : IDisposable
 
     public void Dispose()
     {
-        List<WaiterEntry>? drained;
+        List<Waiter>? drained;
         Exception effectiveReason;
         lock (_lock)
         {
@@ -116,29 +117,30 @@ internal sealed class FifoGate : IDisposable
     private Exception CreateClosedExceptionLocked()
         => _terminalReason ?? new DeviceDisconnectedException("Session has been disposed.");
 
-    private List<WaiterEntry>? DrainWaitersLocked()
+    private List<Waiter>? DrainWaitersLocked()
     {
         if (_waiters.Count == 0) return null;
 
-        var drained = new List<WaiterEntry>(_waiters.Count);
+        var drained = new List<Waiter>(_waiters.Count);
         while (_waiters.First is { } node)
         {
             _waiters.Remove(node);
             var waiter = node.Value;
             waiter.Node = null;
-            drained.Add(new WaiterEntry(waiter, waiter.DetachRegistrationLocked()));
+            drained.Add(waiter);
         }
 
         return drained;
     }
 
-    private static void CompleteDrainedWaiters(List<WaiterEntry>? drained, Exception reason)
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "FifoGate owns pooled/queued Waiter instances and disposes them when drained.")]
+    private static void CompleteDrainedWaiters(List<Waiter>? drained, Exception reason)
     {
         if (drained == null) return;
-        foreach (var entry in drained)
+        foreach (var waiter in drained)
         {
-            Unregister(entry.Registration);
-            entry.Waiter.TrySetException(reason);
+            waiter.TrySetException(reason);
+            waiter.Dispose();
         }
     }
 
@@ -149,11 +151,11 @@ internal sealed class FifoGate : IDisposable
             if (waiter.Node == null) return false;
             _waiters.Remove(waiter.Node);
             waiter.Node = null;
-            _ = waiter.DetachRegistrationLocked();
             return true;
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Unregisters or disposes the detached registration outside lock.")]
     private static void Unregister(CancellationTokenRegistration reg)
     {
 #if NET5_0_OR_GREATER
@@ -163,19 +165,7 @@ internal sealed class FifoGate : IDisposable
 #endif
     }
 
-    private readonly struct WaiterEntry
-    {
-        public WaiterEntry(Waiter waiter, CancellationTokenRegistration registration)
-        {
-            Waiter = waiter;
-            Registration = registration;
-        }
-
-        public Waiter Waiter { get; }
-        public CancellationTokenRegistration Registration { get; }
-    }
-
-    private sealed class Waiter : TaskCompletionSource<bool>
+    private sealed class Waiter : TaskCompletionSource<bool>, IDisposable
     {
         private readonly FifoGate _owner;
         private readonly CancellationToken _ct;
@@ -189,6 +179,8 @@ internal sealed class FifoGate : IDisposable
             _ct = ct;
         }
 
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Detached in Dispose() and unregistered via Unregister() outside the lock.")]
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Waiter stores registration once under lock and unregisters on Dispose().")]
         public void RegisterCancellation()
         {
             if (!_ct.CanBeCanceled) return;
@@ -215,11 +207,16 @@ internal sealed class FifoGate : IDisposable
             if (unregisterNow) Unregister(reg);
         }
 
-        public CancellationTokenRegistration DetachRegistrationLocked()
+        [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP003:Dispose previous before re-assigning", Justification = "Registration is copied under lock and unregistered outside the lock.")]
+        public void Dispose()
         {
-            var reg = _reg;
-            _reg = default;
-            return reg;
+            CancellationTokenRegistration reg;
+            lock (_owner._lock)
+            {
+                reg = _reg;
+                _reg = default;
+            }
+            Unregister(reg);
         }
 
         private void OnCanceled()
@@ -227,6 +224,7 @@ internal sealed class FifoGate : IDisposable
             if (_owner.TryCancelWaiter(this))
             {
                 TrySetCanceled(_ct);
+                Dispose();
             }
         }
     }

@@ -1,6 +1,7 @@
 namespace Kable.Transports;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Net.Sockets;
 using System.Threading;
@@ -19,6 +20,7 @@ public sealed class TcpConnectionContext : IConnectionContext
     public PipeWriter Output { get; }
     public CancellationToken ConnectionClosed => _lifetime.Closed;
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Ownership of NetworkStream transfers to StreamConnectionLifetime; disposed on constructor failure.")]
     public TcpConnectionContext(Socket socket)
     {
         _socket = socket;
@@ -95,6 +97,7 @@ public sealed class TcpConnectionFactory : IConnectionFactory
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP001:Dispose created", Justification = "Ownership of connected Socket transfers to TcpConnectionContext; disposed on error.")]
     private async ValueTask<IConnectionContext> ConnectOnceAsync(CancellationToken ct)
     {
         var socket = _options.AddressFamily is { } addressFamily

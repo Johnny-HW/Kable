@@ -60,7 +60,7 @@ internal sealed class AlarmSpoolWorker<TMessage>
         {
             // Normal session shutdown
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _onFailure(ex);
         }
@@ -100,7 +100,7 @@ internal sealed class AlarmSpoolWorker<TMessage>
                 $"Alarm storage persistence timed out after {_sessionOptions.AlarmSpoolTimeout.TotalMilliseconds:F0}ms for alarm ({msg}). Aborting session."));
             return false;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Interlocked.Increment(ref _spoolUnprocessedCount);
             TraceSpool("ALARM_SPOOL_STORAGE_ERROR", $"Alarm storage persistence threw exception: {ex.Message}", TimeSpan.Zero, LogLevel.Critical);
@@ -145,7 +145,11 @@ internal sealed class AlarmSpoolWorker<TMessage>
                     else Interlocked.Increment(ref _spoolUnprocessedCount);
                 }
                 catch (OperationCanceledException) { Interlocked.Increment(ref _spoolInDoubtCount); }
-                catch (Exception) { Interlocked.Increment(ref _spoolUnprocessedCount); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[AlarmSpoolWorker] Residual drain error: {ex.Message}");
+                    Interlocked.Increment(ref _spoolUnprocessedCount);
+                }
             }
         }
         else

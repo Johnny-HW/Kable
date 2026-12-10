@@ -63,7 +63,14 @@ public sealed partial class KableSession<TMessage>
 
         if (!committed)
         {
-            await DisposeOrphanContextAsync(context).ConfigureAwait(false);
+            try
+            {
+                await context.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception disposeEx) when (disposeEx is not OutOfMemoryException)
+            {
+                System.Diagnostics.Debug.WriteLine($"[KableSession] Orphan context dispose failed: {disposeEx.Message}");
+            }
             var cancelEx = new OperationCanceledException("Session was stopped or disposed while establishing connection.");
             _lifecycle.PublishStartFailure(cancelEx);
             throw cancelEx;
@@ -86,18 +93,6 @@ public sealed partial class KableSession<TMessage>
         if (_heartbeatOptions != null)
         {
             _heartbeatTask = Task.Run(HeartbeatLoopAsync, CancellationToken.None);
-        }
-    }
-
-    private static async ValueTask DisposeOrphanContextAsync(IConnectionContext context)
-    {
-        try
-        {
-            await context.DisposeAsync().ConfigureAwait(false);
-        }
-        catch (Exception disposeEx) when (disposeEx is not OutOfMemoryException)
-        {
-            System.Diagnostics.Debug.WriteLine($"[KableSession] Orphan context dispose failed: {disposeEx.Message}");
         }
     }
 }

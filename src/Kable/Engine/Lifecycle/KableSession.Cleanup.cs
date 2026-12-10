@@ -38,13 +38,13 @@ public sealed partial class KableSession<TMessage>
 
             Exception? workerException = null;
             try { await _alarmSpool.Completion.ConfigureAwait(false); }
-            catch (Exception ex) { workerException = ex; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { workerException = ex; }
 
             Exception? contextException = await DisposeActiveContextAsync().ConfigureAwait(false);
 
             await _lifecycle.MarkStoppedAndPublishResultAsync(workerException ?? contextException ?? reason).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _lifecycle.PublishCleanupException(ex);
         }
@@ -62,7 +62,7 @@ public sealed partial class KableSession<TMessage>
             await ctx.DisposeAsync().ConfigureAwait(false);
             return null;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             return ex;
         }

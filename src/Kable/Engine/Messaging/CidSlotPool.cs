@@ -2,6 +2,7 @@ namespace Kable.Engine.Messaging;
 
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 
 /// <summary>
@@ -53,6 +54,7 @@ internal sealed class CidSlotPool<TMessage> : IDisposable
         }
     }
 
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "CidSlotPool owns pooled CidRequestSlot instances and disposes excess or post-teardown slots on Return.")]
     public FifoSlotOutcome Return(CidRequestSlot<TMessage> slot)
     {
         if (slot is null) throw new ArgumentNullException(nameof(slot));

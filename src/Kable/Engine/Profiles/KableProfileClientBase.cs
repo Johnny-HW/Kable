@@ -137,7 +137,7 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
             {
                 break;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 _observer?.OnPacketTrace(new PacketTraceRecord(
                     DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
@@ -249,7 +249,9 @@ internal abstract class KableProfileClientBase<TPeriodic> : IAsyncDisposable
         if (Volatile.Read(ref _disposed) != 0) throw new ObjectDisposedException(GetType().FullName);
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => DisposeAsyncCore();
+
+    protected virtual async ValueTask DisposeAsyncCore()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         var client = _client;
