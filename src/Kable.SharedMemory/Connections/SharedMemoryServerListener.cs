@@ -2,6 +2,7 @@ namespace Kable.SharedMemory.Connections;
 
 using System.IO.Pipes;
 using Kable.Core;
+using Kable.SharedMemory.Memory;
 
 /// <summary>Accepts one UI at a time without owning or restarting the physical device session.</summary>
 public sealed partial class SharedMemoryServerListener : IConnectionListener
@@ -15,7 +16,6 @@ public sealed partial class SharedMemoryServerListener : IConnectionListener
     private readonly CancellationToken _stopped;
     private readonly object _sync = new();
     private SharedMemoryConnectionContext? _active;
-    private NamedPipeServerStream? _pending;
     private Task? _disposeTask;
     private bool _stopRequested;
 
@@ -45,86 +45,93 @@ public sealed partial class SharedMemoryServerListener : IConnectionListener
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopped);
         await _acceptGate.WaitAsync(linked.Token).ConfigureAwait(false);
         NamedPipeServerStream? pipe = null;
+        SharedMemoryRingBuffer? inbound = null;
+        SharedMemoryRingBuffer? outbound = null;
         SharedMemoryConnectionContext? context = null;
-        bool published = false;
+        CancellationTokenSource? handshake = null;
         try
         {
             if (_active != null)
             {
-                try
-                {
-#if NET6_0_OR_GREATER
-                    await Task.Delay(Timeout.Infinite, _active.ConnectionClosed).WaitAsync(linked.Token).ConfigureAwait(false);
-#else
-                    using var wait = CancellationTokenSource.CreateLinkedTokenSource(_active.ConnectionClosed, linked.Token);
-                    await Task.Delay(Timeout.Infinite, wait.Token).ConfigureAwait(false);
-#endif
-                }
-                catch (OperationCanceledException) when (_active.ConnectionClosed.IsCancellationRequested && !linked.IsCancellationRequested)
-                {
-                    // The previous UI closed; its generation can now be released.
-                }
+                await WaitForPreviousClosedAsync(_active, linked.Token).ConfigureAwait(false);
                 await _active.DisposeAsync().ConfigureAwait(false);
                 _active = null;
             }
             linked.Token.ThrowIfCancellationRequested();
-            var pipeOptions = PipeOptions.Asynchronous;
-#if NETCOREAPP2_1_OR_GREATER || NET5_0_OR_GREATER
-            pipeOptions |= PipeOptions.CurrentUserOnly;
-#endif
             pipe = new NamedPipeServerStream(SharedMemoryHandshake.ControlName(_channelName), PipeDirection.InOut, 1,
-                PipeTransmissionMode.Byte, pipeOptions);
-            lock (_sync)
-            {
-                linked.Token.ThrowIfCancellationRequested();
-                _pending = pipe;
-            }
+                PipeTransmissionMode.Byte, CreatePipeOptions());
+#if NETSTANDARD2_0
+            using (linked.Token.Register(static state => ((NamedPipeServerStream)state!).Dispose(), pipe))
+                await pipe.WaitForConnectionAsync(linked.Token).ConfigureAwait(false);
+#else
             await pipe.WaitForConnectionAsync(linked.Token).ConfigureAwait(false);
-            using var handshake = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
+#endif
+            handshake = CancellationTokenSource.CreateLinkedTokenSource(linked.Token);
             handshake.CancelAfter(_handshakeTimeoutMs);
-            try
-            {
-                await SharedMemoryHandshake.ReadRequestAsync(pipe, handshake.Token).ConfigureAwait(false);
-                Guid generation = Guid.NewGuid();
-                context = SharedMemoryTransport.CreateServerEndpoint(
-                    SharedMemoryHandshake.SessionName(_channelName, generation), _capacity);
-                await SharedMemoryHandshake.WriteReplyAsync(pipe, generation, handshake.Token).ConfigureAwait(false);
-                await SharedMemoryHandshake.ReadAckAsync(pipe, handshake.Token).ConfigureAwait(false);
-                context.AttachControlPipe(pipe, generation);
-            }
-            catch (OperationCanceledException error) when (!linked.IsCancellationRequested && handshake.IsCancellationRequested)
-            {
-                throw new TimeoutException("The shared memory handshake timed out.", error);
-            }
+            await SharedMemoryHandshake.ReadRequestAsync(pipe, handshake.Token).ConfigureAwait(false);
+            Guid generation = Guid.NewGuid();
+            string sessionName = SharedMemoryHandshake.SessionName(_channelName, generation);
+            (inbound, outbound) = SharedMemoryTransport.CreateServerRings(sessionName, _capacity);
+            await SharedMemoryHandshake.WriteReplyAsync(pipe, generation, handshake.Token).ConfigureAwait(false);
+            await SharedMemoryHandshake.ReadAckAsync(pipe, handshake.Token).ConfigureAwait(false);
+
+            context = new SharedMemoryConnectionContext(inbound, outbound, $"SharedMemory:Server:{sessionName}", pipe, generation);
             lock (_sync)
             {
                 linked.Token.ThrowIfCancellationRequested();
-                _pending = null;
                 _active = context;
-                published = true;
             }
             return context;
         }
-        catch (Exception) when (linked.IsCancellationRequested)
+        catch (Exception error)
         {
-            throw new OperationCanceledException(linked.Token);
-        }
-        finally
-        {
-            lock (_sync) { if (ReferenceEquals(_pending, pipe)) _pending = null; }
-            try
+            if (context != null) await context.DisposeAsync().ConfigureAwait(false);
+            else
             {
-                if (!published)
-                {
 #if !NETSTANDARD2_0
-                    if (pipe != null) await pipe.DisposeAsync().ConfigureAwait(false);
+                if (pipe != null) await pipe.DisposeAsync().ConfigureAwait(false);
 #else
-                    pipe?.Dispose();
+                pipe?.Dispose();
 #endif
-                    if (context != null) await context.DisposeAsync().ConfigureAwait(false);
-                }
+                outbound?.Dispose();
+                inbound?.Dispose();
             }
-            finally { _acceptGate.Release(); }
+            ThrowMappedAcceptError(error, handshake?.IsCancellationRequested == true, linked.Token);
+            throw;
+        }
+        finally { handshake?.Dispose(); _acceptGate.Release(); }
+    }
+
+    private static PipeOptions CreatePipeOptions()
+    {
+        var pipeOptions = PipeOptions.Asynchronous;
+#if NETCOREAPP2_1_OR_GREATER || NET5_0_OR_GREATER
+        pipeOptions |= PipeOptions.CurrentUserOnly;
+#endif
+        return pipeOptions;
+    }
+
+    private static void ThrowMappedAcceptError(Exception error, bool handshakeTimedOut, CancellationToken linkedToken)
+    {
+        linkedToken.ThrowIfCancellationRequested();
+        if (error is OperationCanceledException && handshakeTimedOut)
+            throw new TimeoutException("The shared memory handshake timed out.", error);
+    }
+
+    private static async Task WaitForPreviousClosedAsync(SharedMemoryConnectionContext active, CancellationToken ct)
+    {
+        try
+        {
+#if NET6_0_OR_GREATER
+            await Task.Delay(Timeout.Infinite, active.ConnectionClosed).WaitAsync(ct).ConfigureAwait(false);
+#else
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(active.ConnectionClosed, ct);
+            await Task.Delay(Timeout.Infinite, wait.Token).ConfigureAwait(false);
+#endif
+        }
+        catch (OperationCanceledException) when (active.ConnectionClosed.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            // The previous UI closed; its generation can now be released.
         }
     }
 }

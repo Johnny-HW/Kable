@@ -14,12 +14,13 @@ internal static class SharedMemoryHandshake
         SharedMemoryCompat.ThrowIfNullOrWhiteSpace(channelName, nameof(channelName));
 #if NET5_0_OR_GREATER
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(channelName)));
+        return string.Concat("Kable.SharedMemory.", hash.AsSpan(0, 32));
 #else
         using var sha256 = SHA256.Create();
         byte[] hashBytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(channelName));
         string hash = BitConverter.ToString(hashBytes).Replace("-", "");
-#endif
         return "Kable.SharedMemory." + hash.Substring(0, 32);
+#endif
     }
 
     internal static string SessionName(string channelName, Guid generation)

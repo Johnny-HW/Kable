@@ -83,11 +83,7 @@ public sealed partial class SharedMemoryRingBuffer
             EnterWait(space);
             waiting = true;
             var handle = space ? _spaceAvailableEvent : _dataAvailableEvent;
-#if NETCOREAPP3_0_OR_GREATER || NET5_0_OR_GREATER
-            using var cancellation = ct.UnsafeRegister(static state => ((EventWaitHandle)state!).Set(), handle);
-#else
-            using var cancellation = ct.Register(static state => ((EventWaitHandle)state!).Set(), handle);
-#endif
+            WaitHandle[]? waitHandles = ct.CanBeCanceled ? new[] { handle, ct.WaitHandle } : null;
             long started = SharedMemoryCompat.GetTickCount64();
             while (true)
             {
@@ -95,7 +91,10 @@ public sealed partial class SharedMemoryRingBuffer
                 if (IsReady(space)) return true;
                 int remaining = Remaining(timeoutMs, started);
                 if (remaining == 0) return IsReady(space);
-                if (!handle.WaitOne(remaining))
+                bool signaled = waitHandles != null
+                    ? WaitHandle.WaitAny(waitHandles, remaining) == 0
+                    : handle.WaitOne(remaining);
+                if (!signaled)
                 {
                     ct.ThrowIfCancellationRequested();
                     return IsReady(space);
