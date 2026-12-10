@@ -66,7 +66,7 @@ public sealed partial class OpcUaClientBridge
 
     private async Task RemoveSubscriptionAsync(OpcUaValueSubscription handle)
     {
-        await _sessionGate.WaitAsync().ConfigureAwait(false);
+        await _sessionGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             _subscriptions.Remove(handle);
@@ -91,36 +91,56 @@ public sealed partial class OpcUaClientBridge
 
         if (ConnectOverride != null)
         {
-            try
-            {
-                await ConnectOverride(ct).ConfigureAwait(false);
-                Interlocked.Exchange(ref _overrideConnected, 1);
-                Interlocked.Exchange(ref _consecutiveBadKeepAlives, 0);
-                Volatile.Write(ref _needsReconnect, 0);
-                LastRecoveryError = null;
-                return;
-            }
-            catch
-            {
-                Interlocked.Exchange(ref _overrideConnected, 0);
-                Volatile.Write(ref _needsReconnect, 1);
-                throw;
-            }
+            await ConnectViaOverrideAsync(ct).ConfigureAwait(false);
+            return;
         }
 
         await ClosePreviousSessionAsync().ConfigureAwait(false);
         DisposeIdentity();
-        _configuration ??= await CreateSecurityConfigurationAsync(_security).ConfigureAwait(false);
+        _configuration ??= await CreateSecurityConfigurationAsync(_security, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
+        var session = await CreateSessionAsync(ct).ConfigureAwait(false);
+        _session?.Dispose();
+        _session = session;
+        _session.KeepAliveInterval = _security.KeepAliveIntervalMs;
+        _session.KeepAlive += OnKeepAlive;
+
+        await AttachSubscriptionsAsync(session, ct).ConfigureAwait(false);
+        Interlocked.Exchange(ref _consecutiveBadKeepAlives, 0);
+        Volatile.Write(ref _needsReconnect, 0);
+        LastRecoveryError = null;
+    }
+
+    private async Task ConnectViaOverrideAsync(CancellationToken ct)
+    {
+        try
+        {
+            await ConnectOverride!(ct).ConfigureAwait(false);
+            Interlocked.Exchange(ref _overrideConnected, 1);
+            Interlocked.Exchange(ref _consecutiveBadKeepAlives, 0);
+            Volatile.Write(ref _needsReconnect, 0);
+            LastRecoveryError = null;
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _overrideConnected, 0);
+            Volatile.Write(ref _needsReconnect, 1);
+            throw;
+        }
+    }
+
+    private async Task<Session> CreateSessionAsync(CancellationToken ct)
+    {
 #pragma warning disable CS0618
         var application = new ApplicationInstance { ApplicationConfiguration = _configuration };
         await application.CheckApplicationInstanceCertificatesAsync(true, null, ct).ConfigureAwait(false);
-        var endpoint = await SelectSecureEndpointAsync(_configuration, ct).ConfigureAwait(false);
+        var endpoint = await SelectSecureEndpointAsync(_configuration!, ct).ConfigureAwait(false);
         var configured = new ConfiguredEndpoint(null, endpoint, EndpointConfiguration.Create(_configuration));
+        _identity?.Dispose();
         _identity = CreateUserIdentity();
         try
         {
-            _session = await Session.Create(_configuration, configured, false, true, "KableClientSession", _sessionTimeoutMs,
+            return await Session.Create(_configuration, configured, false, true, "KableClientSession", _sessionTimeoutMs,
                 _identity, null, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -130,20 +150,18 @@ public sealed partial class OpcUaClientBridge
             throw;
         }
 #pragma warning restore CS0618
-        _session.KeepAliveInterval = _security.KeepAliveIntervalMs;
-        _session.KeepAlive += OnKeepAlive;
+    }
 
+    private async Task AttachSubscriptionsAsync(Session session, CancellationToken ct)
+    {
         var attached = new List<OpcUaValueSubscription>(_subscriptions.Count);
         try
         {
             foreach (var subscription in _subscriptions)
             {
-                await subscription.AttachAsync(_session, ct).ConfigureAwait(false);
+                await subscription.AttachAsync(session, ct).ConfigureAwait(false);
                 attached.Add(subscription);
             }
-            Interlocked.Exchange(ref _consecutiveBadKeepAlives, 0);
-            Volatile.Write(ref _needsReconnect, 0);
-            LastRecoveryError = null;
         }
         catch (Exception ex)
         {
@@ -186,7 +204,7 @@ public sealed partial class OpcUaClientBridge
         try { await _shutdown.CancelAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
         try { if (_recovery != null) await _recovery.ConfigureAwait(false); }
         catch (Exception error) { errors.Add(error); }
-        await _sessionGate.WaitAsync().ConfigureAwait(false);
+        await _sessionGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             foreach (var handle in _subscriptions)
@@ -194,15 +212,14 @@ public sealed partial class OpcUaClientBridge
                 try { handle.Complete(); } catch (Exception error) { errors.Add(error); }
             }
             _subscriptions.Clear();
-            var session = _session;
-            _session = null;
-            if (session != null)
+            if (_session != null)
             {
-                session.KeepAlive -= OnKeepAlive;
+                _session.KeepAlive -= OnKeepAlive;
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                try { await session.CloseAsync(timeout.Token).ConfigureAwait(false); }
+                try { await _session.CloseAsync(timeout.Token).ConfigureAwait(false); }
                 catch (Exception error) { errors.Add(error); }
-                try { session.Dispose(); } catch (Exception error) { errors.Add(error); }
+                try { _session.Dispose(); } catch (Exception error) { errors.Add(error); }
+                _session = null;
             }
         }
         finally
