@@ -41,29 +41,52 @@ public sealed class TcpConnectionFactory : IConnectionFactory
 {
     private readonly string _host;
     private readonly int _port;
-    private readonly int _connectTimeoutMs;
+    private readonly TcpTransportOptions _options;
 
     public TcpConnectionFactory(string host, int port, int connectTimeoutMs = 0)
+        : this(host, port, new TcpTransportOptions
+        {
+            ConnectTimeout = connectTimeoutMs > 0 ? TimeSpan.FromMilliseconds(connectTimeoutMs) : TimeSpan.Zero
+        })
     {
+    }
+
+    public TcpConnectionFactory(string host, int port, TcpTransportOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            throw new ArgumentException("Host must not be empty.", nameof(host));
+        }
+
+        if (options is null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
+
         _host = host;
         _port = port;
-        _connectTimeoutMs = connectTimeoutMs;
+        _options = options.Snapshot();
     }
 
     public async ValueTask<IConnectionContext> ConnectAsync(CancellationToken ct = default)
     {
-        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp)
-        {
-            NoDelay = true
-        };
+        var socket = _options.AddressFamily is { } addressFamily
+            ? new Socket(addressFamily, SocketType.Stream, ProtocolType.Tcp)
+            : new Socket(SocketType.Stream, ProtocolType.Tcp);
+
+        _options.ApplyTo(socket);
+
+        int connectTimeoutMs = _options.ConnectTimeout > TimeSpan.Zero
+            ? (int)Math.Min(int.MaxValue, Math.Ceiling(_options.ConnectTimeout.TotalMilliseconds))
+            : 0;
 
         CancellationTokenSource? timeoutCts = null;
         CancellationTokenSource? linkedCts = null;
         var effectiveCt = ct;
 
-        if (_connectTimeoutMs > 0)
+        if (connectTimeoutMs > 0)
         {
-            timeoutCts = new CancellationTokenSource(_connectTimeoutMs);
+            timeoutCts = new CancellationTokenSource(connectTimeoutMs);
             linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
             effectiveCt = linkedCts.Token;
         }
@@ -94,7 +117,7 @@ public sealed class TcpConnectionFactory : IConnectionFactory
         catch (OperationCanceledException) when (timeoutCts?.IsCancellationRequested == true && !ct.IsCancellationRequested)
         {
             socket.Dispose();
-            throw new TimeoutException($"TCP connection to {_host}:{_port} timed out after {_connectTimeoutMs}ms.");
+            throw new TimeoutException($"TCP connection to {_host}:{_port} timed out after {connectTimeoutMs}ms.");
         }
         catch (Exception ex)
         {
