@@ -3,7 +3,24 @@ namespace Kable.Modbus.Messages;
 using System;
 using System.Buffers.Binary;
 
+using Kable.Generators;
 using Kable.Observability;
+
+[BinaryPacket(7)]
+internal readonly partial struct ModbusMbapHeader
+{
+    [WireField(0, WireEndianness.Big)]
+    public ushort TransactionId { get; init; }
+
+    [WireField(2, WireEndianness.Big)]
+    public ushort ProtocolId { get; init; }
+
+    [WireField(4, WireEndianness.Big)]
+    public ushort Length { get; init; }
+
+    [WireField(6)]
+    public byte UnitId { get; init; }
+}
 
 /// <summary>
 /// Modbus-TCP MBAP 헤더 및 PDU를 캡슐화하는 불변 메시지 레코드.
@@ -26,14 +43,17 @@ public sealed partial class ModbusTcpMessage : IRawByteProvider
         int totalLength = 6 + mbapLength;
         byte[] bytes = new byte[totalLength];
         var span = bytes.AsSpan();
-        BinaryPrimitives.WriteUInt16BigEndian(span.Slice(0, 2), TransactionId);
-        BinaryPrimitives.WriteUInt16BigEndian(span.Slice(2, 2), ProtocolId);
-        BinaryPrimitives.WriteUInt16BigEndian(span.Slice(4, 2), (ushort)mbapLength);
-        span[6] = UnitId;
-        span[7] = FunctionCode;
+        new ModbusMbapHeader
+        {
+            TransactionId = TransactionId,
+            ProtocolId = ProtocolId,
+            Length = (ushort)mbapLength,
+            UnitId = UnitId,
+        }.Write(span);
+        span[ModbusMbapHeader.WireSize] = FunctionCode;
         if (!Payload.IsEmpty)
         {
-            Payload.Span.CopyTo(span.Slice(8));
+            Payload.Span.CopyTo(span.Slice(ModbusMbapHeader.WireSize + 1));
         }
         return bytes;
     }

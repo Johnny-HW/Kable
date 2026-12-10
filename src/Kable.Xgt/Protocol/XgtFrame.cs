@@ -1,8 +1,46 @@
 namespace Kable.Xgt.Protocol;
 
 using System;
-using System.Buffers.Binary;
 using Kable.Exceptions;
+using Kable.Generators;
+
+[BinaryPacket(XgtProtocolConstants.HeaderSize)]
+internal readonly partial struct XgtHeaderWire
+{
+    [WireField(10, WireEndianness.Little)]
+    public ushort PlcInfo { get; init; }
+
+    [WireField(12)]
+    public byte CpuInfo { get; init; }
+
+    [WireField(13)]
+    public byte Source { get; init; }
+
+    [WireField(14, WireEndianness.Little)]
+    public ushort InvokeId { get; init; }
+
+    [WireField(16, WireEndianness.Little)]
+    public ushort Length { get; init; }
+
+    [WireField(18)]
+    public byte FEnetPosition { get; init; }
+}
+
+[BinaryPacket(8)]
+internal readonly partial struct XgtInstructionHeaderWire
+{
+    [WireField(0, WireEndianness.Little)]
+    public ushort Command { get; init; }
+
+    [WireField(2, WireEndianness.Little)]
+    public ushort DataType { get; init; }
+
+    [WireField(4, WireEndianness.Little)]
+    public ushort Reserved { get; init; }
+
+    [WireField(6, WireEndianness.Little)]
+    public ushort BlockCountOrErrorStatus { get; init; }
+}
 
 /// <summary>
 /// 20-byte LS ELECTRIC XGT FEnet frame header (Little-Endian multi-byte fields).
@@ -36,10 +74,10 @@ public sealed record XgtHeader(
 
     public static XgtHeader ReadFrom(ReadOnlySpan<byte> source)
     {
-        if (source.Length < XgtProtocolConstants.HeaderSize)
+        if (!XgtHeaderWire.TryRead(source, out var wire))
         {
             throw new ArgumentException(
-                $"XGT FEnet header requires at least {XgtProtocolConstants.HeaderSize} bytes.",
+                $"XGT FEnet header requires at least {XgtHeaderWire.WireSize} bytes.",
                 nameof(source));
         }
 
@@ -56,33 +94,36 @@ public sealed record XgtHeader(
                 $"Invalid XGT FEnet header BCC checksum (expected 0x{expectedBcc:X2}, got 0x{actualBcc:X2}).");
         }
 
-        ushort plcInfo = BinaryPrimitives.ReadUInt16LittleEndian(source.Slice(10, 2));
-        var cpuInfo = (XgtCpuInfo)source[12];
-        var frameSource = (XgtSourceOfFrame)source[13];
-        ushort invokeId = BinaryPrimitives.ReadUInt16LittleEndian(source.Slice(14, 2));
-        ushort length = BinaryPrimitives.ReadUInt16LittleEndian(source.Slice(16, 2));
-        byte feNetPosition = source[18];
-
-        return new XgtHeader(plcInfo, cpuInfo, frameSource, invokeId, length, feNetPosition, actualBcc);
+        return new XgtHeader(
+            wire.PlcInfo,
+            (XgtCpuInfo)wire.CpuInfo,
+            (XgtSourceOfFrame)wire.Source,
+            wire.InvokeId,
+            wire.Length,
+            wire.FEnetPosition,
+            actualBcc);
     }
 
     public byte WriteTo(Span<byte> destination)
     {
-        if (destination.Length < XgtProtocolConstants.HeaderSize)
+        if (destination.Length < XgtHeaderWire.WireSize)
         {
             throw new ArgumentException(
-                $"Destination buffer requires at least {XgtProtocolConstants.HeaderSize} bytes.",
+                $"Destination buffer requires at least {XgtHeaderWire.WireSize} bytes.",
                 nameof(destination));
         }
 
-        XgtProtocolConstants.CompanyId.CopyTo(destination[..XgtProtocolConstants.CompanyIdLength]);
-        BinaryPrimitives.WriteUInt16LittleEndian(destination.Slice(10, 2), PlcInfo);
-        destination[12] = (byte)CpuInfo;
-        destination[13] = (byte)Source;
-        BinaryPrimitives.WriteUInt16LittleEndian(destination.Slice(14, 2), InvokeId);
-        BinaryPrimitives.WriteUInt16LittleEndian(destination.Slice(16, 2), Length);
-        destination[18] = FEnetPosition;
+        new XgtHeaderWire
+        {
+            PlcInfo = PlcInfo,
+            CpuInfo = (byte)CpuInfo,
+            Source = (byte)Source,
+            InvokeId = InvokeId,
+            Length = Length,
+            FEnetPosition = FEnetPosition,
+        }.Write(destination);
 
+        XgtProtocolConstants.CompanyId.CopyTo(destination[..XgtProtocolConstants.CompanyIdLength]);
         byte bcc = ComputeBcc(destination);
         destination[19] = bcc;
         return bcc;

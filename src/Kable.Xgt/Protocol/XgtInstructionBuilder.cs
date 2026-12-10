@@ -231,25 +231,24 @@ public static class XgtInstructionBuilder
         XgtCommand expectedCommand,
         XgtDataType? expectedDataType = null)
     {
-        if (payload.Length < 8)
+        if (!XgtInstructionHeaderWire.TryRead(payload, out var header))
         {
-            throw new XgtException($"XGT response payload is too short ({payload.Length} bytes, minimum 8).");
+            throw new XgtException($"XGT response payload is too short ({payload.Length} bytes, minimum {XgtInstructionHeaderWire.WireSize}).");
         }
 
-        var command = (XgtCommand)BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(0, 2));
+        var command = (XgtCommand)header.Command;
         if (command != expectedCommand)
         {
             throw new XgtException($"Unexpected XGT response command 0x{(ushort)command:X4}; expected 0x{(ushort)expectedCommand:X4}.");
         }
 
-        var dataType = (XgtDataType)BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(2, 2));
+        var dataType = (XgtDataType)header.DataType;
         if (expectedDataType.HasValue && dataType != expectedDataType.Value)
         {
             throw new XgtException($"Unexpected XGT response data type 0x{(ushort)dataType:X4}; expected 0x{(ushort)expectedDataType.Value:X4}.");
         }
 
-        ushort errorStatus = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(6, 2));
-        if (errorStatus != 0)
+        if (header.BlockCountOrErrorStatus != 0)
         {
             ushort errorCode = payload.Length >= 10
                 ? BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(8, 2))
@@ -258,18 +257,21 @@ public static class XgtInstructionBuilder
                     : (ushort)0;
 
             throw new XgtException(
-                $"XGT PLC returned error status 0x{errorStatus:X4} (errorCode=0x{errorCode:X4}).",
-                errorStatus,
+                $"XGT PLC returned error status 0x{header.BlockCountOrErrorStatus:X4} (errorCode=0x{errorCode:X4}).",
+                header.BlockCountOrErrorStatus,
                 errorCode);
         }
     }
 
     private static void WriteInstructionHeader(byte[] buffer, XgtCommand command, XgtDataType dataType, ushort blockCount)
     {
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(0, 2), (ushort)command);
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(2, 2), (ushort)dataType);
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(4, 2), 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(6, 2), blockCount);
+        new XgtInstructionHeaderWire
+        {
+            Command = (ushort)command,
+            DataType = (ushort)dataType,
+            Reserved = 0,
+            BlockCountOrErrorStatus = blockCount,
+        }.Write(buffer);
     }
 
     private static int WriteVariableName(byte[] buffer, int offset, string variable)
