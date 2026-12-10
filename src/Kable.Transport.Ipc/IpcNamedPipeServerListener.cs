@@ -53,17 +53,7 @@ public sealed class IpcNamedPipeServerListener : IConnectionListener
                 _currentServerStream = serverStream;
             }
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
-            using (linkedCts.Token.Register(() => serverStream.Dispose()))
-            {
-                try
-                {
-                    await serverStream.WaitForConnectionAsync(linkedCts.Token).ConfigureAwait(false);
-                }
-                catch (Exception) when (linkedCts.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(linkedCts.Token);
-                }
-            }
+            await WaitForClientConnectionAsync(serverStream, linkedCts.Token).ConfigureAwait(false);
             // Registration is disposed before ownership handoff so late cancellation cannot dispose the returned stream.
             lock (_acceptSync)
             {
@@ -96,6 +86,32 @@ public sealed class IpcNamedPipeServerListener : IConnectionListener
 #endif
             }
         }
+    }
+
+    private static async Task WaitForClientConnectionAsync(NamedPipeServerStream serverStream, CancellationToken token)
+    {
+#if NETSTANDARD2_0
+        using (token.Register(() => serverStream.Dispose()))
+        {
+            try
+            {
+                await serverStream.WaitForConnectionAsync(token).ConfigureAwait(false);
+            }
+            catch (Exception) when (token.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(token);
+            }
+        }
+#else
+        try
+        {
+            await serverStream.WaitForConnectionAsync(token).ConfigureAwait(false);
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(token);
+        }
+#endif
     }
 
     public void Stop()
