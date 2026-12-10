@@ -46,9 +46,9 @@ public sealed partial class GemAlarmManager
 
     public IReadOnlyList<uint> GetEnabledAlarmIds() => CollectMatchingIds(static entry => entry.Enabled);
 
-    public bool SetAlarm(uint alid) => TransitionAlarm(alid, targetSet: true, out _, out _);
+    public bool SetAlarm(uint alid) => TryTransitionAlarm(alid, targetSet: true, out _, out _);
 
-    public bool ClearAlarm(uint alid) => TransitionAlarm(alid, targetSet: false, out _, out _);
+    public bool ClearAlarm(uint alid) => TryTransitionAlarm(alid, targetSet: false, out _, out _);
 
     public Task<bool> SetAlarmAsync(
         uint alid,
@@ -89,7 +89,7 @@ public sealed partial class GemAlarmManager
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(transport);
-        if (!TransitionAlarm(alid, targetSet, out GemAlarmDefinition def, out bool isEnabled))
+        if (!TryTransitionAlarm(alid, targetSet, out GemAlarmDefinition def, out bool isEnabled))
         {
             return false;
         }
@@ -109,7 +109,7 @@ public sealed partial class GemAlarmManager
         return true;
     }
 
-    private bool TransitionAlarm(
+    internal bool TryTransitionAlarm(
         uint alid,
         bool targetSet,
         out GemAlarmDefinition def,
@@ -148,7 +148,7 @@ public sealed partial class GemAlarmManager
         return ids;
     }
 
-    private static SecsItem BuildS5F1Body(GemAlarmDefinition def, bool isSet)
+    internal static SecsItem BuildS5F1Body(GemAlarmDefinition def, bool isSet)
     {
         byte alcd = (byte)((isSet ? 0x80 : 0x00) | (def.Code & 0x7F));
         return SecsItem.L(SecsItem.B(alcd), SecsItem.U4(def.Id), SecsItem.A(def.Text));
