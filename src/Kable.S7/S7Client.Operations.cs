@@ -63,7 +63,7 @@ public sealed partial class S7Client
                 S7DataTransportSize.ByteWordDWord,
                 data.Span.Slice(offset, chunkLength));
 
-            var reply = await session.RequestAsync<S7Frame>(req, DefaultTimeout, ct).ConfigureAwait(false);
+            var reply = await SendS7RequestAsync(session, req, ct).ConfigureAwait(false);
             S7PduParser.ParseWriteVarResponse(reply, pduRef);
             offset += chunkLength;
         }
@@ -82,7 +82,7 @@ public sealed partial class S7Client
             S7TransportSize.Bit,
             count: 1);
 
-        var reply = await session.RequestAsync<S7Frame>(req, DefaultTimeout, ct).ConfigureAwait(false);
+        var reply = await SendS7RequestAsync(session, req, ct).ConfigureAwait(false);
         byte[] data = S7PduParser.ParseReadVarResponse(reply, pduRef);
         if (data.Length < 1)
         {
@@ -108,7 +108,7 @@ public sealed partial class S7Client
             S7DataTransportSize.Bit,
             payload);
 
-        var reply = await session.RequestAsync<S7Frame>(req, DefaultTimeout, ct).ConfigureAwait(false);
+        var reply = await SendS7RequestAsync(session, req, ct).ConfigureAwait(false);
         S7PduParser.ParseWriteVarResponse(reply, pduRef);
     }
 
@@ -130,7 +130,7 @@ public sealed partial class S7Client
             S7TransportSize.Byte,
             checked((ushort)length));
 
-        var reply = await session.RequestAsync<S7Frame>(req, DefaultTimeout, ct).ConfigureAwait(false);
+        var reply = await SendS7RequestAsync(session, req, ct).ConfigureAwait(false);
         byte[] chunk = S7PduParser.ParseReadVarResponse(reply, pduRef);
         if (chunk.Length != length)
         {

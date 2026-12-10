@@ -12,6 +12,7 @@ public interface IS7Client : IAsyncDisposable
 {
     bool IsConnected { get; }
     ushort NegotiatedPduSize { get; }
+    ushort NegotiatedMaxAmqCalling { get; }
     TimeSpan DefaultTimeout { get; set; }
 
     Task ConnectAsync(CancellationToken ct = default);

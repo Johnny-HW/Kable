@@ -22,10 +22,13 @@ public sealed partial class S7Client : IS7Client
 
     private bool _handshakeComplete;
     private ushort _negotiatedPduSize;
+    private ushort _negotiatedMaxAmqCalling;
+    private SemaphoreSlim? _amqGate;
     private int _nextPduRef;
 
     public bool IsConnected => _lifecycle.IsConnected && _handshakeComplete;
     public ushort NegotiatedPduSize => _negotiatedPduSize;
+    public ushort NegotiatedMaxAmqCalling => _negotiatedMaxAmqCalling;
     public TimeSpan DefaultTimeout { get; set; }
 
     public S7Client(IDeviceSession<S7Frame> session, IOptions<S7Options> options, ILogger<S7Client>? logger = null)
@@ -83,6 +86,9 @@ public sealed partial class S7Client : IS7Client
                 var negotiated = S7PduParser.ParseSetupCommResponse(setupReply, pduRef);
 
                 _negotiatedPduSize = negotiated.PduSize;
+                _negotiatedMaxAmqCalling = Math.Max((ushort)1, negotiated.MaxAmqCalling);
+                var newGate = new SemaphoreSlim(_negotiatedMaxAmqCalling, _negotiatedMaxAmqCalling);
+                Interlocked.Exchange(ref _amqGate, newGate)?.Dispose();
                 _handshakeComplete = true;
                 if (_logger is not null)
                 {
@@ -91,8 +97,7 @@ public sealed partial class S7Client : IS7Client
             },
             onConnectFailedAsync: () =>
             {
-                _handshakeComplete = false;
-                _negotiatedPduSize = 0;
+                ResetSessionState();
                 return Task.CompletedTask;
             },
             ct);
@@ -106,9 +111,53 @@ public sealed partial class S7Client : IS7Client
 
     private Task OnDisconnectingAsync(IDeviceSession<S7Frame> session, CancellationToken ct)
     {
+        ResetSessionState();
+        return Task.CompletedTask;
+    }
+
+    private void ResetSessionState()
+    {
         _handshakeComplete = false;
         _negotiatedPduSize = 0;
-        return Task.CompletedTask;
+        _negotiatedMaxAmqCalling = 0;
+        Interlocked.Exchange(ref _amqGate, null)?.Dispose();
+    }
+
+    private async Task<S7Frame> SendS7RequestAsync(
+        IDeviceSession<S7Frame> session,
+        S7Frame request,
+        CancellationToken ct)
+    {
+        var gate = Volatile.Read(ref _amqGate);
+        if (gate is null)
+        {
+            return await session.RequestAsync<S7Frame>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            throw new DeviceDisconnectedException("S7 session disconnected while waiting for AMQ concurrency slot.", ex);
+        }
+
+        try
+        {
+            return await session.RequestAsync<S7Frame>(request, DefaultTimeout, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            try
+            {
+                gate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Ignore if DisconnectAsync or DisposeAsync disposed the gate while this request was in flight.
+            }
+        }
     }
 
     private IDeviceSession<S7Frame> RequireConnectedSession()

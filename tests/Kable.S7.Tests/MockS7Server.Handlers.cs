@@ -42,7 +42,7 @@ internal sealed partial class MockS7Server
     private S7Frame HandleSetupComm(ushort pduRef, ReadOnlySpan<byte> param)
     {
         Interlocked.Increment(ref _setupCommCount);
-        ushort maxAmqCalling = BinaryPrimitives.ReadUInt16BigEndian(param.Slice(2, 2));
+        ushort maxAmqCalling = Math.Min(BinaryPrimitives.ReadUInt16BigEndian(param.Slice(2, 2)), ServerMaxAmqCalling);
         ushort maxAmqCalled = BinaryPrimitives.ReadUInt16BigEndian(param.Slice(4, 2));
         ushort requestedPdu = BinaryPrimitives.ReadUInt16BigEndian(param.Slice(6, 2));
         ushort negotiatedPdu = Math.Min(requestedPdu, ServerMaxPduSize);
@@ -58,55 +58,117 @@ internal sealed partial class MockS7Server
     private S7Frame HandleReadVar(ushort pduRef, ReadOnlySpan<byte> param)
     {
         Interlocked.Increment(ref _readRequestCount);
-        var (transportSize, count, dbNumber, area, byteOffset, bitOffset) = ParseVarSpec(param.Slice(2));
-        byte[] respParam = [(byte)S7Function.ReadVar, 0x01];
+        byte itemCount = param[1];
+        byte[] respParam = [(byte)S7Function.ReadVar, itemCount];
+        var writer = new System.Buffers.ArrayBufferWriter<byte>();
 
-        if (_injectedReturnCodes.TryGetValue((area, area == S7Area.DataBlock ? dbNumber : (ushort)0), out var injected))
+        for (int i = 0; i < itemCount; i++)
         {
-            return BuildAckData(pduRef, (byte)S7Function.ReadVar, respParam, [(byte)injected, 0x00, 0x00, 0x00]);
+            var (transportSize, count, dbNumber, area, byteOffset, bitOffset) =
+                ParseVarSpec(param.Slice(2 + (i * S7ProtocolConstants.S7VarSpecItemSize)));
+
+            if (_injectedReturnCodes.TryGetValue((area, area == S7Area.DataBlock ? dbNumber : (ushort)0), out var injected))
+            {
+                Span<byte> errSpan = writer.GetSpan(4);
+                errSpan[0] = (byte)injected;
+                errSpan[1] = 0x00;
+                errSpan[2] = 0x00;
+                errSpan[3] = 0x00;
+                writer.Advance(4);
+                continue;
+            }
+
+            byte[] mem = ResolveAreaBuffer(area, dbNumber);
+            if (transportSize == S7TransportSize.Bit)
+            {
+                bool bitVal = (mem[byteOffset] & (1 << bitOffset)) != 0;
+                int total = i < itemCount - 1 ? 6 : 5;
+                Span<byte> bitSpan = writer.GetSpan(total);
+                bitSpan[0] = (byte)S7ReturnCode.Success;
+                bitSpan[1] = (byte)S7DataTransportSize.Bit;
+                bitSpan[2] = 0x00;
+                bitSpan[3] = 0x01;
+                bitSpan[4] = bitVal ? (byte)0x01 : (byte)0x00;
+                if (i < itemCount - 1)
+                {
+                    bitSpan[5] = 0x00;
+                }
+
+                writer.Advance(total);
+                continue;
+            }
+
+            bool needsFill = (count & 1) != 0 && i < itemCount - 1;
+            int itemSize = 4 + count + (needsFill ? 1 : 0);
+            Span<byte> itemSpan = writer.GetSpan(itemSize);
+            itemSpan[0] = (byte)S7ReturnCode.Success;
+            itemSpan[1] = (byte)S7DataTransportSize.ByteWordDWord;
+            BinaryPrimitives.WriteUInt16BigEndian(itemSpan.Slice(2, 2), (ushort)(count * 8));
+            mem.AsSpan(byteOffset, count).CopyTo(itemSpan.Slice(4));
+            if (needsFill)
+            {
+                itemSpan[4 + count] = 0x00;
+            }
+
+            writer.Advance(itemSize);
         }
 
-        byte[] mem = ResolveAreaBuffer(area, dbNumber);
-        if (transportSize == S7TransportSize.Bit)
-        {
-            bool bitVal = (mem[byteOffset] & (1 << bitOffset)) != 0;
-            byte[] bitData = [(byte)S7ReturnCode.Success, (byte)S7DataTransportSize.Bit, 0x00, 0x01, bitVal ? (byte)0x01 : (byte)0x00];
-            return BuildAckData(pduRef, (byte)S7Function.ReadVar, respParam, bitData);
-        }
-
-        byte[] respData = new byte[4 + count];
-        respData[0] = (byte)S7ReturnCode.Success;
-        respData[1] = (byte)S7DataTransportSize.ByteWordDWord;
-        BinaryPrimitives.WriteUInt16BigEndian(respData.AsSpan(2, 2), (ushort)(count * 8));
-        mem.AsSpan(byteOffset, count).CopyTo(respData.AsSpan(4));
-        return BuildAckData(pduRef, (byte)S7Function.ReadVar, respParam, respData);
+        return BuildAckData(pduRef, (byte)S7Function.ReadVar, respParam, writer.WrittenSpan);
     }
 
     private S7Frame HandleWriteVar(ushort pduRef, ReadOnlySpan<byte> param, ReadOnlySpan<byte> data)
     {
         Interlocked.Increment(ref _writeRequestCount);
-        var (transportSize, count, dbNumber, area, byteOffset, bitOffset) = ParseVarSpec(param.Slice(2));
-        byte[] respParam = [(byte)S7Function.WriteVar, 0x01];
+        byte itemCount = param[1];
+        byte[] respParam = [(byte)S7Function.WriteVar, itemCount];
+        byte[] respData = new byte[itemCount];
+        int dataOffset = 0;
 
-        if (_injectedReturnCodes.TryGetValue((area, area == S7Area.DataBlock ? dbNumber : (ushort)0), out var injected))
+        for (int i = 0; i < itemCount; i++)
         {
-            return BuildAckData(pduRef, (byte)S7Function.WriteVar, respParam, [(byte)injected]);
+            var (transportSize, count, dbNumber, area, byteOffset, bitOffset) =
+                ParseVarSpec(param.Slice(2 + (i * S7ProtocolConstants.S7VarSpecItemSize)));
+
+            var dataTransportSize = (S7DataTransportSize)data[dataOffset + 1];
+            ushort rawLen = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(dataOffset + 2, 2));
+            int payloadBytes = dataTransportSize is S7DataTransportSize.ByteWordDWord or S7DataTransportSize.Integer
+                ? (rawLen + 7) / 8
+                : rawLen;
+            ReadOnlySpan<byte> payload = data.Slice(dataOffset + 4, payloadBytes);
+            dataOffset += 4 + payloadBytes;
+
+            if ((payloadBytes & 1) != 0 && i < itemCount - 1)
+            {
+                if (data[dataOffset] != 0x00)
+                {
+                    throw new InvalidOperationException("Expected S7 2-byte alignment fill byte 0x00 after odd-length WriteVar item.");
+                }
+
+                dataOffset += 1;
+            }
+
+            if (_injectedReturnCodes.TryGetValue((area, area == S7Area.DataBlock ? dbNumber : (ushort)0), out var injected))
+            {
+                respData[i] = (byte)injected;
+                continue;
+            }
+
+            byte[] mem = ResolveAreaBuffer(area, dbNumber);
+            if (transportSize == S7TransportSize.Bit)
+            {
+                byte mask = (byte)(1 << bitOffset);
+                if (payload[0] != 0) mem[byteOffset] |= mask;
+                else mem[byteOffset] &= (byte)~mask;
+            }
+            else
+            {
+                payload.Slice(0, count).CopyTo(mem.AsSpan(byteOffset));
+            }
+
+            respData[i] = (byte)S7ReturnCode.Success;
         }
 
-        byte[] mem = ResolveAreaBuffer(area, dbNumber);
-        ReadOnlySpan<byte> payload = data.Slice(4);
-        if (transportSize == S7TransportSize.Bit)
-        {
-            byte mask = (byte)(1 << bitOffset);
-            if (payload[0] != 0) mem[byteOffset] |= mask;
-            else mem[byteOffset] &= (byte)~mask;
-        }
-        else
-        {
-            payload.Slice(0, count).CopyTo(mem.AsSpan(byteOffset));
-        }
-
-        return BuildAckData(pduRef, (byte)S7Function.WriteVar, respParam, [(byte)S7ReturnCode.Success]);
+        return BuildAckData(pduRef, (byte)S7Function.WriteVar, respParam, respData);
     }
 
     private void ParseCotpTsaps(ReadOnlySpan<byte> body)

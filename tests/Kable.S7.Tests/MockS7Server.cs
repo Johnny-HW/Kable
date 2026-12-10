@@ -31,6 +31,8 @@ internal sealed partial class MockS7Server : IAsyncDisposable
     private int _writeRequestCount;
     private int _lastLocalTsap;
     private int _lastRemoteTsap;
+    private int _currentInFlight;
+    private int _maxObservedConcurrentRequests;
     private (byte ErrorClass, byte ErrorCode)? _injectedHeaderError;
 
     public int Port { get; }
@@ -38,9 +40,11 @@ internal sealed partial class MockS7Server : IAsyncDisposable
     public int SetupCommCount => Volatile.Read(ref _setupCommCount);
     public int ReadRequestCount => Volatile.Read(ref _readRequestCount);
     public int WriteRequestCount => Volatile.Read(ref _writeRequestCount);
+    public int MaxObservedConcurrentRequests => Volatile.Read(ref _maxObservedConcurrentRequests);
     public ushort LastLocalTsap => (ushort)Volatile.Read(ref _lastLocalTsap);
     public ushort LastRemoteTsap => (ushort)Volatile.Read(ref _lastRemoteTsap);
     public ushort ServerMaxPduSize { get; set; } = S7ProtocolConstants.DefaultPduSize;
+    public ushort ServerMaxAmqCalling { get; set; } = ushort.MaxValue;
     public TimeSpan ResponseDelay { get; set; } = TimeSpan.Zero;
 
     public MockS7Server()
@@ -117,12 +121,23 @@ internal sealed partial class MockS7Server : IAsyncDisposable
                 var seq = new ReadOnlySequence<byte>(packet);
                 if (!_codec.TryDecode(ref seq, out var request)) break;
 
-                if (ResponseDelay > TimeSpan.Zero)
+                int inFlight = Interlocked.Increment(ref _currentInFlight);
+                UpdateMaxConcurrent(inFlight);
+                S7Frame reply;
+                try
                 {
-                    await Task.Delay(ResponseDelay, ct);
+                    if (ResponseDelay > TimeSpan.Zero)
+                    {
+                        await Task.Delay(ResponseDelay, ct);
+                    }
+
+                    reply = DispatchFrame(request);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref _currentInFlight);
                 }
 
-                var reply = DispatchFrame(request);
                 writer.Clear();
                 _codec.Encode(reply, writer);
                 await stream.WriteAsync(writer.WrittenMemory, ct);
@@ -131,6 +146,23 @@ internal sealed partial class MockS7Server : IAsyncDisposable
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException)
         {
+        }
+    }
+
+    private void UpdateMaxConcurrent(int current)
+    {
+        while (true)
+        {
+            int observed = Volatile.Read(ref _maxObservedConcurrentRequests);
+            if (current <= observed)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _maxObservedConcurrentRequests, current, observed) == observed)
+            {
+                return;
+            }
         }
     }
 
