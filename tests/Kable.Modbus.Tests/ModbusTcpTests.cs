@@ -85,6 +85,38 @@ public class ModbusTcpTests
         Assert.Equal(10, parsedQty);
     }
 
+    [Theory]
+    [InlineData((ushort)0x0001, (ushort)0x0000, (byte)0x01, (byte)0x03, new byte[] { 0x00, 0x64, 0x00, 0x0A })]
+    [InlineData((ushort)0xABCD, (ushort)0x0000, (byte)0xFF, (byte)0x10, new byte[] { 0x00, 0x01, 0x00, 0x01, 0x02, 0x12, 0x34 })]
+    public void ModbusTcpMessage_ToRawBytes_WritesGeneratedMbapHeaderAndRoundTrips(
+        ushort transId,
+        ushort protocolId,
+        byte unitId,
+        byte functionCode,
+        byte[] payload)
+    {
+        var msg = new ModbusTcpMessage(transId, unitId, functionCode, payload, protocolId);
+        ReadOnlyMemory<byte> raw = msg.ToRawBytes();
+
+        Assert.Equal(8 + payload.Length, raw.Length);
+        var span = raw.Span;
+        Assert.Equal(transId, BinaryPrimitives.ReadUInt16BigEndian(span.Slice(0, 2)));
+        Assert.Equal(protocolId, BinaryPrimitives.ReadUInt16BigEndian(span.Slice(2, 2)));
+        Assert.Equal((ushort)(2 + payload.Length), BinaryPrimitives.ReadUInt16BigEndian(span.Slice(4, 2)));
+        Assert.Equal(unitId, span[6]);
+        Assert.Equal(functionCode, span[7]);
+        Assert.Equal(payload, span.Slice(8).ToArray());
+
+        var codec = new ModbusTcpCodec();
+        var seq = new ReadOnlySequence<byte>(raw);
+        Assert.True(codec.TryDecode(ref seq, out var decoded));
+        Assert.Equal(transId, decoded.TransactionId);
+        Assert.Equal(protocolId, decoded.ProtocolId);
+        Assert.Equal(unitId, decoded.UnitId);
+        Assert.Equal(functionCode, decoded.FunctionCode);
+        Assert.Equal(payload, decoded.Payload.ToArray());
+    }
+
     [Fact]
     public async Task ModbusTcpMaster_ConcurrentRequests_CorrelatesResponsesByTransactionId()
     {
