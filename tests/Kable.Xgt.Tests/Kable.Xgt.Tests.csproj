@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\src\Kable.Core\Kable.Core.csproj" />
     <ProjectReference Include="..\..\src\Kable\Kable.csproj" />
     <ProjectReference Include="..\..\src\Kable.Xgt\Kable.Xgt.csproj" />
+    <ProjectReference Include="..\Kable.Testing.Faults\Kable.Testing.Faults.csproj" />
   </ItemGroup>
 
 </Project>

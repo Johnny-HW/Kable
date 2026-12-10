@@ -96,6 +96,62 @@ public static class XgtInstructionBuilder
         return buffer;
     }
 
+    public static byte[] BuildWriteIndividualRequest(IReadOnlyList<(string Variable, ReadOnlyMemory<byte> Data)> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Count == 0 || items.Count > XgtProtocolConstants.MaxIndividualBlocks)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(items),
+                $"Individual write requires 1..{XgtProtocolConstants.MaxIndividualBlocks} items.");
+        }
+
+        var parsed = new XgtVariable[items.Count];
+        XgtDataType commonType = default;
+        int bodySize = 8;
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            parsed[i] = XgtVariable.Parse(items[i].Variable);
+            if (i == 0)
+            {
+                commonType = parsed[i].DataType;
+            }
+            else if (parsed[i].DataType != commonType)
+            {
+                throw new ArgumentException(
+                    $"All variables in a single Individual Write must share the same data type (expected {commonType}, got {parsed[i].DataType}).",
+                    nameof(items));
+            }
+
+            int expectedBytes = XgtVariable.GetByteSize(parsed[i].DataType);
+            if (items[i].Data.Length != expectedBytes)
+            {
+                throw new ArgumentException(
+                    $"Variable '{parsed[i].ToVariableString()}' ({parsed[i].DataType}) requires {expectedBytes} byte(s), got {items[i].Data.Length}.",
+                    nameof(items));
+            }
+
+            string normalized = parsed[i].ToVariableString();
+            bodySize += 2 + Encoding.ASCII.GetByteCount(normalized) + 2 + items[i].Data.Length;
+        }
+
+        byte[] buffer = new byte[bodySize];
+        WriteInstructionHeader(buffer, XgtCommand.WriteRequest, commonType, (ushort)items.Count);
+
+        int offset = 8;
+        for (int i = 0; i < items.Count; i++)
+        {
+            offset = WriteVariableName(buffer, offset, parsed[i].ToVariableString());
+            ReadOnlySpan<byte> data = items[i].Data.Span;
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer.AsSpan(offset, 2), (ushort)data.Length);
+            data.CopyTo(buffer.AsSpan(offset + 2));
+            offset += 2 + data.Length;
+        }
+
+        return buffer;
+    }
+
     public static byte[] BuildWriteContinuousRequest(string variable, ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty || data.Length > XgtProtocolConstants.MaxContinuousBytes)

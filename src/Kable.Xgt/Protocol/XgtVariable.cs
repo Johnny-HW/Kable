@@ -109,20 +109,49 @@ public sealed record XgtVariable(char Area, XgtDataType DataType, int Address)
         CultureInfo.InvariantCulture,
         $"%{Area}{GetSizeCode(DataType)}{Address}");
 
-    public string ToByteDeviceString()
+    public int ToByteOffset() => DataType switch
     {
-        int byteOffset = DataType switch
-        {
-            XgtDataType.Bit => Address / 8,
-            XgtDataType.Byte => Address,
-            XgtDataType.Word => checked(Address * 2),
-            XgtDataType.DWord => checked(Address * 4),
-            XgtDataType.LWord => checked(Address * 8),
-            _ => throw new InvalidOperationException($"Unsupported DataType '{DataType}'.")
-        };
+        XgtDataType.Bit => Address / 8,
+        XgtDataType.Byte => Address,
+        XgtDataType.Word => checked(Address * 2),
+        XgtDataType.DWord => checked(Address * 4),
+        XgtDataType.LWord => checked(Address * 8),
+        _ => throw new InvalidOperationException($"Unsupported DataType '{DataType}'.")
+    };
 
-        return string.Create(CultureInfo.InvariantCulture, $"%{Area}B{byteOffset}");
+    public XgtVariable AddBytes(int byteOffset)
+    {
+        int targetByteOffset = checked(ToByteOffset() + byteOffset);
+        if (targetByteOffset < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(byteOffset), "Resulting byte offset cannot be negative.");
+        }
+
+        if (DataType == XgtDataType.Bit)
+        {
+            int newBitAddress = checked(Address + (byteOffset * 8));
+            if (newBitAddress < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(byteOffset), "Resulting bit address cannot be negative.");
+            }
+
+            return new XgtVariable(Area, XgtDataType.Bit, newBitAddress);
+        }
+
+        int unitBytes = GetByteSize(DataType);
+        if (byteOffset % unitBytes == 0)
+        {
+            int newAddress = checked(Address + (byteOffset / unitBytes));
+            return new XgtVariable(Area, DataType, newAddress);
+        }
+
+        return new XgtVariable(Area, XgtDataType.Byte, targetByteOffset);
     }
+
+    public XgtVariable AddWords(int wordOffset) => AddBytes(checked(wordOffset * 2));
+
+    public string ToByteDeviceString()
+        => string.Create(CultureInfo.InvariantCulture, $"%{Area}B{ToByteOffset()}");
 
     public string ToBitDeviceString()
     {

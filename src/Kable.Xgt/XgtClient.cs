@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 
 /// <summary>
 /// KableSession-backed asynchronous LS ELECTRIC XGT FEnet Ethernet TCP client (default port 2004).
-/// Supports full-duplex concurrent InvokeId correlation multiplexing.
+/// Supports full-duplex concurrent InvokeId correlation multiplexing and automatic frame chunking.
 /// </summary>
 public sealed partial class XgtClient : IXgtClient
 {
@@ -55,38 +55,70 @@ public sealed partial class XgtClient : IXgtClient
 
     public async Task<byte[]> ReadBytesAsync(string variable, int byteCount, CancellationToken ct = default)
     {
-        if (byteCount <= 0 || byteCount > XgtProtocolConstants.MaxContinuousBytes)
+        if (byteCount <= 0)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(byteCount),
-                $"Byte count must be 1..{XgtProtocolConstants.MaxContinuousBytes}.");
+            throw new ArgumentOutOfRangeException(nameof(byteCount), "Byte count must be positive.");
         }
 
-        byte[] payload = XgtInstructionBuilder.BuildReadContinuousRequest(variable, (ushort)byteCount);
-        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
-        return XgtInstructionBuilder.ParseSingleReadResponse(reply.Payload.Span, XgtDataType.Continuous);
+        var baseVar = XgtVariable.Parse(variable);
+        byte[] result = new byte[byteCount];
+        int offset = 0;
+
+        while (offset < byteCount)
+        {
+            int chunkCount = Math.Min(XgtProtocolConstants.MaxContinuousBytes, byteCount - offset);
+            string chunkVar = baseVar.AddBytes(offset).ToByteDeviceString();
+            byte[] payload = XgtInstructionBuilder.BuildReadContinuousRequest(chunkVar, (ushort)chunkCount);
+            XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
+            byte[] chunk = XgtInstructionBuilder.ParseSingleReadResponse(reply.Payload.Span, XgtDataType.Continuous);
+
+            if (chunk.Length != chunkCount)
+            {
+                throw new XgtException(
+                    $"XGT continuous byte read returned {chunk.Length} bytes; expected {chunkCount} bytes.");
+            }
+
+            chunk.CopyTo(result.AsSpan(offset));
+            offset += chunkCount;
+        }
+
+        return result;
     }
 
     public async Task WriteBytesAsync(string variable, ReadOnlyMemory<byte> data, CancellationToken ct = default)
     {
-        byte[] payload = XgtInstructionBuilder.BuildWriteContinuousRequest(variable, data.Span);
-        XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
-        XgtInstructionBuilder.ParseWriteResponse(reply.Payload.Span, XgtDataType.Continuous);
+        if (data.IsEmpty)
+        {
+            throw new ArgumentOutOfRangeException(nameof(data), "Write data cannot be empty.");
+        }
+
+        var baseVar = XgtVariable.Parse(variable);
+        int offset = 0;
+
+        while (offset < data.Length)
+        {
+            int chunkCount = Math.Min(XgtProtocolConstants.MaxContinuousBytes, data.Length - offset);
+            string chunkVar = baseVar.AddBytes(offset).ToByteDeviceString();
+            byte[] payload = XgtInstructionBuilder.BuildWriteContinuousRequest(chunkVar, data.Span.Slice(offset, chunkCount));
+            XgtFrame reply = await SendRequestAsync(payload, ct).ConfigureAwait(false);
+            XgtInstructionBuilder.ParseWriteResponse(reply.Payload.Span, XgtDataType.Continuous);
+            offset += chunkCount;
+        }
     }
 
     public async Task<ushort[]> ReadWordsAsync(string variable, int wordCount, CancellationToken ct = default)
     {
-        int maxWords = XgtProtocolConstants.MaxContinuousBytes / 2;
-        if (wordCount <= 0 || wordCount > maxWords)
+        if (wordCount <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(wordCount), $"Word count must be 1..{maxWords}.");
+            throw new ArgumentOutOfRangeException(nameof(wordCount), "Word count must be positive.");
         }
 
-        byte[] raw = await ReadBytesAsync(variable, wordCount * 2, ct).ConfigureAwait(false);
-        if (raw.Length < wordCount * 2)
+        int totalBytes = checked(wordCount * 2);
+        byte[] raw = await ReadBytesAsync(variable, totalBytes, ct).ConfigureAwait(false);
+        if (raw.Length < totalBytes)
         {
             throw new XgtException(
-                $"XGT continuous word read returned {raw.Length} bytes; expected {wordCount * 2} bytes.");
+                $"XGT continuous word read returned {raw.Length} bytes; expected {totalBytes} bytes.");
         }
 
         ushort[] words = new ushort[wordCount];
@@ -100,13 +132,12 @@ public sealed partial class XgtClient : IXgtClient
 
     public async Task WriteWordsAsync(string variable, ReadOnlyMemory<ushort> words, CancellationToken ct = default)
     {
-        int maxWords = XgtProtocolConstants.MaxContinuousBytes / 2;
-        if (words.IsEmpty || words.Length > maxWords)
+        if (words.IsEmpty)
         {
-            throw new ArgumentOutOfRangeException(nameof(words), $"Word count must be 1..{maxWords}.");
+            throw new ArgumentOutOfRangeException(nameof(words), "Word count must be positive.");
         }
 
-        byte[] bytes = new byte[words.Length * 2];
+        byte[] bytes = new byte[checked(words.Length * 2)];
         ReadOnlySpan<ushort> span = words.Span;
         for (int i = 0; i < span.Length; i++)
         {

@@ -1,6 +1,7 @@
 namespace Kable.Xgt;
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -26,4 +27,7 @@ public interface IXgtClient : IAsyncDisposable
 
     Task<byte[]> ReadVariableAsync(string variable, CancellationToken ct = default);
     Task WriteVariableAsync(string variable, ReadOnlyMemory<byte> data, CancellationToken ct = default);
+
+    Task<byte[][]> ReadIndividualAsync(IReadOnlyList<string> variables, CancellationToken ct = default);
+    Task WriteIndividualAsync(IReadOnlyList<(string Variable, ReadOnlyMemory<byte> Data)> items, CancellationToken ct = default);
 }
