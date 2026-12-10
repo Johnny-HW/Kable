@@ -4,7 +4,10 @@ using System;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
+using Kable.Core;
+using Kable.Exceptions;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
@@ -15,35 +18,21 @@ public sealed class HsmsServerTests
     [Fact]
     public async Task HsmsServer_PassiveRoundTrip_SelectPrimaryReplyLinktestSeparate()
     {
-        await using var server = new HsmsServer(new HsmsOptions
-        {
-            Host = "127.0.0.1",
-            Port = 0,
-            SessionId = 10,
-            T7NotSelectedTimeout = TimeSpan.FromSeconds(10)
-        });
+        await using var server = new HsmsServer(new HsmsOptions { Host = "127.0.0.1", Port = 0, SessionId = 10, T7NotSelectedTimeout = TimeSpan.FromSeconds(10) });
 
         var received = new ConcurrentQueue<HsmsServerMessageEventArgs>();
         server.PrimaryMessageReceived += (_, args) =>
         {
             received.Enqueue(args);
             if (args.Message.Header.Stream == 1 && args.Message.Header.Function == 1)
-            {
                 _ = server.ReplyAsync(args.Message, SecsItem.L(SecsItem.A("EQUIP"), SecsItem.A("2.0")));
-            }
         };
 
         await server.StartAsync();
         Assert.True(server.IsRunning);
         Assert.True(server.Port > 0);
 
-        await using var client = new HsmsClient(new HsmsOptions
-        {
-            Host = "127.0.0.1",
-            Port = server.Port,
-            SessionId = 10,
-            T3ReplyTimeout = TimeSpan.FromSeconds(5)
-        });
+        await using var client = new HsmsClient(new HsmsOptions { Host = "127.0.0.1", Port = server.Port, SessionId = 10, T3ReplyTimeout = TimeSpan.FromSeconds(5) });
 
         await client.ConnectAsync();
         Assert.True(client.IsSelected);
@@ -65,14 +54,7 @@ public sealed class HsmsServerTests
     public async Task HsmsServer_EnforcesT7NotSelectedTimeout_WithFakeTimeProvider()
     {
         var clock = new FakeTimeProvider();
-        await using var server = new HsmsServer(new HsmsOptions
-        {
-            Host = "127.0.0.1",
-            Port = 0,
-            SessionId = 1,
-            T7NotSelectedTimeout = TimeSpan.FromSeconds(10),
-            TimeProvider = clock
-        });
+        await using var server = new HsmsServer(new HsmsOptions { Host = "127.0.0.1", Port = 0, SessionId = 1, T7NotSelectedTimeout = TimeSpan.FromSeconds(10), TimeProvider = clock });
 
         var errors = new ConcurrentQueue<HsmsProtocolErrorEventArgs>();
         server.ProtocolError += (_, e) => errors.Enqueue(e);
@@ -93,28 +75,205 @@ public sealed class HsmsServerTests
     [Fact]
     public async Task HsmsServer_DataMessageBeforeSelect_RepliesWithRejectReq()
     {
-        await using var server = new HsmsServer(new HsmsOptions
-        {
-            Host = "127.0.0.1",
-            Port = 0,
-            SessionId = 7,
-            AutoRejectUnexpected = true
-        });
-
+        await using var server = new HsmsServer(new HsmsOptions { Host = "127.0.0.1", Port = 0, SessionId = 7, AutoRejectUnexpected = true });
         await server.StartAsync();
 
-        await using var client = new HsmsClient(new HsmsOptions
-        {
-            Host = "127.0.0.1",
-            Port = server.Port,
-            SessionId = 7,
-            AutoSelect = false
-        });
+        await using var client = new HsmsClient(new HsmsOptions { Host = "127.0.0.1", Port = server.Port, SessionId = 7, AutoSelect = false });
 
         await client.ConnectAsync();
         var ex = await Assert.ThrowsAsync<HsmsException>(() => client.SendPrimaryAsync(1, 1, SecsItem.A("UNSELECTED")));
         Assert.Equal(HsmsSType.RejectReq, ex.SType);
         Assert.Equal((byte)4, ex.RejectReason);
+    }
+
+    [Fact]
+    public async Task HsmsServer_OutboundPrimary_S6F11RoundTrip_CorrelatesBySystemBytes()
+    {
+        var (server, client) = await StartSelectedPairAsync(sessionId: 10);
+        await using var _s = server;
+        await using var _c = client;
+
+        var clientReceived = new ConcurrentQueue<HsmsMessage>();
+        client.PrimaryMessageReceived += (_, msg) =>
+        {
+            clientReceived.Enqueue(msg);
+            if (msg.Header.Stream == 6 && msg.Header.Function == 11)
+                _ = client.ReplyAsync(msg, SecsItem.B(0x00));
+            else if (msg.Header.Stream == 1 && msg.Header.Function == 13)
+                _ = client.ReplyAsync(msg, SecsItem.L(SecsItem.B(0x00), SecsItem.L()));
+        };
+
+        var s6f12 = await server.SendPrimaryAsync(6, 11, SecsItem.L(SecsItem.U4(100), SecsItem.U4(200), SecsItem.L()));
+        Assert.NotNull(s6f12);
+        Assert.Equal((byte)6, s6f12!.Header.Stream);
+        Assert.Equal((byte)12, s6f12.Header.Function);
+        Assert.Equal((byte)0x00, s6f12.DecodeBody()!.GetBytes()[0]);
+
+        var s1f14 = await server.SendPrimaryAsync(1, 13, SecsItem.L());
+        Assert.NotNull(s1f14);
+        Assert.Equal((byte)14, s1f14!.Header.Function);
+
+        var noReply = await server.SendPrimaryAsync(5, 1, SecsItem.L(SecsItem.B(0x80), SecsItem.U4(1), SecsItem.A("ALARM")), replyExpected: false);
+        Assert.Null(noReply);
+        await WaitUntilAsync(() => clientReceived.Any(m => m.Header.Stream == 5 && m.Header.Function == 1));
+    }
+
+    [Fact]
+    public async Task HsmsServer_OutboundPrimary_T3Timeout_ThrowsDeviceTimeoutException()
+    {
+        var clock = new FakeTimeProvider();
+        var (server, client) = await StartSelectedPairAsync(sessionId: 3, t3: TimeSpan.FromSeconds(5), clock: clock);
+        await using var _s = server;
+        await using var _c = client;
+
+        var clientSawPrimary = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.PrimaryMessageReceived += (_, msg) =>
+        {
+            if (msg.Header.Stream == 6 && msg.Header.Function == 11) clientSawPrimary.TrySetResult(true);
+        };
+
+        var sendTask = server.SendPrimaryAsync(6, 11, SecsItem.U4(42));
+        await clientSawPrimary.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(sendTask.IsCompleted);
+
+        clock.Advance(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<DeviceTimeoutException>(() => sendTask);
+    }
+
+    [Fact]
+    public async Task HsmsServer_OutboundPrimary_DisconnectAndDeselect_FailPendingImmediately()
+    {
+        var (server, client) = await StartSelectedPairAsync(sessionId: 4, t3: TimeSpan.FromSeconds(45));
+        await using var _s = server;
+        await using var _c = client;
+
+        var sawPrimary = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.PrimaryMessageReceived += (_, _) => sawPrimary.TrySetResult(true);
+
+        var pending = server.SendPrimaryAsync(10, 1, SecsItem.L(SecsItem.B(0), SecsItem.A("MSG")));
+        await sawPrimary.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await client.DisconnectAsync();
+        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        using var rawTcp = new TcpClient();
+        await rawTcp.ConnectAsync("127.0.0.1", server.Port);
+        var stream = rawTcp.GetStream();
+        await SendAndReadControlAsync(stream, HsmsMessage.CreateSelectRequest(1, 4));
+        await WaitUntilAsync(() => server.HasSelectedSession);
+
+        var pendingOnDeselect = server.SendPrimaryAsync(6, 11, SecsItem.U4(9));
+        await SendRawControlAsync(stream, HsmsMessage.CreateDeselectRequest(2, 4));
+        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pendingOnDeselect.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task HsmsServer_SessionEvents_FireOnSelectDeselectSeparateAndTcpDisconnect()
+    {
+        await using var server = new HsmsServer(new HsmsOptions { Host = "127.0.0.1", Port = 0, SessionId = 9, T7NotSelectedTimeout = TimeSpan.FromSeconds(30) });
+
+        var selected = new ConcurrentQueue<ServerSessionEventArgs<HsmsMessage>>();
+        var disconnected = new ConcurrentQueue<ServerSessionEventArgs<HsmsMessage>>();
+        server.SessionSelected += (_, e) => selected.Enqueue(e);
+        server.SessionDisconnected += (_, e) => disconnected.Enqueue(e);
+        await server.StartAsync();
+        Assert.False(server.HasSelectedSession);
+
+        using (var rawTcp = new TcpClient())
+        {
+            await rawTcp.ConnectAsync("127.0.0.1", server.Port);
+            await WaitUntilAsync(() => server.ActiveSessionCount == 1);
+            Assert.False(server.HasSelectedSession);
+
+            var stream = rawTcp.GetStream();
+            await SendAndReadControlAsync(stream, HsmsMessage.CreateSelectRequest(1, 9));
+            await WaitUntilAsync(() => selected.Count == 1);
+            Assert.True(server.HasSelectedSession);
+
+            await SendAndReadControlAsync(stream, HsmsMessage.CreateDeselectRequest(2, 9));
+            await WaitUntilAsync(() => disconnected.Count == 1);
+            Assert.False(server.HasSelectedSession);
+
+            await SendAndReadControlAsync(stream, HsmsMessage.CreateSelectRequest(3, 9));
+            await WaitUntilAsync(() => selected.Count == 2);
+
+            await SendRawControlAsync(stream, HsmsMessage.CreateSeparateRequest(4, 9));
+            await WaitUntilAsync(() => disconnected.Count == 2 && server.ActiveSessionCount == 0);
+            Assert.False(server.HasSelectedSession);
+        }
+
+        using (var abruptTcp = new TcpClient())
+        {
+            await abruptTcp.ConnectAsync("127.0.0.1", server.Port);
+            await SendAndReadControlAsync(abruptTcp.GetStream(), HsmsMessage.CreateSelectRequest(5, 9));
+            await WaitUntilAsync(() => selected.Count == 3);
+        }
+
+        await WaitUntilAsync(() => disconnected.Count == 3 && server.ActiveSessionCount == 0);
+        Assert.Equal(3, disconnected.Count);
+        Assert.False(server.HasSelectedSession);
+    }
+
+    [Fact]
+    public async Task HsmsServer_SendS9ErrorAsync_ByOffendingPrimary_RoutesToOriginatingSession()
+    {
+        var (server, client) = await StartSelectedPairAsync(sessionId: 12);
+        await using var _s = server;
+        await using var _c = client;
+
+        server.PrimaryMessageReceived += (_, args) =>
+        {
+            if (args.Message.Header.Stream == 1 && args.Message.Header.Function == 99)
+                _ = server.SendS9ErrorAsync(args.Message, 5);
+        };
+
+        var s9Received = new TaskCompletionSource<HsmsMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.PrimaryMessageReceived += (_, msg) =>
+        {
+            if (msg.Header.Stream == 9 && msg.Header.Function == 5) s9Received.TrySetResult(msg);
+        };
+
+        await client.SendPrimaryAsync(1, 99, replyExpected: false);
+
+        var s9 = await s9Received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal((byte)9, s9.Header.Stream);
+        Assert.Equal((byte)5, s9.Header.Function);
+        Assert.Equal(HsmsHeader.HeaderSize, s9.DecodeBody()!.GetBytes().Length);
+    }
+
+    private static async Task<(HsmsServer Server, HsmsClient Client)> StartSelectedPairAsync(
+        ushort sessionId, TimeSpan? t3 = null, FakeTimeProvider? clock = null)
+    {
+        var timeout = t3 ?? TimeSpan.FromSeconds(5);
+        var server = new HsmsServer(new HsmsOptions
+        {
+            Host = "127.0.0.1", Port = 0, SessionId = sessionId, T3ReplyTimeout = timeout, TimeProvider = clock
+        });
+        await server.StartAsync();
+        var client = new HsmsClient(new HsmsOptions
+        {
+            Host = "127.0.0.1", Port = server.Port, SessionId = sessionId, T3ReplyTimeout = timeout
+        });
+        await client.ConnectAsync();
+        await WaitUntilAsync(() => server.HasSelectedSession);
+        return (server, client);
+    }
+
+    private static async Task SendRawControlAsync(NetworkStream stream, HsmsMessage message)
+    {
+        byte[] frame = new byte[4 + HsmsHeader.HeaderSize];
+        frame[3] = HsmsHeader.HeaderSize;
+        message.Header.WriteTo(frame.AsSpan(4, HsmsHeader.HeaderSize));
+        await stream.WriteAsync(frame);
+        await stream.FlushAsync();
+    }
+
+    private static async Task<HsmsHeader> SendAndReadControlAsync(NetworkStream stream, HsmsMessage message)
+    {
+        await SendRawControlAsync(stream, message);
+        byte[] frame = new byte[4 + HsmsHeader.HeaderSize];
+        await stream.ReadExactlyAsync(frame);
+        return HsmsHeader.ReadFrom(frame.AsSpan(4, HsmsHeader.HeaderSize));
     }
 
     private static async Task WaitUntilAsync(Func<bool> predicate)
