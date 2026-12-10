@@ -18,3 +18,8 @@ KABLEGEM001 | Kable.Generators.Gem | Error | GemHandler containing type must be 
 KABLEGEM002 | Kable.Generators.Gem | Error | Unsupported GemHandler method signature or attribute arguments
 KABLEGEM003 | Kable.Generators.Gem | Error | Duplicate GemHandler (Stream, Function) on the same type
 KABLEGEM004 | Kable.Generators.Gem | Error | Invalid GemHandler GuardProperty
+KABLEBIN001 | Kable.Generators.Binary | Error | BinaryPacket type and containing types must be partial structs
+KABLEBIN002 | Kable.Generators.Binary | Error | WireField offset is negative or overlaps another field
+KABLEBIN003 | Kable.Generators.Binary | Error | WireField member type is not supported by BinaryPacket generator
+KABLEBIN004 | Kable.Generators.Binary | Error | BinaryPacket declared Size is invalid or smaller than computed field layout
+KABLEBIN005 | Kable.Generators.Binary | Error | BinaryPacket or WireField usage is invalid or member cannot be constructed
