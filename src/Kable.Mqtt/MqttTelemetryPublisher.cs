@@ -1,12 +1,9 @@
 namespace Kable.Mqtt;
 
 using System;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Kable.Exceptions;
+using Kable.Mqtt.Outbox;
 using Kable.Mqtt.Telemetry;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +21,15 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
     private readonly string _topicPrefix;
     private readonly ILogger<MqttTelemetryPublisher>? _logger;
     private readonly bool _ownsClient;
+    private readonly MqttOfflineOutbox? _outbox;
+    private readonly bool _enableAutoReconnect;
+    private readonly TimeSpan _reconnectInitialDelay;
+    private readonly TimeSpan _reconnectMaxDelay;
+    private readonly TimeProvider _timeProvider;
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
     private readonly object _lifetime = new();
+    private Task? _reconnectTask;
     private Task? _disposal;
     private int _isDisposed;
     private long _droppedWhileDisconnected;
@@ -33,6 +38,9 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
 
     /// <summary>QoS 0 발행 중 연결 끊김으로 드롭된 메시지 수.</summary>
     public long DroppedWhileDisconnected => Interlocked.Read(ref _droppedWhileDisconnected);
+    public long DroppedFromOutbox => _outbox?.DroppedFromOutbox ?? 0;
+    public int OutboxCount => _outbox?.Count ?? 0;
+    public Exception? LastReconnectError { get; private set; }
 
     public MqttTelemetryPublisher(
         IMqttClient client,
@@ -50,6 +58,7 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
         : this(
             client,
             BuildClientOptions((options ?? throw new ArgumentNullException(nameof(options))).Value),
+            options.Value,
             options.Value.TopicPrefix,
             logger,
             ownsClient)
@@ -61,7 +70,7 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
         MqttClientOptions options,
         string topicPrefix = "kable/telemetry",
         ILogger<MqttTelemetryPublisher>? logger = null)
-        : this(client, options, topicPrefix, logger, ownsClient: false)
+        : this(client, options, null, topicPrefix, logger, ownsClient: false)
     {
     }
 
@@ -71,12 +80,44 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
         string topicPrefix,
         ILogger<MqttTelemetryPublisher>? logger,
         bool ownsClient)
+        : this(client, options, null, topicPrefix, logger, ownsClient)
+    {
+    }
+
+    private MqttTelemetryPublisher(
+        IMqttClient client,
+        MqttClientOptions options,
+        MqttOptions? mqttOptions,
+        string topicPrefix,
+        ILogger<MqttTelemetryPublisher>? logger,
+        bool ownsClient)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _topicPrefix = (topicPrefix ?? throw new ArgumentNullException(nameof(topicPrefix))).TrimEnd('/');
         _logger = logger;
         _ownsClient = ownsClient;
+
+        if (mqttOptions != null)
+        {
+            mqttOptions.Validate();
+            _outbox = mqttOptions.OutboxCapacity > 0
+                ? new MqttOfflineOutbox(mqttOptions.OutboxCapacity, mqttOptions.OutboxFullMode)
+                : null;
+            _enableAutoReconnect = mqttOptions.EnableAutoReconnect;
+            _reconnectInitialDelay = mqttOptions.ReconnectInitialDelay;
+            _reconnectMaxDelay = mqttOptions.ReconnectMaxDelay;
+            _timeProvider = mqttOptions.TimeProvider ?? TimeProvider.System;
+        }
+        else
+        {
+            _reconnectInitialDelay = TimeSpan.FromMilliseconds(500);
+            _reconnectMaxDelay = TimeSpan.FromSeconds(30);
+            _timeProvider = TimeProvider.System;
+        }
+
+        _client.DisconnectedAsync += OnClientDisconnectedAsync;
+        _client.ConnectedAsync += OnClientConnectedAsync;
     }
 
     public static MqttTelemetryPublisher CreateTcp(
@@ -98,44 +139,16 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
         return new MqttTelemetryPublisher(client, options, topicPrefix, logger, ownsClient: true);
     }
 
-    internal static MqttClientOptions BuildClientOptions(MqttOptions opt)
-    {
-        ArgumentNullException.ThrowIfNull(opt);
-        var builder = new MqttClientOptionsBuilder()
-            .WithTcpServer(opt.Host, opt.Port)
-            .WithClientId(opt.ClientId)
-            .WithCleanSession(true);
-
-        if (!string.IsNullOrEmpty(opt.Username))
-        {
-            builder.WithCredentials(opt.Username, opt.Password);
-        }
-
-        if (opt.UseTls)
-        {
-            builder.WithTlsOptions(tls =>
-            {
-                tls.UseTls(true);
-                if (opt.AllowUntrustedCertificates)
-                {
-                    tls.WithAllowUntrustedCertificates(true);
-                    tls.WithIgnoreCertificateChainErrors(true);
-                    tls.WithIgnoreCertificateRevocationErrors(true);
-                    tls.WithCertificateValidationHandler(_ => true);
-                }
-            });
-        }
-
-        return builder.Build();
-    }
-
     public async Task StartAsync(CancellationToken ct = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _isDisposed) != 0, this);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _shutdown.Token);
         if (!_client.IsConnected)
         {
-            await _client.ConnectAsync(_options, ct).ConfigureAwait(false);
+            await _client.ConnectAsync(_options, linked.Token).ConfigureAwait(false);
         }
+
+        await FlushOutboxAsync(linked.Token).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -157,41 +170,19 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
         string topic = $"{_topicPrefix}/{metric.Name.TrimStart('/')}";
         if (!_client.IsConnected)
         {
-            HandleDisconnectedPublish(qos, topic);
+            if (_outbox == null)
+            {
+                HandleDisconnectedPublish(qos, topic);
+                return;
+            }
+
+            var buffered = await BuildMetricMessageAsync(topic, metric, qos).ConfigureAwait(false);
+            EnqueueOfflineMessage(buffered);
             return;
         }
 
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("name", metric.Name);
-            writer.WriteNumber("value", metric.Value);
-            writer.WriteNumber("timestamp", metric.TimestampTicks);
-
-            if (metric.Tags != null)
-            {
-                writer.WriteStartObject("tags");
-                foreach (var (k, v) in metric.Tags)
-                {
-                    writer.WriteString(k, v);
-                }
-                writer.WriteEndObject();
-            }
-            else
-            {
-                writer.WriteNull("tags");
-            }
-            writer.WriteEndObject();
-        }
-
-        var message = new MqttApplicationMessageBuilder()
-            .WithTopic(topic)
-            .WithPayload(stream.ToArray())
-            .WithQualityOfServiceLevel(qos)
-            .Build();
-
-        await _client.PublishAsync(message, ct).ConfigureAwait(false);
+        var message = await BuildMetricMessageAsync(topic, metric, qos).ConfigureAwait(false);
+        await SendOrBufferAsync(message, qos, topic, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -209,49 +200,18 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
         string topic = $"{_topicPrefix}/{subTopic.TrimStart('/')}";
         if (!_client.IsConnected)
         {
-            HandleDisconnectedPublish(qos, topic);
+            if (_outbox == null)
+            {
+                HandleDisconnectedPublish(qos, topic);
+                return;
+            }
+
+            EnqueueOfflineMessage(BuildRawMessage(topic, payload, qos));
             return;
         }
 
-        var builder = new MqttApplicationMessageBuilder()
-            .WithTopic(topic)
-            .WithQualityOfServiceLevel(qos);
-
-        if (MemoryMarshal.TryGetArray(payload, out ArraySegment<byte> segment))
-        {
-            builder.WithPayload(segment);
-        }
-        else
-        {
-            builder.WithPayload(payload.ToArray());
-        }
-
-        var message = builder.Build();
-        await _client.PublishAsync(message, ct).ConfigureAwait(false);
-    }
-
-    private void HandleDisconnectedPublish(MqttQualityOfServiceLevel qos, string topic)
-    {
-        if (qos != MqttQualityOfServiceLevel.AtMostOnce)
-        {
-            throw new DeviceDisconnectedException($"Cannot publish MQTT message to '{topic}' with QoS {qos} while disconnected.");
-        }
-
-        Interlocked.Increment(ref _droppedWhileDisconnected);
-        if (_logger != null) LogDroppedWhileDisconnected(_logger, topic);
-    }
-
-    private static void ValidatePublishTopicSegment(string segment, string paramName)
-    {
-        if (string.IsNullOrWhiteSpace(segment))
-        {
-            throw new ArgumentException("MQTT publish topic segment must not be null or whitespace.", paramName);
-        }
-
-        if (segment.IndexOfAny(['+', '#', '\0']) >= 0)
-        {
-            throw new ArgumentException($"MQTT publish topic segment '{segment}' must not contain wildcards ('+', '#') or NUL characters.", paramName);
-        }
+        var message = BuildRawMessage(topic, payload, qos);
+        await SendOrBufferAsync(message, qos, topic, ct).ConfigureAwait(false);
     }
 
     public ValueTask DisposeAsync()
@@ -261,35 +221,4 @@ public sealed partial class MqttTelemetryPublisher : IMqttTelemetryPublisher
             return new ValueTask(_disposal ??= DisposeCoreAsync());
         }
     }
-
-    private async Task DisposeCoreAsync()
-    {
-        Interlocked.Exchange(ref _isDisposed, 1);
-
-        if (!_ownsClient)
-        {
-            return;
-        }
-
-        if (_client.IsConnected)
-        {
-            try
-            {
-                await _client.DisconnectAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                if (_logger != null) LogDisconnectError(_logger, ex);
-                System.Diagnostics.Debug.WriteLine($"[MqttTelemetryPublisher] Disconnect error on shutdown: {ex.Message}");
-            }
-        }
-
-        _client.Dispose();
-    }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Dropping QoS 0 MQTT message to '{Topic}' because MQTT client is disconnected.")]
-    private static partial void LogDroppedWhileDisconnected(ILogger logger, string topic);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "MQTT disconnect error during publisher shutdown.")]
-    private static partial void LogDisconnectError(ILogger logger, Exception exception);
 }
