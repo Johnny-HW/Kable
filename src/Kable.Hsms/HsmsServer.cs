@@ -38,12 +38,8 @@ public sealed partial class HsmsServer : IAsyncDisposable
         {
             foreach (var kvp in _sessions)
             {
-                if (kvp.Value.IsSelected && kvp.Value.Session.IsConnected)
-                {
-                    return true;
-                }
+                if (kvp.Value.IsSelected && kvp.Value.Session.IsConnected) return true;
             }
-
             return false;
         }
     }
@@ -82,10 +78,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
         }
         catch
         {
-            if (listener is null)
-            {
-                activeListener.Stop();
-            }
+            if (listener is null) activeListener.Stop();
             throw;
         }
 
@@ -132,19 +125,13 @@ public sealed partial class HsmsServer : IAsyncDisposable
             var session = state.Session;
             bool wasSelected = state.MarkDeselected(restartT7: false);
             state.Dispose();
-            if (wasSelected)
-            {
-                NotifySessionEvent(SessionDisconnected, session, reason);
-            }
+            if (wasSelected) NotifySessionEvent(SessionDisconnected, session, reason);
         }
     }
 
     private void OnServerMessageReceived(object? sender, ServerMessageReceivedEventArgs<HsmsMessage> args)
     {
-        if (_sessions.TryGetValue(args.Session.ConnectionId, out var state))
-        {
-            state.TryEnqueue(args.Message);
-        }
+        if (_sessions.TryGetValue(args.Session.ConnectionId, out var state)) state.TryEnqueue(args.Message);
     }
 
     private async ValueTask DispatchSessionMessageAsync(HsmsServerSessionState state, HsmsMessage message, CancellationToken ct)
@@ -169,51 +156,21 @@ public sealed partial class HsmsServer : IAsyncDisposable
         switch (header.SType)
         {
             case HsmsSType.SelectReq:
-                bool selectedNow = state.TryMarkSelected();
-                byte selectStatus = selectedNow ? (byte)0 : (byte)1;
-                try
-                {
-                    await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, selectStatus, header.SessionId), ct).ConfigureAwait(false);
-                }
-                catch
-                {
-                    if (selectedNow)
-                    {
-                        state.MarkDeselected(restartT7: false);
-                    }
-
-                    throw;
-                }
-
-                if (selectedNow)
-                {
-                    NotifySessionEvent(SessionSelected, session, "HSMS Select.req");
-                }
+                await DispatchSelectRequestAsync(state, session, header, ct).ConfigureAwait(false);
                 break;
 
             case HsmsSType.DeselectReq:
-                bool wasSelected = state.MarkDeselected(restartT7: true);
-                byte deselectStatus = wasSelected ? (byte)0 : (byte)1;
-                await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, deselectStatus, header.SessionId), ct).ConfigureAwait(false);
-                if (wasSelected)
-                {
-                    NotifySessionEvent(SessionDisconnected, session, "HSMS Deselect.req received");
-                }
+                await DispatchDeselectRequestAsync(state, session, header, ct).ConfigureAwait(false);
                 break;
 
             case HsmsSType.LinktestReq:
                 if (_options.AutoReplyLinktest)
-                {
                     await session.SendAsync(HsmsMessage.CreateLinktestResponse(header.SystemBytes, header.SessionId), ct).ConfigureAwait(false);
-                }
                 break;
 
             case HsmsSType.SeparateReq:
                 if (state.MarkDeselected(restartT7: false))
-                {
                     NotifySessionEvent(SessionDisconnected, session, "HSMS Separate.req received");
-                }
-
                 session.Disconnect("HSMS Separate.req received");
                 break;
 
@@ -226,34 +183,64 @@ public sealed partial class HsmsServer : IAsyncDisposable
                 break;
 
             case HsmsSType.DataMessage:
-                if (!state.IsSelected)
-                {
-                    await RejectUnexpectedAsync(session, (byte)HsmsSType.DataMessage, 4, header,
-                        HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected,
-                        $"Received DataMessage S{header.Stream}F{header.Function} while server session is not selected.", ct).ConfigureAwait(false);
-                    return;
-                }
-
-                if ((header.Function & 1) == 1 && header.Function != 0)
-                {
-                    _replyTargets.AddOrUpdate(message, session);
-                    try
-                    {
-                        PrimaryMessageReceived?.Invoke(this, new HsmsServerMessageEventArgs(session, message));
-                    }
-                    catch (Exception ex)
-                    {
-                        if (_logger is not null)
-                        {
-                            LogServerSubscriberException(_logger, ex, message);
-                        }
-                    }
-                }
-                else if ((header.Function & 1) == 0 && !state.TryCompletePending(message) && _logger is not null)
-                {
-                    LogUnmatchedSecondaryMessage(_logger, message);
-                }
+                await DispatchDataMessageAsync(state, session, message, header, ct).ConfigureAwait(false);
                 break;
+        }
+    }
+
+    private async ValueTask DispatchSelectRequestAsync(
+        HsmsServerSessionState state, IServerSession<HsmsMessage> session, HsmsHeader header, CancellationToken ct)
+    {
+        bool selectedNow = state.TryMarkSelected();
+        byte selectStatus = selectedNow ? (byte)0 : (byte)1;
+        try
+        {
+            await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, selectStatus, header.SessionId), ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (selectedNow) state.MarkDeselected(restartT7: false);
+            throw;
+        }
+
+        if (selectedNow) NotifySessionEvent(SessionSelected, session, "HSMS Select.req");
+    }
+
+    private async ValueTask DispatchDeselectRequestAsync(
+        HsmsServerSessionState state, IServerSession<HsmsMessage> session, HsmsHeader header, CancellationToken ct)
+    {
+        bool wasSelected = state.MarkDeselected(restartT7: true);
+        byte deselectStatus = wasSelected ? (byte)0 : (byte)1;
+        await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, deselectStatus, header.SessionId), ct).ConfigureAwait(false);
+        if (wasSelected) NotifySessionEvent(SessionDisconnected, session, "HSMS Deselect.req received");
+    }
+
+    private async ValueTask DispatchDataMessageAsync(
+        HsmsServerSessionState state, IServerSession<HsmsMessage> session, HsmsMessage message, HsmsHeader header, CancellationToken ct)
+    {
+        if (!state.IsSelected)
+        {
+            await RejectUnexpectedAsync(session, (byte)HsmsSType.DataMessage, 4, header,
+                HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected,
+                $"Received DataMessage S{header.Stream}F{header.Function} while server session is not selected.", ct).ConfigureAwait(false);
+            return;
+        }
+
+        if ((header.Function & 1) == 1 && header.Function != 0)
+        {
+            _replyTargets.AddOrUpdate(message, session);
+            try
+            {
+                PrimaryMessageReceived?.Invoke(this, new HsmsServerMessageEventArgs(session, message));
+            }
+            catch (Exception ex)
+            {
+                if (_logger is not null) LogServerSubscriberException(_logger, ex, message);
+            }
+        }
+        else if ((header.Function & 1) == 0 && !state.TryCompletePending(message) && _logger is not null)
+        {
+            LogUnmatchedSecondaryMessage(_logger, message);
         }
     }
 
@@ -279,10 +266,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            if (_logger is not null)
-            {
-                LogSessionEventSubscriberException(_logger, ex, session.ConnectionId);
-            }
+            if (_logger is not null) LogSessionEventSubscriberException(_logger, ex, session.ConnectionId);
         }
     }
 

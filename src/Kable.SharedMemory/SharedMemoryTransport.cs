@@ -17,6 +17,13 @@ public static class SharedMemoryTransport
     /// </summary>
     public static SharedMemoryConnectionContext CreateServerEndpoint(string channelName, int bufferCapacityPowerOfTwo = 64 * 1024)
     {
+        var (c2s, s2c) = CreateServerRings(channelName, bufferCapacityPowerOfTwo);
+        return new SharedMemoryConnectionContext(c2s, s2c, $"SharedMemory:Server:{channelName}");
+    }
+
+    internal static (SharedMemoryRingBuffer Inbound, SharedMemoryRingBuffer Outbound) CreateServerRings(
+        string channelName, int bufferCapacityPowerOfTwo)
+    {
         string s2cName = $"{channelName}_s2c";
         string c2sName = $"{channelName}_c2s";
 
@@ -26,7 +33,7 @@ public static class SharedMemoryTransport
         try
         {
             c2s = SharedMemoryRingBuffer.Create(c2sName, bufferCapacityPowerOfTwo);
-            return new SharedMemoryConnectionContext(c2s, s2c, $"SharedMemory:Server:{channelName}");
+            return (c2s, s2c);
         }
         catch (Exception ex)
         {
@@ -42,6 +49,12 @@ public static class SharedMemoryTransport
     /// </summary>
     public static SharedMemoryConnectionContext ConnectClientEndpoint(string channelName)
     {
+        var (s2c, c2s) = OpenClientRings(channelName);
+        return new SharedMemoryConnectionContext(s2c, c2s, $"SharedMemory:Client:{channelName}");
+    }
+
+    internal static (SharedMemoryRingBuffer Inbound, SharedMemoryRingBuffer Outbound) OpenClientRings(string channelName)
+    {
         string s2cName = $"{channelName}_s2c";
         string c2sName = $"{channelName}_c2s";
 
@@ -51,7 +64,7 @@ public static class SharedMemoryTransport
         try
         {
             c2s = SharedMemoryRingBuffer.Open(c2sName);
-            return new SharedMemoryConnectionContext(s2c, c2s, $"SharedMemory:Client:{channelName}");
+            return (s2c, c2s);
         }
         catch (Exception ex)
         {

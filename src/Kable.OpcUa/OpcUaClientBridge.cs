@@ -1,6 +1,7 @@
 namespace Kable.OpcUa;
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,8 @@ public sealed partial class OpcUaClientBridge : IOpcUaClientBridge
     private readonly uint _sessionTimeoutMs;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<OpcUaClientBridge>? _logger;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in DisposeCoreAsync/ClosePreviousSessionAsync via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "OpcUaClientBridge implements IAsyncDisposable and disposes Session asynchronously.")]
     private Session? _session;
     private ApplicationConfiguration? _configuration;
     private int _isDisposed;

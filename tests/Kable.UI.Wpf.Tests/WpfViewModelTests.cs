@@ -54,8 +54,12 @@ public sealed class WpfViewModelTests
         });
     }
 
-    [Fact]
-    public void TelemetryStream_FilterTextFiltersView_AndClearDropsStaleQueuedAdd()
+    [Theory]
+    [InlineData("Pressure", 1, "Line Pressure")]
+    [InlineData("kPa", 1, "Line Pressure")]
+    [InlineData("", 2, null)]
+    [InlineData("NONEXISTENT", 0, null)]
+    public void TelemetryStream_FilterTextFiltersView_AccordingToQuery(string filterText, int expectedCount, string? expectedFirstParam)
     {
         StaTestHelper.Run(dispatcher =>
         {
@@ -67,18 +71,31 @@ public sealed class WpfViewModelTests
                 DateTime.UtcNow, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
                 "Line Pressure", Encoding.UTF8.GetBytes("Line Pressure: 101.3 kPa"), "101.3", TimeSpan.Zero, LogLevel.Information, "DEV1"));
 
-            vm.FilterText = "Pressure";
+            vm.FilterText = filterText;
             var filtered = vm.TelemetryView.Cast<TelemetryItemModel>().ToList();
-            Assert.Single(filtered);
-            Assert.Equal("Line Pressure", filtered[0].ParameterName);
+            Assert.Equal(expectedCount, filtered.Count);
+            if (expectedFirstParam != null)
+            {
+                Assert.Equal(expectedFirstParam, filtered[0].ParameterName);
+            }
+        });
+    }
 
-            vm.FilterText = string.Empty;
-            Assert.Equal(2, vm.TelemetryView.Cast<TelemetryItemModel>().Count());
-
+    [Fact]
+    public void TelemetryStream_ClearDropsStaleQueuedAdd()
+    {
+        StaTestHelper.Run(dispatcher =>
+        {
+            using var vm = new TelemetryStreamViewModel(dispatcher);
             // Enqueue from background thread then immediately ClearTelemetry before dispatcher pumps.
-            Task.Run(() => vm.OnPacketTrace(new PacketTraceRecord(
+            var bg = new Thread(() => vm.OnPacketTrace(new PacketTraceRecord(
                 DateTime.UtcNow, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
-                "Flow Rate", Encoding.UTF8.GetBytes("Flow Rate: 12.5 mL/min"), "12.5", TimeSpan.Zero, LogLevel.Information, "DEV1"))).GetAwaiter().GetResult();
+                "Flow Rate", Encoding.UTF8.GetBytes("Flow Rate: 12.5 mL/min"), "12.5", TimeSpan.Zero, LogLevel.Information, "DEV1")))
+            {
+                IsBackground = true
+            };
+            bg.Start();
+            bg.Join();
             vm.ClearTelemetry();
             StaTestHelper.DrainDispatcher(dispatcher);
 
@@ -86,8 +103,12 @@ public sealed class WpfViewModelTests
         });
     }
 
-    [Fact]
-    public void AlarmList_FilterTextFiltersView_AndClearRemovesItems()
+    [Theory]
+    [InlineData("CRITICAL", 1, "ALM_TEMP")]
+    [InlineData("WARNING", 1, "ALM_FLOW")]
+    [InlineData("DEV1", 1, "ALM_TEMP")]
+    [InlineData("", 2, null)]
+    public void AlarmList_FilterTextFiltersView_AndClearRemovesItems(string filterText, int expectedCount, string? expectedFirstCode)
     {
         StaTestHelper.Run(dispatcher =>
         {
@@ -99,10 +120,13 @@ public sealed class WpfViewModelTests
                 DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
                 "ALM_FLOW", Encoding.UTF8.GetBytes("Low flow"), "Low flow", TimeSpan.Zero, LogLevel.Warning, "DEV2"));
 
-            vm.FilterText = "CRITICAL";
+            vm.FilterText = filterText;
             var filtered = vm.AlarmsView.Cast<AlarmDisplayModel>().ToList();
-            Assert.Single(filtered);
-            Assert.Equal("ALM_TEMP", filtered[0].AlarmCode);
+            Assert.Equal(expectedCount, filtered.Count);
+            if (expectedFirstCode != null)
+            {
+                Assert.Equal(expectedFirstCode, filtered[0].AlarmCode);
+            }
 
             vm.ClearAlarms();
             Assert.Empty(vm.Alarms);
@@ -168,20 +192,19 @@ public sealed class WpfViewModelTests
         Assert.True(sw.ElapsedMilliseconds < 250, $"Stop() blocked for {sw.ElapsedMilliseconds}ms");
     }
 
-    [Fact]
-    public void LocKeyConverter_ResolvesKnownResxKeysAndFallsBackOnUnknown()
+    [Theory]
+    [InlineData("Btn_Clear", false)]
+    [InlineData("NonExistent_Key_12345", true)]
+    public void LocKeyConverter_ResolvesKnownResxKeysAndFallsBackOnUnknown(string key, bool expectFallback)
     {
         var previous = KableLocalizer.Instance.CurrentCulture;
         try
         {
             KableLocalizer.Instance.SetCulture(CultureInfo.GetCultureInfo("en-US"));
-            var known = new LocKeyConverter("Btn_Clear");
-            string enText = Assert.IsType<string>(known.Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
-            Assert.NotEqual("Btn_Clear", enText);
-
-            var unknown = new LocKeyConverter("NonExistent_Key_12345");
-            string fallback = Assert.IsType<string>(unknown.Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
-            Assert.Equal("NonExistent_Key_12345", fallback);
+            var converter = new LocKeyConverter(key);
+            string text = Assert.IsType<string>(converter.Convert(null, typeof(string), null, CultureInfo.InvariantCulture));
+            if (expectFallback) Assert.Equal(key, text);
+            else Assert.NotEqual(key, text);
         }
         finally
         {

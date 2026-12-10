@@ -1,5 +1,6 @@
 namespace Kable.OpcUa.Subscriptions;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.Channels;
 using Kable.OpcUa.Models;
 using Opc.Ua;
@@ -11,6 +12,8 @@ public sealed class OpcUaValueSubscription : IAsyncDisposable
     private readonly OpcUaSubscriptionOptions _options;
     private readonly Func<OpcUaValueSubscription, Task> _remove;
     private readonly Channel<OpcUaDataValue> _values;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in Detach/CloseAsync/Complete via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "OpcUaValueSubscription implements IAsyncDisposable and removes subscription asynchronously.")]
     private Subscription? _subscription;
     private long _dropped;
     private int _disposed;
@@ -35,6 +38,7 @@ public sealed class OpcUaValueSubscription : IAsyncDisposable
         Detach();
         var subscription = new Subscription(session.DefaultSubscription)
         { PublishingInterval = _options.PublishingIntervalMs, PublishingEnabled = true };
+        _subscription?.Dispose();
         _subscription = subscription;
         try
         {

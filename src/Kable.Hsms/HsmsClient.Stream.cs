@@ -134,66 +134,76 @@ public sealed partial class HsmsClient
         if (header.PType != HsmsHeader.Secs2PType)
         {
             await RejectUnexpectedAsync(
-                session,
-                header.PType,
-                reasonCode: 2,
-                header,
-                HsmsProtocolErrorKind.UnsupportedPType,
-                $"Unsupported HSMS PType 0x{header.PType:X2}.",
-                ct).ConfigureAwait(false);
+                session, header.PType, reasonCode: 2, header,
+                HsmsProtocolErrorKind.UnsupportedPType, $"Unsupported HSMS PType 0x{header.PType:X2}.", ct).ConfigureAwait(false);
             return;
         }
 
         if (!Enum.IsDefined(header.SType))
         {
             await RejectUnexpectedAsync(
-                session,
-                (byte)header.SType,
-                reasonCode: 1,
-                header,
-                HsmsProtocolErrorKind.UnknownSType,
-                $"Unknown HSMS SType 0x{(byte)header.SType:X2}.",
-                ct).ConfigureAwait(false);
+                session, (byte)header.SType, reasonCode: 1, header,
+                HsmsProtocolErrorKind.UnknownSType, $"Unknown HSMS SType 0x{(byte)header.SType:X2}.", ct).ConfigureAwait(false);
             return;
         }
 
         switch (header.SType)
         {
             case HsmsSType.DataMessage:
-                if (!_isSelected)
-                {
-                    await RejectUnexpectedAsync(
-                        session,
-                        (byte)HsmsSType.DataMessage,
-                        reasonCode: 4,
-                        header,
-                        HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected,
-                        $"Received DataMessage S{header.Stream}F{header.Function} while session is not selected.",
-                        ct).ConfigureAwait(false);
-                    return;
-                }
-
-                try
-                {
-                    PrimaryMessageReceived?.Invoke(this, message);
-                }
-                catch (Exception ex)
-                {
-                    if (_logger is not null)
-                    {
-                        LogSubscriberException(_logger, ex, message);
-                    }
-                }
+                await HandleInboundDataMessageAsync(session, message, header, ct).ConfigureAwait(false);
                 break;
 
             case HsmsSType.LinktestReq:
                 if (_options.AutoReplyLinktest)
                 {
-                    var rsp = HsmsMessage.CreateLinktestResponse(header.SystemBytes, header.SessionId);
-                    await session.SendAsync(rsp, ct).ConfigureAwait(false);
+                    await session.SendAsync(HsmsMessage.CreateLinktestResponse(header.SystemBytes, header.SessionId), ct).ConfigureAwait(false);
                 }
                 break;
 
+            case HsmsSType.SelectReq:
+            case HsmsSType.DeselectReq:
+            case HsmsSType.SeparateReq:
+                await HandleInboundSessionControlAsync(session, header, ct).ConfigureAwait(false);
+                break;
+
+            case HsmsSType.RejectReq:
+                NotifyProtocolError(
+                    HsmsProtocolErrorKind.RejectedByPeer,
+                    $"Peer sent Reject.req (reason={header.RejectReason}).",
+                    header,
+                    header.RejectReason);
+                break;
+        }
+    }
+
+    private async Task HandleInboundDataMessageAsync(IDeviceSession<HsmsMessage> session, HsmsMessage message, HsmsHeader header, CancellationToken ct)
+    {
+        if (!_isSelected)
+        {
+            await RejectUnexpectedAsync(
+                session, (byte)HsmsSType.DataMessage, reasonCode: 4, header,
+                HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected,
+                $"Received DataMessage S{header.Stream}F{header.Function} while session is not selected.", ct).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            PrimaryMessageReceived?.Invoke(this, message);
+        }
+        catch (Exception ex)
+        {
+            if (_logger is not null)
+            {
+                LogSubscriberException(_logger, ex, message);
+            }
+        }
+    }
+
+    private async Task HandleInboundSessionControlAsync(IDeviceSession<HsmsMessage> session, HsmsHeader header, CancellationToken ct)
+    {
+        switch (header.SType)
+        {
             case HsmsSType.SelectReq:
                 byte status = _isSelected ? (byte)1 : (byte)0;
                 await session.SendAsync(HsmsMessage.CreateSelectResponse(header.SystemBytes, status, header.SessionId), ct).ConfigureAwait(false);
@@ -207,14 +217,6 @@ public sealed partial class HsmsClient
                 _isSelected = false;
                 await CancelLinktestLoopAsync().ConfigureAwait(false);
                 await StartT7WatchdogAsync(session).ConfigureAwait(false);
-                break;
-
-            case HsmsSType.RejectReq:
-                NotifyProtocolError(
-                    HsmsProtocolErrorKind.RejectedByPeer,
-                    $"Peer sent Reject.req (reason={header.RejectReason}).",
-                    header,
-                    header.RejectReason);
                 break;
 
             case HsmsSType.SeparateReq:

@@ -29,41 +29,47 @@ public sealed class GrpcClientFactory : IConnectionFactory
 
     private IConnectionContext CreateConnectionContext()
     {
-        var channel = _channelOptions != null
-            ? GrpcChannel.ForAddress(_serverAddress, _channelOptions)
-            : GrpcChannel.ForAddress(_serverAddress);
-
-        IDisposable? callDisposable = null;
+        ChannelCallScope? scope = new(_serverAddress, _channelOptions);
         try
         {
-            var client = new KableTransportService.KableTransportServiceClient(channel);
-            // Stream lifetime is owned by GrpcConnectionContext/ChannelCallScope, not the transient connect token.
-            var call = client.StreamTunnel(cancellationToken: CancellationToken.None);
-            callDisposable = call;
-
-            return new GrpcConnectionContext(
-                call.ResponseStream,
-                call.RequestStream,
+            var context = new GrpcConnectionContext(
+                scope.Call.ResponseStream,
+                scope.Call.RequestStream,
                 $"grpc://{_serverAddress}",
-                new ChannelCallScope(channel, call));
+                scope);
+            scope = null;
+            return context;
         }
-        catch
+        finally
         {
-            callDisposable?.Dispose();
-            channel.Dispose();
-            throw;
+            scope?.Dispose();
         }
     }
 
     private sealed class ChannelCallScope : IDisposable
     {
         private readonly GrpcChannel _channel;
-        private readonly IDisposable _call;
+        private readonly global::Grpc.Core.AsyncDuplexStreamingCall<KablePacket, KablePacket> _call;
 
-        public ChannelCallScope(GrpcChannel channel, IDisposable call)
+        public global::Grpc.Core.AsyncDuplexStreamingCall<KablePacket, KablePacket> Call => _call;
+
+        public ChannelCallScope(string serverAddress, GrpcChannelOptions? channelOptions)
         {
-            _channel = channel;
-            _call = call;
+            _channel = channelOptions != null
+                ? GrpcChannel.ForAddress(serverAddress, channelOptions)
+                : GrpcChannel.ForAddress(serverAddress);
+
+            try
+            {
+                var client = new KableTransportService.KableTransportServiceClient(_channel);
+                // Stream lifetime is owned by GrpcConnectionContext/ChannelCallScope, not the transient connect token.
+                _call = client.StreamTunnel(cancellationToken: CancellationToken.None);
+            }
+            catch
+            {
+                _channel.Dispose();
+                throw;
+            }
         }
 
         public void Dispose()

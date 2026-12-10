@@ -32,12 +32,24 @@ public sealed partial class SharedMemoryConnectionContext : IConnectionContext
         SharedMemoryRingBuffer inboundBuffer,
         SharedMemoryRingBuffer outboundBuffer,
         string endpointDescription)
+        : this(inboundBuffer, outboundBuffer, endpointDescription, controlPipe: null, sessionGeneration: null)
+    {
+    }
+
+    internal SharedMemoryConnectionContext(
+        SharedMemoryRingBuffer inboundBuffer,
+        SharedMemoryRingBuffer outboundBuffer,
+        string endpointDescription,
+        System.IO.Pipes.PipeStream? controlPipe,
+        Guid? sessionGeneration)
     {
         _inboundBuffer = inboundBuffer ?? throw new ArgumentNullException(nameof(inboundBuffer));
         _outboundBuffer = outboundBuffer ?? throw new ArgumentNullException(nameof(outboundBuffer));
         EndpointDescription = endpointDescription;
         ConnectionId = Guid.NewGuid().ToString("N");
         ConnectionClosed = _cts.Token;
+        _controlPipe = controlPipe;
+        SessionGeneration = sessionGeneration;
 
         var pipeOptions = new PipeOptions(
             pauseWriterThreshold: 64 * 1024,
@@ -47,8 +59,12 @@ public sealed partial class SharedMemoryConnectionContext : IConnectionContext
         _inboundPipe = new Pipe(pipeOptions);
         _outboundPipe = new Pipe(pipeOptions);
 
-        _pumpInboundTask = Task.Run(() => PumpInboundAsync(_inboundPipe.Writer, _cts.Token));
-        _pumpOutboundTask = Task.Run(() => PumpOutboundAsync(_outboundPipe.Reader, _cts.Token));
+        _pumpInboundTask = Task.Run(() => PumpInboundAsync(_inboundPipe.Writer, _cts.Token), CancellationToken.None);
+        _pumpOutboundTask = Task.Run(() => PumpOutboundAsync(_outboundPipe.Reader, _cts.Token), CancellationToken.None);
+        if (controlPipe != null)
+        {
+            _controlTask = MonitorControlAsync(controlPipe, _cts.Token);
+        }
     }
 
     private async Task PumpInboundAsync(PipeWriter writer, CancellationToken ct)

@@ -32,11 +32,7 @@ public unsafe sealed partial class SharedMemoryRingBuffer
     private void Exit()
     {
         if (Interlocked.Decrement(ref _lifetimeState) != Disposing) return;
-        _accessor.SafeMemoryMappedViewHandle.ReleasePointer();
-        _accessor.Dispose();
-        _mmf.Dispose();
-        _dataAvailableEvent.Dispose();
-        _spaceAvailableEvent.Dispose();
+        _resources.ReleaseAll();
     }
 
     // Caller holds an operation lease throughout the pointer and event accesses.

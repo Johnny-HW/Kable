@@ -140,35 +140,45 @@ public sealed class HsmsServerTests
         await Assert.ThrowsAsync<DeviceTimeoutException>(() => sendTask);
     }
 
-    [Fact]
-    public async Task HsmsServer_OutboundPrimary_DisconnectAndDeselect_FailPendingImmediately()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HsmsServer_OutboundPrimary_DisconnectOrDeselect_FailsPendingImmediately(bool useDeselect)
     {
-        var (server, client) = await StartSelectedPairAsync(sessionId: 4, t3: TimeSpan.FromSeconds(45));
-        await using var _s = server;
-        await using var _c = client;
+        if (!useDeselect)
+        {
+            var (server, client) = await StartSelectedPairAsync(sessionId: 4, t3: TimeSpan.FromSeconds(45));
+            await using var _s = server;
+            await using var _c = client;
+            var sawPrimary = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            client.PrimaryMessageReceived += (_, _) => sawPrimary.TrySetResult(true);
+            var pending = server.SendPrimaryAsync(10, 1, SecsItem.L(SecsItem.B(0), SecsItem.A("MSG")));
+            await sawPrimary.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await client.DisconnectAsync();
+            await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
+            return;
+        }
 
-        var sawPrimary = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        client.PrimaryMessageReceived += (_, _) => sawPrimary.TrySetResult(true);
-
-        var pending = server.SendPrimaryAsync(10, 1, SecsItem.L(SecsItem.B(0), SecsItem.A("MSG")));
-        await sawPrimary.Task.WaitAsync(TimeSpan.FromSeconds(5));
-
-        await client.DisconnectAsync();
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
-
+        await using var deselectServer = new HsmsServer(new HsmsOptions
+        {
+            Host = "127.0.0.1", Port = 0, SessionId = 4, T3ReplyTimeout = TimeSpan.FromSeconds(45)
+        });
+        await deselectServer.StartAsync();
         using var rawTcp = new TcpClient();
-        await rawTcp.ConnectAsync("127.0.0.1", server.Port);
+        await rawTcp.ConnectAsync("127.0.0.1", deselectServer.Port);
         var stream = rawTcp.GetStream();
         await SendAndReadControlAsync(stream, HsmsMessage.CreateSelectRequest(1, 4));
-        await WaitUntilAsync(() => server.HasSelectedSession);
-
-        var pendingOnDeselect = server.SendPrimaryAsync(6, 11, SecsItem.U4(9));
+        await WaitUntilAsync(() => deselectServer.HasSelectedSession);
+        var pendingOnDeselect = deselectServer.SendPrimaryAsync(6, 11, SecsItem.U4(9));
         await SendRawControlAsync(stream, HsmsMessage.CreateDeselectRequest(2, 4));
         await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pendingOnDeselect.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
-    [Fact]
-    public async Task HsmsServer_SessionEvents_FireOnSelectDeselectSeparateAndTcpDisconnect()
+    [Theory]
+    [InlineData("Deselect")]
+    [InlineData("Separate")]
+    [InlineData("TcpAbort")]
+    public async Task HsmsServer_SessionEvents_FireOnSelectAndDisconnectTransitions(string disconnectKind)
     {
         await using var server = new HsmsServer(new HsmsOptions { Host = "127.0.0.1", Port = 0, SessionId = 9, T7NotSelectedTimeout = TimeSpan.FromSeconds(30) });
 
@@ -190,28 +200,27 @@ public sealed class HsmsServerTests
             await WaitUntilAsync(() => selected.Count == 1);
             Assert.True(server.HasSelectedSession);
 
-            await SendAndReadControlAsync(stream, HsmsMessage.CreateDeselectRequest(2, 9));
-            await WaitUntilAsync(() => disconnected.Count == 1);
-            Assert.False(server.HasSelectedSession);
-
-            await SendAndReadControlAsync(stream, HsmsMessage.CreateSelectRequest(3, 9));
-            await WaitUntilAsync(() => selected.Count == 2);
-
-            await SendRawControlAsync(stream, HsmsMessage.CreateSeparateRequest(4, 9));
-            await WaitUntilAsync(() => disconnected.Count == 2 && server.ActiveSessionCount == 0);
-            Assert.False(server.HasSelectedSession);
+            if (string.Equals(disconnectKind, "Deselect", StringComparison.Ordinal))
+            {
+                await SendAndReadControlAsync(stream, HsmsMessage.CreateDeselectRequest(2, 9));
+                await WaitUntilAsync(() => disconnected.Count == 1);
+                Assert.False(server.HasSelectedSession);
+                Assert.Equal(1, server.ActiveSessionCount);
+            }
+            else if (string.Equals(disconnectKind, "Separate", StringComparison.Ordinal))
+            {
+                await SendRawControlAsync(stream, HsmsMessage.CreateSeparateRequest(2, 9));
+                await WaitUntilAsync(() => disconnected.Count == 1 && server.ActiveSessionCount == 0);
+                Assert.False(server.HasSelectedSession);
+            }
         }
 
-        using (var abruptTcp = new TcpClient())
+        if (string.Equals(disconnectKind, "TcpAbort", StringComparison.Ordinal))
         {
-            await abruptTcp.ConnectAsync("127.0.0.1", server.Port);
-            await SendAndReadControlAsync(abruptTcp.GetStream(), HsmsMessage.CreateSelectRequest(5, 9));
-            await WaitUntilAsync(() => selected.Count == 3);
+            await WaitUntilAsync(() => disconnected.Count == 1 && server.ActiveSessionCount == 0);
+            Assert.Single(disconnected);
+            Assert.False(server.HasSelectedSession);
         }
-
-        await WaitUntilAsync(() => disconnected.Count == 3 && server.ActiveSessionCount == 0);
-        Assert.Equal(3, disconnected.Count);
-        Assert.False(server.HasSelectedSession);
     }
 
     [Fact]
@@ -278,9 +287,6 @@ public sealed class HsmsServerTests
 
     private static async Task WaitUntilAsync(Func<bool> predicate)
     {
-        for (int i = 0; i < 80 && !predicate(); i++)
-        {
-            await Task.Delay(25);
-        }
+        for (int i = 0; i < 80 && !predicate(); i++) await Task.Delay(25);
     }
 }

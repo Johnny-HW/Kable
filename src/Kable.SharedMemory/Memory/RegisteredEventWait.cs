@@ -15,13 +15,15 @@ internal static class RegisteredEventWait
         try
         {
 #if NET6_0_OR_GREATER
-            using var cancellation = ct.UnsafeRegister(
-                static (state, token) => ((TaskCompletionSource<bool>)state!).TrySetCanceled(token), completion);
+            await using (ct.UnsafeRegister(
+                static (state, token) => ((TaskCompletionSource<bool>)state!).TrySetCanceled(token), completion).ConfigureAwait(false))
+            {
+                return await completion.Task.ConfigureAwait(false);
+            }
 #else
-            using var cancellation = ct.Register(
-                static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(), completion);
-#endif
+            using var cancellation = ct.Register(() => completion.TrySetCanceled(ct));
             return await completion.Task.ConfigureAwait(false);
+#endif
         }
         finally { registration.Unregister(null); }
     }

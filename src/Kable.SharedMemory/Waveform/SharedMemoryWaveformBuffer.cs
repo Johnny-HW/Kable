@@ -80,45 +80,99 @@ public unsafe sealed partial class SharedMemoryWaveformBuffer : IDisposable
         }
     }
 
-    private SharedMemoryWaveformBuffer(
-        MemoryMappedFile mmf,
-        MemoryMappedViewAccessor accessor,
-        byte* pointer,
-        EventWaitHandle dataEvent,
-        bool isCreator,
-        int requestedCapacity)
+    private SharedMemoryWaveformBuffer(string bufferName, bool isCreator, int requestedCapacity)
     {
-        _mmf = mmf;
-        _accessor = accessor;
-        _pointer = pointer;
-        _header = (WaveformBufferHeader*)pointer;
-        _samples = (WaveformSample*)(pointer + 256);
-        _dataEvent = dataEvent;
-
-        if (isCreator)
+        var (mmfName, evtName) = GetKernelObjectNames(bufferName);
+        long totalBytes = isCreator ? 256L + (long)requestedCapacity * sizeof(WaveformSample) : 0L;
+        bool acquired = false;
+        try
         {
-            Capacity = requestedCapacity;
-            Mask = requestedCapacity - 1;
-
-            _header->Capacity = Capacity;
-            _header->Mask = Mask;
-            Volatile.Write(ref _header->Head, 0);
-            Volatile.Write(ref _header->Tail, 0);
-            Volatile.Write(ref _header->IsClosed, 0);
-            Volatile.Write(ref _header->Magic, WaveformBufferHeader.MagicVal);
-        }
-        else
-        {
-            if (Volatile.Read(ref _header->Magic) != WaveformBufferHeader.MagicVal)
+            if (isCreator)
             {
-                throw new InvalidOperationException("Invalid waveform buffer magic.");
+                try
+                {
+                    _mmf = MemoryMappedFile.CreateNew(mmfName, totalBytes, MemoryMappedFileAccess.ReadWrite);
+                }
+                catch (IOException error) when ((error.HResult & 0xFFFF) is 183 or 80)
+                {
+                    var duplicate = new IOException(
+                        $"Waveform buffer '{bufferName}' already exists; initialization stopped. " +
+                        "Check for a duplicate application instance or buffer name. " +
+                        "Use Open only when intentionally attaching to the existing buffer. Existing data was not changed.", error);
+                    duplicate.Data["ErrorCode"] = "DUPLICATE_WAVEFORM_BUFFER";
+                    duplicate.Data["BufferName"] = bufferName;
+                    throw duplicate;
+                }
             }
-            Capacity = _header->Capacity;
-            Mask = _header->Mask;
-            if (Capacity <= 0 || (Capacity & (Capacity - 1)) != 0 || Mask != Capacity - 1 ||
-                accessor.Capacity < 256L + (long)Capacity * sizeof(WaveformSample))
-                throw new InvalidOperationException("Invalid waveform buffer capacity or mapping size.");
+            else
+            {
+                _mmf = MemoryMappedFile.OpenExisting(mmfName, MemoryMappedFileRights.ReadWrite);
+            }
+
+            _accessor = _mmf.CreateViewAccessor(0, totalBytes, MemoryMappedFileAccess.ReadWrite);
+            if (_accessor.Capacity < 256) throw new InvalidOperationException("Waveform header is incomplete.");
+
+            byte* pointer = null;
+            _accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
+            acquired = true;
+            _pointer = pointer;
+            _header = (WaveformBufferHeader*)pointer;
+            _samples = (WaveformSample*)(pointer + 256);
+
+            if (isCreator)
+            {
+                _dataEvent = CreateWaveformEvent(evtName);
+                (Capacity, Mask) = InitializeHeader(_header, requestedCapacity);
+            }
+            else
+            {
+                _dataEvent = EventWaitHandle.OpenExisting(evtName);
+                (Capacity, Mask) = ValidateHeader(_header, _accessor.Capacity);
+            }
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[SharedMemoryWaveformBuffer] Init cleanup: {ex.Message}");
+            _dataEvent?.Dispose();
+            if (acquired) _accessor!.SafeMemoryMappedViewHandle.ReleasePointer();
+            _accessor?.Dispose();
+            _mmf?.Dispose();
+            throw;
+        }
+    }
+
+    private static EventWaitHandle CreateWaveformEvent(string evtName)
+    {
+        var evt = new EventWaitHandle(false, EventResetMode.AutoReset, evtName, out bool createdNew);
+        if (createdNew) return evt;
+        evt.Dispose();
+        var duplicate = new IOException($"Waveform event '{evtName}' already exists; initialization stopped.");
+        duplicate.Data["ErrorCode"] = "DUPLICATE_WAVEFORM_EVENT";
+        throw duplicate;
+    }
+
+    private static (int Capacity, int Mask) InitializeHeader(WaveformBufferHeader* header, int requestedCapacity)
+    {
+        int mask = requestedCapacity - 1;
+        header->Capacity = requestedCapacity;
+        header->Mask = mask;
+        Volatile.Write(ref header->Head, 0);
+        Volatile.Write(ref header->Tail, 0);
+        Volatile.Write(ref header->IsClosed, 0);
+        Volatile.Write(ref header->Magic, WaveformBufferHeader.MagicVal);
+        return (requestedCapacity, mask);
+    }
+
+    private static (int Capacity, int Mask) ValidateHeader(WaveformBufferHeader* header, long accessorCapacity)
+    {
+        if (Volatile.Read(ref header->Magic) != WaveformBufferHeader.MagicVal)
+            throw new InvalidOperationException("Invalid waveform buffer magic.");
+        int capacity = header->Capacity;
+        int mask = header->Mask;
+        if (capacity <= 0 || (capacity & (capacity - 1)) != 0 || mask != capacity - 1 ||
+            accessorCapacity < 256L + (long)capacity * sizeof(WaveformSample))
+            throw new InvalidOperationException("Invalid waveform buffer capacity or mapping size.");
+        return (capacity, mask);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

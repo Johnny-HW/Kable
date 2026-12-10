@@ -187,12 +187,22 @@ public sealed partial class MqttTelemetryPublisher
                 }
             }
 
-            _client.Dispose();
+            if (_ownedClient != null)
+            {
+                _ownedClient.Dispose();
+            }
+            else if (_ownsClient)
+            {
+                DisposeInjectedOwnedClient();
+            }
         }
 
         _sendGate.Dispose();
         _shutdown.Dispose();
     }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected", Justification = "Public constructor with explicit ownsClient=true transfers IMqttClient ownership.")]
+    private void DisposeInjectedOwnedClient() => _client.Dispose();
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Dropping QoS 0 MQTT message to '{Topic}' because MQTT client is disconnected.")]
     private static partial void LogDroppedWhileDisconnected(ILogger logger, string topic);

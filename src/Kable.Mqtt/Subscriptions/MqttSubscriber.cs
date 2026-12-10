@@ -1,5 +1,6 @@
 namespace Kable.Mqtt.Subscriptions;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.Channels;
 using MQTTnet;
 using MQTTnet.Client;
@@ -11,7 +12,9 @@ public sealed record MqttReceivedMessage(string Topic, ReadOnlyMemory<byte> Payl
 /// <summary>Owns a client; reconnects and restores filters without retransmitting application commands.</summary>
 public sealed class MqttSubscriber : IAsyncDisposable
 {
-    private readonly IMqttClient _client = new MqttFactory().CreateMqttClient();
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in DisposeCoreAsync via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "MqttSubscriber implements IAsyncDisposable and disposes IMqttClient asynchronously after worker shutdown.")]
+    private readonly IMqttClient _client;
     private readonly MqttClientOptions _options;
     private readonly Dictionary<string, MqttTopicFilter> _filters;
     private readonly Channel<MqttReceivedMessage> _messages;
@@ -31,13 +34,14 @@ public sealed class MqttSubscriber : IAsyncDisposable
     public MqttSubscriber(MqttClientOptions options, IEnumerable<MqttTopicFilter> filters, int capacity = 1024, TimeSpan? retryDelay = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
         _options = options;
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(1);
         if (_retryDelay <= TimeSpan.Zero || _retryDelay.TotalMilliseconds > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(retryDelay));
         _filters = filters.ToDictionary(f => f.Topic, StringComparer.Ordinal);
         _messages = Channel.CreateBounded<MqttReceivedMessage>(new BoundedChannelOptions(capacity)
         { FullMode = BoundedChannelFullMode.Wait, SingleWriter = true, AllowSynchronousContinuations = false });
+        _client = new MqttFactory().CreateMqttClient();
         _client.ApplicationMessageReceivedAsync += OnMessageAsync;
     }
 
@@ -130,7 +134,7 @@ public sealed class MqttSubscriber : IAsyncDisposable
         try { await _stop.CancelAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
         try { if (_worker != null) await _worker.ConfigureAwait(false); }
         catch (Exception error) { errors.Add(error); }
-        await _gate.WaitAsync().ConfigureAwait(false);
+        await _gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             _client.ApplicationMessageReceivedAsync -= OnMessageAsync;

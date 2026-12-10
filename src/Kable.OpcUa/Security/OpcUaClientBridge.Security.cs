@@ -1,15 +1,22 @@
 namespace Kable.OpcUa;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Opc.Ua;
 
 public sealed partial class OpcUaClientBridge
 {
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in DisposeIdentity via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "OpcUaClientBridge implements IAsyncDisposable and disposes identity asynchronously.")]
     private UserIdentity? _identity;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in DisposeIdentity via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "OpcUaClientBridge implements IAsyncDisposable and disposes identity certificate asynchronously.")]
     private System.Security.Cryptography.X509Certificates.X509Certificate2? _identityCertificate;
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP002:Dispose member", Justification = "Disposed in DisposeIdentity via IAsyncDisposable.")]
+    [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP006:Implement IDisposable", Justification = "OpcUaClientBridge implements IAsyncDisposable and disposes anonymous token asynchronously.")]
     private AnonymousIdentityToken? _anonymousToken;
     private byte[]? _credentialBytes;
-    private static async Task<ApplicationConfiguration> CreateSecurityConfigurationAsync(OpcUaOptions options)
+    private static async Task<ApplicationConfiguration> CreateSecurityConfigurationAsync(OpcUaOptions options, CancellationToken ct)
     {
         var config = new ApplicationConfiguration
         {
@@ -29,7 +36,7 @@ public sealed partial class OpcUaClientBridge
             TransportQuotas = new TransportQuotas { OperationTimeout = 15000 },
             ClientConfiguration = new ClientConfiguration { DefaultSessionTimeout = checked((int)options.SessionTimeoutMs) }
         };
-        await config.ValidateAsync(ApplicationType.Client).ConfigureAwait(false);
+        await config.ValidateAsync(ApplicationType.Client, ct).ConfigureAwait(false);
         if (options.AutoAcceptUntrustedCertificates)
             config.CertificateValidator.CertificateValidation += (_, args) =>
                 args.Accept = args.Error.StatusCode == StatusCodes.BadCertificateUntrusted;
@@ -43,9 +50,10 @@ public sealed partial class OpcUaClientBridge
             EndpointConfiguration.Create(config), DiagnosticsMasks.None, ct).ConfigureAwait(false);
 #pragma warning restore CS0618
         var endpoints = await discovery.GetEndpointsAsync(null, ct).ConfigureAwait(false);
+        var requestedScheme = new Uri(_endpointUrl).Scheme;
         var selected = endpoints.Where(endpoint => endpoint.SecurityMode == _security.SecurityMode &&
-            endpoint.SecurityPolicyUri == _security.SecurityPolicyUri &&
-            new Uri(endpoint.EndpointUrl).Scheme == new Uri(_endpointUrl).Scheme)
+            string.Equals(endpoint.SecurityPolicyUri, _security.SecurityPolicyUri, StringComparison.Ordinal) &&
+            string.Equals(new Uri(endpoint.EndpointUrl).Scheme, requestedScheme, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(endpoint => endpoint.SecurityLevel).FirstOrDefault();
         if (selected == null) throw new InvalidOperationException("Server does not offer the required OPC UA security mode and policy.");
         // Use the requested host, not an unauthenticated discovery-provided host, for certificate domain validation.
@@ -64,6 +72,7 @@ public sealed partial class OpcUaClientBridge
             try
             {
                 var identity = new UserIdentity(cert);
+                _identityCertificate?.Dispose();
                 _identityCertificate = cert;
                 return identity;
             }
@@ -80,6 +89,7 @@ public sealed partial class OpcUaClientBridge
             try
             {
                 var identity = new UserIdentity(token);
+                _anonymousToken?.Dispose();
                 _anonymousToken = token;
                 return identity;
             }
@@ -97,31 +107,25 @@ public sealed partial class OpcUaClientBridge
 
     private void DisposeIdentity()
     {
-        var identityError = DisposeAndNull(ref _identity);
-        var certError = DisposeAndNull(ref _identityCertificate);
-        var tokenError = DisposeAndNull(ref _anonymousToken);
+        Exception? firstError = null;
+        try { _identity?.Dispose(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { firstError = ex; }
+        _identity = null;
+
+        try { _identityCertificate?.Dispose(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { firstError ??= ex; }
+        _identityCertificate = null;
+
+        try { _anonymousToken?.Dispose(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { firstError ??= ex; }
+        _anonymousToken = null;
+
         if (_credentialBytes != null)
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(_credentialBytes);
             _credentialBytes = null;
         }
-        var firstError = identityError ?? certError ?? tokenError;
-        if (firstError != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstError).Throw();
-    }
 
-    private static Exception? DisposeAndNull<T>(ref T? resource) where T : class, IDisposable
-    {
-        var instance = resource;
-        resource = null;
-        if (instance == null) return null;
-        try
-        {
-            instance.Dispose();
-            return null;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            return ex;
-        }
+        if (firstError != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstError).Throw();
     }
 }

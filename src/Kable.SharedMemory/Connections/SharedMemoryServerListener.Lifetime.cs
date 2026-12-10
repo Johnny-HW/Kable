@@ -9,7 +9,6 @@ public sealed partial class SharedMemoryServerListener
             if (_stopRequested) return;
             _stopRequested = true;
             _stop.Cancel();
-            _pending?.Dispose();
             _active?.Abort("Shared memory listener stopped.");
         }
     }
@@ -36,15 +35,10 @@ public sealed partial class SharedMemoryServerListener
         try
         {
             Stop();
-            await _acceptGate.WaitAsync().ConfigureAwait(false);
+            await _acceptGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
                 if (_active != null) await _active.DisposeAsync().ConfigureAwait(false);
-#if !NETSTANDARD2_0
-                if (_pending != null) await _pending.DisposeAsync().ConfigureAwait(false);
-#else
-                _pending?.Dispose();
-#endif
             }
             finally
             {

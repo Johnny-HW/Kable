@@ -2,6 +2,7 @@ namespace Kable.SharedMemory.Connections;
 
 using System.IO.Pipes;
 using Kable.Core;
+using Kable.SharedMemory.Memory;
 
 /// <summary>Connects a UI to a persistent listener using a fresh shared-memory generation.</summary>
 public sealed class SharedMemoryClientFactory : IConnectionFactory
@@ -27,19 +28,22 @@ public sealed class SharedMemoryClientFactory : IConnectionFactory
 #endif
         NamedPipeClientStream? pipe = new(".", SharedMemoryHandshake.ControlName(_channelName),
             PipeDirection.InOut, pipeOptions);
-        SharedMemoryConnectionContext? context = null;
+        SharedMemoryRingBuffer? inbound = null;
+        SharedMemoryRingBuffer? outbound = null;
         try
         {
             await pipe.ConnectAsync(timeout.Token).ConfigureAwait(false);
             await SharedMemoryHandshake.WriteRequestAsync(pipe, timeout.Token).ConfigureAwait(false);
             Guid generation = await SharedMemoryHandshake.ReadReplyAsync(pipe, timeout.Token).ConfigureAwait(false);
-            context = SharedMemoryTransport.ConnectClientEndpoint(SharedMemoryHandshake.SessionName(_channelName, generation));
+            string sessionName = SharedMemoryHandshake.SessionName(_channelName, generation);
+            (inbound, outbound) = SharedMemoryTransport.OpenClientRings(sessionName);
             await SharedMemoryCompat.WriteAsync(pipe, new byte[] { 1 }, timeout.Token).ConfigureAwait(false);
-            context.AttachControlPipe(pipe, generation);
+            var context = new SharedMemoryConnectionContext(
+                inbound, outbound, $"SharedMemory:Client:{sessionName}", pipe, generation);
             pipe = null;
-            var result = context;
-            context = null;
-            return result;
+            inbound = null;
+            outbound = null;
+            return context;
         }
         catch (OperationCanceledException error) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
         {
@@ -55,7 +59,8 @@ public sealed class SharedMemoryClientFactory : IConnectionFactory
                 pipe.Dispose();
 #endif
             }
-            if (context != null) await context.DisposeAsync().ConfigureAwait(false);
+            outbound?.ReleaseUnconnected();
+            inbound?.ReleaseUnconnected();
         }
     }
 }

@@ -54,35 +54,49 @@ public static class Secs2Encoder
                 break;
 
             case SecsItemFormat.Ascii:
-                if (item.TryGetRawMemory(out var asciiRaw))
-                {
-                    WriteRawItem(output, SecsItemFormat.Ascii, asciiRaw.Span);
-                }
-                else
-                {
-                    EncodeAscii(item.GetString(), output);
-                }
+            case SecsItemFormat.Jis8:
+            case SecsItemFormat.Binary:
+            case SecsItemFormat.U1:
+            case SecsItemFormat.Boolean:
+            case SecsItemFormat.I1:
+                EncodeScalarOrByteItem(item, output);
+                break;
+
+            case SecsItemFormat.I2:
+            case SecsItemFormat.I4:
+            case SecsItemFormat.I8:
+            case SecsItemFormat.U2:
+            case SecsItemFormat.U4:
+            case SecsItemFormat.U8:
+            case SecsItemFormat.F4:
+            case SecsItemFormat.F8:
+                EncodeNumericItem(item, output);
+                break;
+
+            default:
+                throw new ProtocolViolationException($"Unsupported SECS-II format: 0x{(byte)item.Format:X2}.");
+        }
+    }
+
+    private static void EncodeScalarOrByteItem(SecsItem item, IBufferWriter<byte> output)
+    {
+        switch (item.Format)
+        {
+            case SecsItemFormat.Ascii:
+                if (item.TryGetRawMemory(out var asciiRaw)) WriteRawItem(output, SecsItemFormat.Ascii, asciiRaw.Span);
+                else EncodeAscii(item.GetString(), output);
                 break;
 
             case SecsItemFormat.Jis8:
-                if (item.TryGetRawMemory(out var jisRaw))
-                {
-                    WriteRawItem(output, SecsItemFormat.Jis8, jisRaw.Span);
-                }
-                else
-                {
-                    EncodeJis8(item.GetString(), output);
-                }
+                if (item.TryGetRawMemory(out var jisRaw)) WriteRawItem(output, SecsItemFormat.Jis8, jisRaw.Span);
+                else EncodeJis8(item.GetString(), output);
                 break;
 
             case SecsItemFormat.Binary:
             case SecsItemFormat.U1:
                 var bytes = item.GetBytes();
                 WriteItemHeader(output, item.Format, bytes.Length);
-                if (!bytes.IsEmpty)
-                {
-                    output.Write(bytes);
-                }
+                if (!bytes.IsEmpty) output.Write(bytes);
                 break;
 
             case SecsItemFormat.Boolean:
@@ -92,46 +106,39 @@ public static class Secs2Encoder
             case SecsItemFormat.I1:
                 var i1 = item.GetI1Array();
                 WriteItemHeader(output, SecsItemFormat.I1, i1.Length);
-                if (!i1.IsEmpty)
-                {
-                    output.Write(MemoryMarshal.AsBytes(i1));
-                }
+                if (!i1.IsEmpty) output.Write(MemoryMarshal.AsBytes(i1));
                 break;
+        }
+    }
 
+    private static void EncodeNumericItem(SecsItem item, IBufferWriter<byte> output)
+    {
+        switch (item.Format)
+        {
             case SecsItemFormat.I2:
                 WriteFixedElements(item.GetI2Array(), SecsItemFormat.I2, 2, output, static (s, v) => BinaryPrimitives.WriteInt16BigEndian(s, v));
                 break;
-
             case SecsItemFormat.I4:
                 WriteFixedElements(item.GetI4Array(), SecsItemFormat.I4, 4, output, static (s, v) => BinaryPrimitives.WriteInt32BigEndian(s, v));
                 break;
-
             case SecsItemFormat.I8:
                 WriteFixedElements(item.GetI8Array(), SecsItemFormat.I8, 8, output, static (s, v) => BinaryPrimitives.WriteInt64BigEndian(s, v));
                 break;
-
             case SecsItemFormat.U2:
                 WriteFixedElements(item.GetU2Array(), SecsItemFormat.U2, 2, output, static (s, v) => BinaryPrimitives.WriteUInt16BigEndian(s, v));
                 break;
-
             case SecsItemFormat.U4:
                 WriteFixedElements(item.GetU4Array(), SecsItemFormat.U4, 4, output, static (s, v) => BinaryPrimitives.WriteUInt32BigEndian(s, v));
                 break;
-
             case SecsItemFormat.U8:
                 WriteFixedElements(item.GetU8Array(), SecsItemFormat.U8, 8, output, static (s, v) => BinaryPrimitives.WriteUInt64BigEndian(s, v));
                 break;
-
             case SecsItemFormat.F4:
                 WriteFixedElements(item.GetF4Array(), SecsItemFormat.F4, 4, output, static (s, v) => BinaryPrimitives.WriteSingleBigEndian(s, v));
                 break;
-
             case SecsItemFormat.F8:
                 WriteFixedElements(item.GetF8Array(), SecsItemFormat.F8, 8, output, static (s, v) => BinaryPrimitives.WriteDoubleBigEndian(s, v));
                 break;
-
-            default:
-                throw new ProtocolViolationException($"Unsupported SECS-II format: 0x{(byte)item.Format:X2}.");
         }
     }
 
