@@ -1,0 +1,103 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Kable.UI.Avalonia/Themes/KableColors.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Border.kable-toolbar">
+    <Setter Property="Background" Value="{StaticResource KableBgDark}" />
+    <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="12,10" />
+  </Style>
+
+  <Style Selector="Border.kable-grid-header">
+    <Setter Property="Background" Value="{StaticResource KableBgDark}" />
+    <Setter Property="BorderBrush" Value="{StaticResource KableBorderColor}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="14,8" />
+  </Style>
+
+  <Style Selector="Button.kable-pill">
+    <Setter Property="Background" Value="{StaticResource KableBgInput}" />
+    <Setter Property="Foreground" Value="{StaticResource KableTextDark}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.kable-pill-primary">
+    <Setter Property="Background" Value="{StaticResource KableAccentBlue}" />
+    <Setter Property="Foreground" Value="{StaticResource KableWhite}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.kable-pill-soft">
+    <Setter Property="Background" Value="{StaticResource KableAccentBlueSoft}" />
+    <Setter Property="Foreground" Value="{StaticResource KableAccentBlue}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="TextBox.kable-compact">
+    <Setter Property="Background" Value="{StaticResource KableBgCard}" />
+    <Setter Property="BorderBrush" Value="{StaticResource KableBorderHighlight}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Foreground" Value="{StaticResource KableTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.kable-col-header">
+    <Setter Property="Foreground" Value="{StaticResource KableTextMuted}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBlock.kable-cell-mono">
+    <Setter Property="FontFamily" Value="Consolas, Courier New, monospace" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{StaticResource KableTextPrimary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="ListBox.kable-grid">
+    <Setter Property="Background" Value="{StaticResource KableBgCard}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,2" />
+  </Style>
+
+  <Style Selector="ListBox.kable-grid ListBoxItem">
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="{StaticResource KableBgCard}" />
+  </Style>
+
+  <Style Selector="ListBox.kable-grid ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource KableBgDark}" />
+  </Style>
+
+  <Style Selector="ListBox.kable-grid ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource KableAccentBlueSoft}" />
+  </Style>
+</Styles>

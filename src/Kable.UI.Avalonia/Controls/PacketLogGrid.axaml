@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Kable.UI.Avalonia.ViewModels"
+             xmlns:loc="using:Kable.UI.Avalonia.Localization"
+             x:Class="Kable.UI.Avalonia.Controls.PacketLogGrid"
+             x:DataType="vm:IPacketLogViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Kable.UI.Avalonia/Themes/KableTheme.axaml" />
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" Background="{StaticResource KableBgCard}">
+    <Border Grid.Row="0" Classes="kable-grid-header">
+      <Grid ColumnDefinitions="55,95,70,90,120,60,75,*">
+        <TextBlock Grid.Column="0" Text="{loc:Loc Col_Seq}" Classes="kable-col-header" HorizontalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{loc:Loc Col_Time}" Classes="kable-col-header" />
+        <TextBlock Grid.Column="2" Text="{loc:Loc Col_Dir}" Classes="kable-col-header" />
+        <TextBlock Grid.Column="3" Text="{loc:Loc Col_Device}" Classes="kable-col-header" />
+        <TextBlock Grid.Column="4" Text="{loc:Loc Col_Type}" Classes="kable-col-header" />
+        <TextBlock Grid.Column="5" Text="{loc:Loc Col_Bytes}" Classes="kable-col-header" HorizontalAlignment="Right" Margin="0,0,8,0" />
+        <TextBlock Grid.Column="6" Text="{loc:Loc Col_Latency}" Classes="kable-col-header" HorizontalAlignment="Right" Margin="0,0,12,0" />
+        <TextBlock Grid.Column="7" Text="{loc:Loc Col_PayloadPreview}" Classes="kable-col-header" />
+      </Grid>
+    </Border>
+
+    <ListBox Grid.Row="1"
+             Classes="kable-grid"
+             ItemsSource="{Binding Packets}"
+             SelectedItem="{Binding SelectedPacket, Mode=TwoWay}">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:PacketDisplayModel">
+          <Grid ColumnDefinitions="55,95,70,90,120,60,75,*">
+            <TextBlock Grid.Column="0" Text="{Binding SequenceNo}" Classes="kable-cell-mono"
+                       Foreground="{StaticResource KableTextSecondary}" HorizontalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="kable-cell-mono"
+                       Foreground="{StaticResource KableTextMuted}" />
+            <TextBlock Grid.Column="2" Text="{Binding Direction}" FontWeight="Bold" FontSize="12"
+                       Foreground="{StaticResource KableAccentBlue}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" Text="{Binding DeviceId}" FontWeight="Medium" FontSize="12"
+                       Foreground="{StaticResource KableTextBody}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="4" Text="{Binding Kind}" FontSize="12"
+                       Foreground="{StaticResource KableTextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="5" Text="{Binding Length}" Classes="kable-cell-mono"
+                       Foreground="{StaticResource KableTextSecondary}" HorizontalAlignment="Right" Margin="0,0,8,0" />
+            <TextBlock Grid.Column="6" Text="{Binding LatencyMs}" Classes="kable-cell-mono"
+                       Foreground="{StaticResource KableAccentAmber}" HorizontalAlignment="Right" Margin="0,0,12,0" />
+            <TextBlock Grid.Column="7" Text="{Binding AsciiPreview}" Classes="kable-cell-mono"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Grid>
+</UserControl>

@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Kable.UI.Avalonia.Controls"
+             xmlns:conv="using:Kable.UI.Avalonia.Converters"
+             xmlns:loc="using:Kable.UI.Avalonia.Localization"
+             xmlns:vm="using:Kable.UI.Avalonia.ViewModels"
+             x:Class="Kable.UI.Avalonia.Controls.RawPacketLogStreamView"
+             x:DataType="vm:RawPacketLogStreamViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Kable.UI.Avalonia/Themes/KableTheme.axaml" />
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto" Background="{StaticResource KableBgCard}">
+    <controls:FilterToolbarControl Grid.Row="0"
+                                   Title="{loc:Loc Header_RawPacketStream}"
+                                   TitleForeground="{StaticResource KableTextPrimary}"
+                                   TitleFontSize="12"
+                                   ToolbarPadding="10,6"
+                                   FilterWidth="150"
+                                   FilterText="{Binding FilterText, Mode=TwoWay}">
+      <controls:FilterToolbarControl.LeftContent>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+          <Border Background="{Binding StateBadgeColor, Converter={x:Static conv:HexToBrushConverter.Instance}}"
+                  CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding ConnectionState}" Foreground="{StaticResource KableWhite}" FontWeight="Bold" FontSize="10" />
+          </Border>
+          <Border Background="{StaticResource KableBgInput}" CornerRadius="6" Padding="6,3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding RttText, StringFormat='⏱ {0}'}" Foreground="{StaticResource KableTextDark}" FontSize="11" FontWeight="SemiBold" />
+          </Border>
+          <Border Background="{StaticResource KableBgInput}" CornerRadius="6" Padding="6,3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding PacketCounterText}" Foreground="{StaticResource KableTextDark}" FontSize="11" />
+          </Border>
+          <Border Background="{StaticResource KableBgInput}" CornerRadius="6" Padding="6,3" VerticalAlignment="Center" Margin="0,0,4,0">
+            <TextBlock Text="{Binding ErrorRateText}" Foreground="{StaticResource KableAccentRose}" FontSize="11" FontWeight="SemiBold" />
+          </Border>
+          <Button Content="{loc:Loc Btn_Pause}" Command="{Binding TogglePauseCommand}" Classes="kable-pill" Padding="10,4" />
+          <Button Content="{loc:Loc Btn_Clear}" Command="{Binding ClearLogsCommand}" Classes="kable-pill" Padding="10,4"
+                  Foreground="{StaticResource KableTextSecondary}" />
+          <Button Content="{loc:Loc Btn_ExportLog}" Command="{Binding ExportToFileCommand}" Classes="kable-pill-soft" Padding="10,4" />
+        </StackPanel>
+      </controls:FilterToolbarControl.LeftContent>
+    </controls:FilterToolbarControl>
+
+    <controls:PacketLogGrid Grid.Row="1" />
+
+    <Border Grid.Row="2" Background="{StaticResource KableBgDark}" Padding="8,6"
+            BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
+      <TextBox Text="{Binding SelectedPacket.HexDump, Mode=OneWay, FallbackValue='Click a packet row above to view full byte inspection.', TargetNullValue='Click a packet row above to view full byte inspection.'}"
+               FontFamily="Consolas, Courier New, monospace" FontSize="11"
+               Foreground="{StaticResource KableTextMuted}"
+               Background="Transparent" BorderThickness="0" MaxHeight="60"
+               IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+               ScrollViewer.VerticalScrollBarVisibility="Auto"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+    </Border>
+  </Grid>
+</UserControl>

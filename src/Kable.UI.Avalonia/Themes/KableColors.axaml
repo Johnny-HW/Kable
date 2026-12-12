@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Color x:Key="KableShadowColor">#000000</Color>
+
+  <SolidColorBrush x:Key="KableWhite" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="KableBgDark" Color="#F8FAFC" />
+  <SolidColorBrush x:Key="KableBgCanvas" Color="#FAFAFC" />
+  <SolidColorBrush x:Key="KableBgCard" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="KableBgAltRow" Color="#FAFAFA" />
+  <SolidColorBrush x:Key="KableBgInput" Color="#F1F5F9" />
+  <SolidColorBrush x:Key="KableBgHover" Color="#E2E8F0" />
+  <SolidColorBrush x:Key="KableBorderColor" Color="#E2E8F0" />
+  <SolidColorBrush x:Key="KableBorderHighlight" Color="#CBD5E1" />
+
+  <SolidColorBrush x:Key="KableTextPrimary" Color="#0F172A" />
+  <SolidColorBrush x:Key="KableTextBody" Color="#1E293B" />
+  <SolidColorBrush x:Key="KableTextDark" Color="#334155" />
+  <SolidColorBrush x:Key="KableTextMuted" Color="#475569" />
+  <SolidColorBrush x:Key="KableTextSecondary" Color="#64748B" />
+  <SolidColorBrush x:Key="KableTextDim" Color="#94A3B8" />
+
+  <SolidColorBrush x:Key="KableAccentBlue" Color="#0071E3" />
+  <SolidColorBrush x:Key="KableAccentBlueHover" Color="#0077ED" />
+  <SolidColorBrush x:Key="KableAccentBluePressed" Color="#005BB5" />
+  <SolidColorBrush x:Key="KableAccentBlueDeep" Color="#1D4ED8" />
+  <SolidColorBrush x:Key="KableAccentBlueSoft" Color="#EFF6FF" />
+  <SolidColorBrush x:Key="KableAccentBlueSoftBorder" Color="#BFDBFE" />
+  <SolidColorBrush x:Key="KableAccentSkySoft" Color="#E0F2FE" />
+  <SolidColorBrush x:Key="KableAccentSkyText" Color="#0369A1" />
+
+  <SolidColorBrush x:Key="KableAccentGreen" Color="#34C759" />
+  <SolidColorBrush x:Key="KableAccentAmber" Color="#D97706" />
+  <SolidColorBrush x:Key="KableAccentDanger" Color="#DC2626" />
+  <SolidColorBrush x:Key="KableAccentRose" Color="#E11D48" />
+</ResourceDictionary>

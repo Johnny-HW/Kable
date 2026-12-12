@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Kable.UI.Avalonia.Controls"
+             xmlns:conv="using:Kable.UI.Avalonia.Converters"
+             xmlns:loc="using:Kable.UI.Avalonia.Localization"
+             xmlns:vm="using:Kable.UI.Avalonia.ViewModels"
+             x:Class="Kable.UI.Avalonia.AlarmListView"
+             x:DataType="vm:AlarmListViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Kable.UI.Avalonia/Themes/KableTheme.axaml" />
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" Background="{StaticResource KableBgCard}">
+    <controls:FilterToolbarControl Grid.Row="0"
+                                   Title="{loc:Loc Header_Alarms}"
+                                   TitleForeground="{StaticResource KableAccentDanger}"
+                                   FilterText="{Binding FilterText, Mode=TwoWay}">
+      <controls:FilterToolbarControl.LeftContent>
+        <Button Content="{loc:Loc Btn_Clear}"
+                Command="{Binding ClearAlarmsCommand}"
+                Classes="kable-pill"
+                Padding="12,6"
+                Foreground="{StaticResource KableTextSecondary}" />
+      </controls:FilterToolbarControl.LeftContent>
+    </controls:FilterToolbarControl>
+
+    <Grid Grid.Row="1" RowDefinitions="Auto,*">
+      <Border Grid.Row="0" Classes="kable-grid-header">
+        <Grid ColumnDefinitions="150,100,110,110,85,*">
+          <TextBlock Grid.Column="0" Text="{loc:Loc Col_AlarmCode}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="1" Text="{loc:Loc Col_Severity}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="2" Text="{loc:Loc Col_Time}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="3" Text="{loc:Loc Col_Device}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="4" Text="{loc:Loc Col_State}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="5" Text="{loc:Loc Col_AlarmMessage}" Classes="kable-col-header" />
+        </Grid>
+      </Border>
+
+      <ListBox Grid.Row="1"
+               Classes="kable-grid"
+               ItemsSource="{Binding FilteredAlarms}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AlarmDisplayModel">
+            <Grid ColumnDefinitions="150,100,110,110,85,*">
+              <TextBlock Grid.Column="0" Text="{Binding AlarmCode}" Classes="kable-cell-mono"
+                         FontWeight="Bold" Foreground="{StaticResource KableAccentDanger}"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" Text="{Binding Severity}" FontWeight="Bold" FontSize="12"
+                         Foreground="{Binding SeverityColor, Converter={x:Static conv:HexToBrushConverter.Instance}}"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding Timestamp}" Classes="kable-cell-mono"
+                         Foreground="{StaticResource KableTextSecondary}" />
+              <TextBlock Grid.Column="3" Text="{Binding DeviceId}" FontWeight="Medium" FontSize="12"
+                         Foreground="{StaticResource KableTextBody}" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="4" Text="{Binding State}" FontSize="12"
+                         Foreground="{StaticResource KableTextMuted}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="5" Text="{Binding Message}" FontSize="12"
+                         Foreground="{StaticResource KableTextPrimary}" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+  </Grid>
+</UserControl>

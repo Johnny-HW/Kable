@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Kable.UI.Avalonia"
+             xmlns:loc="using:Kable.UI.Avalonia.Localization"
+             xmlns:vm="using:Kable.UI.Avalonia.ViewModels"
+             x:Class="Kable.UI.Avalonia.CommTerminalView"
+             x:DataType="vm:CommTerminalViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Kable.UI.Avalonia/Themes/KableTheme.axaml" />
+  </UserControl.Styles>
+
+  <Grid Background="{StaticResource KableBgCard}">
+    <TabControl Background="{StaticResource KableBgCard}"
+                BorderBrush="{StaticResource KableBorderColor}"
+                BorderThickness="0,1,0,0">
+      <TabItem Header="{loc:Loc Header_CommandConsole}">
+        <local:CommandConsoleView DataContext="{Binding CommandConsole}" />
+      </TabItem>
+      <TabItem Header="{loc:Loc Header_PeriodicTelemetry}">
+        <local:TelemetryStreamView DataContext="{Binding TelemetryStream}" />
+      </TabItem>
+      <TabItem Header="{loc:Loc Header_Alarms}">
+        <local:AlarmListView DataContext="{Binding AlarmList}" />
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

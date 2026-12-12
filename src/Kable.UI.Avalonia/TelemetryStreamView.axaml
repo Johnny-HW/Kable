@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Kable.UI.Avalonia.Controls"
+             xmlns:loc="using:Kable.UI.Avalonia.Localization"
+             xmlns:vm="using:Kable.UI.Avalonia.ViewModels"
+             x:Class="Kable.UI.Avalonia.TelemetryStreamView"
+             x:DataType="vm:TelemetryStreamViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Kable.UI.Avalonia/Themes/KableTheme.axaml" />
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,1.2*,Auto,*" Background="{StaticResource KableBgCard}">
+    <controls:FilterToolbarControl Grid.Row="0"
+                                   Title="{loc:Loc Header_PeriodicTelemetry}"
+                                   TitleForeground="{StaticResource KableAccentBlue}"
+                                   FilterText="{Binding FilterText, Mode=TwoWay}">
+      <controls:FilterToolbarControl.LeftContent>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Content="{loc:Loc Btn_Pause}" Command="{Binding TogglePauseCommand}"
+                  Classes="kable-pill" Padding="12,6" />
+          <Button Content="{loc:Loc Btn_Clear}" Command="{Binding ClearTelemetryCommand}"
+                  Classes="kable-pill" Padding="12,6"
+                  Foreground="{StaticResource KableTextSecondary}" />
+        </StackPanel>
+      </controls:FilterToolbarControl.LeftContent>
+    </controls:FilterToolbarControl>
+
+    <Grid Grid.Row="1" RowDefinitions="Auto,*">
+      <Border Grid.Row="0" Classes="kable-grid-header">
+        <Grid ColumnDefinitions="240,*,90,130,140">
+          <TextBlock Grid.Column="0" Text="{loc:Loc Col_Parameter}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="1" Text="{loc:Loc Col_Value}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="2" Text="{loc:Loc Col_Unit}" Classes="kable-col-header" />
+          <TextBlock Grid.Column="3" Text="{loc:Loc Col_Frequency}" Classes="kable-col-header" HorizontalAlignment="Right" Margin="0,0,12,0" />
+          <TextBlock Grid.Column="4" Text="{loc:Loc Col_LastUpdated}" Classes="kable-col-header" />
+        </Grid>
+      </Border>
+
+      <ListBox Grid.Row="1"
+               Classes="kable-grid"
+               ItemsSource="{Binding FilteredTelemetryItems}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:TelemetryItemModel">
+            <Grid ColumnDefinitions="240,*,90,130,140">
+              <TextBlock Grid.Column="0" Text="{Binding ParameterName}" FontWeight="Bold" FontSize="12"
+                         Foreground="{StaticResource KableTextPrimary}" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="kable-cell-mono"
+                         Foreground="{StaticResource KableAccentBlue}" FontWeight="Bold" FontSize="13"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding Unit}" FontWeight="Medium" FontSize="12"
+                         Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="3" Text="{Binding FrequencyHz, StringFormat='{}{0:F1} Hz'}" Classes="kable-cell-mono"
+                         Foreground="{StaticResource KableAccentAmber}" FontWeight="Bold"
+                         HorizontalAlignment="Right" Margin="0,0,12,0" />
+              <TextBlock Grid.Column="4" Text="{Binding LastUpdated}" Classes="kable-cell-mono"
+                         Foreground="{StaticResource KableTextDim}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+
+    <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch"
+                  Background="{StaticResource KableBorderColor}" ResizeDirection="Rows" />
+
+    <Border Grid.Row="3" Background="{StaticResource KableBgCard}"
+            BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
+      <controls:RawPacketLogStreamView DataContext="{Binding RawLogStream}" />
+    </Border>
+  </Grid>
+</UserControl>

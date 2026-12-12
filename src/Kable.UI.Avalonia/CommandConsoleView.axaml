@@ -1,0 +1,161 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Kable.UI.Avalonia.Controls"
+             xmlns:loc="using:Kable.UI.Avalonia.Localization"
+             xmlns:models="using:Kable.UI.Avalonia.Models"
+             xmlns:vm="using:Kable.UI.Avalonia.ViewModels"
+             x:Class="Kable.UI.Avalonia.CommandConsoleView"
+             x:Name="ConsoleRoot"
+             x:DataType="vm:CommandConsoleViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="avares://Kable.UI.Avalonia/Themes/KableTheme.axaml" />
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto" Background="{StaticResource KableBgCard}">
+    <Border Grid.Row="0" Classes="kable-toolbar" Padding="14,8">
+      <DockPanel LastChildFill="False">
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center" Spacing="8">
+          <TextBlock Text="{loc:Loc Header_CommandConsole}" Foreground="{StaticResource KableAccentBlue}"
+                     FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
+          <Border Background="{StaticResource KableAccentSkySoft}" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
+            <TextBlock Text="{loc:Loc Header_CommandSubTitle}" Foreground="{StaticResource KableAccentSkyText}"
+                       FontSize="11" FontWeight="SemiBold" />
+          </Border>
+          <Button Content="{loc:Loc Btn_Pause}" Command="{Binding TogglePauseCommand}" Classes="kable-pill" />
+          <Button Content="{loc:Loc Btn_Clear}" Command="{Binding ClearLogsCommand}" Classes="kable-pill"
+                  Foreground="{StaticResource KableTextSecondary}" />
+          <Button Content="{loc:Loc Btn_ExportLog}" Command="{Binding ExportToFileCommand}" Classes="kable-pill-soft" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Spacing="6">
+          <TextBlock Text="{loc:Loc Lbl_Filter}" Foreground="{StaticResource KableTextSecondary}"
+                     FontSize="11" FontWeight="Medium" VerticalAlignment="Center" />
+          <TextBox Text="{Binding FilterText, Mode=TwoWay}" Width="160" Classes="kable-compact" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="420,6,*">
+      <Border Grid.Column="0" Background="{StaticResource KableBgDark}"
+              BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Background="{StaticResource KableBgCard}" Padding="12,10"
+                  BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,0,0,1">
+            <StackPanel Spacing="6">
+              <DockPanel LastChildFill="True">
+                <TextBlock Text="{loc:Loc Header_CommandPresets}" FontSize="12" FontWeight="Bold"
+                           Foreground="{StaticResource KableTextPrimary}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding FilteredSettingParameters.Count, StringFormat='{}{0} items'}"
+                           DockPanel.Dock="Right" Foreground="{StaticResource KableTextSecondary}"
+                           FontSize="11" VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBox Text="{Binding CommandSearchText, Mode=TwoWay}"
+                       Watermark="{loc:Loc Lbl_SearchCommands}"
+                       Classes="kable-compact" />
+            </StackPanel>
+          </Border>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="8">
+            <ItemsControl ItemsSource="{Binding FilteredSettingParameters}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:SettingParameterModel">
+                  <Border Background="{StaticResource KableBgCard}" BorderBrush="{StaticResource KableBorderColor}"
+                          BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+                    <StackPanel Spacing="6">
+                      <DockPanel LastChildFill="True">
+                        <Border Background="{StaticResource KableAccentBlueSoft}" CornerRadius="5"
+                                Padding="5,2" Margin="0,0,6,0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding CommandPrefix}" Foreground="{StaticResource KableAccentBlueDeep}"
+                                     FontFamily="Consolas, Courier New, monospace" FontSize="10" FontWeight="Bold" />
+                        </Border>
+                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="11"
+                                   Foreground="{StaticResource KableTextBody}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+
+                      <Grid ColumnDefinitions="*,65,Auto">
+                        <Slider Grid.Column="0" Minimum="{Binding MinValue}" Maximum="{Binding MaxValue}"
+                                Value="{Binding Value, Mode=TwoWay}"
+                                SmallChange="{Binding Step}" LargeChange="{Binding Step}"
+                                VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBox Grid.Column="1" Text="{Binding Value, StringFormat='{}{0:F1}', Mode=TwoWay}"
+                                 Classes="kable-compact" Padding="4,2" FontWeight="Bold"
+                                 Foreground="{StaticResource KableAccentBlue}"
+                                 TextAlignment="Right" VerticalAlignment="Center" FontSize="11" />
+                        <TextBlock Grid.Column="2" Text="{Binding Unit}" Foreground="{StaticResource KableTextSecondary}"
+                                   FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
+                      </Grid>
+
+                      <Border Background="{StaticResource KableBgInput}" BorderBrush="{StaticResource KableBorderColor}"
+                              BorderThickness="1" CornerRadius="6" Padding="6,4">
+                        <DockPanel LastChildFill="True">
+                          <TextBlock Text="{loc:Loc Lbl_ConvertedPreview}" Foreground="{StaticResource KableTextMuted}"
+                                     FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,4,0" />
+                          <TextBlock Text="{Binding ConvertedPayloadPreview}" Foreground="{StaticResource KableTextPrimary}"
+                                     FontFamily="Consolas, Courier New, monospace" FontSize="10" FontWeight="SemiBold"
+                                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Border>
+
+                      <DockPanel LastChildFill="True">
+                        <Button Content="{loc:Loc Btn_InjectSend}"
+                                Command="{Binding #ConsoleRoot.((vm:CommandConsoleViewModel)DataContext).ApplySettingCommand}"
+                                CommandParameter="{Binding}"
+                                DockPanel.Dock="Right" Classes="kable-pill-primary" Padding="12,5" />
+                        <TextBlock Text="{Binding LastAckMessage}" Foreground="{StaticResource KableTextDim}"
+                                   FontSize="10" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                      </DockPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"
+                    Background="{StaticResource KableBorderColor}" ResizeDirection="Columns" />
+
+      <Grid Grid.Column="2" RowDefinitions="3*,6,2*">
+        <controls:PacketLogGrid Grid.Row="0" />
+
+        <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch"
+                      Background="{StaticResource KableBorderColor}" ResizeDirection="Rows" />
+
+        <Border Grid.Row="2" Background="{StaticResource KableBgDark}" Padding="10"
+                BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
+          <Grid RowDefinitions="Auto,*">
+            <DockPanel Grid.Row="0" Margin="0,0,0,4">
+              <TextBlock Text="{loc:Loc Header_HexInspectorByte}" FontWeight="Bold" FontSize="11"
+                         Foreground="{StaticResource KableTextMuted}" />
+              <TextBlock Text="{Binding SelectedPacket.Length, StringFormat='Total: {0} Bytes', FallbackValue='Total: 0 Bytes', TargetNullValue='Total: 0 Bytes'}"
+                         DockPanel.Dock="Right" FontSize="10" Foreground="{StaticResource KableTextDim}" />
+            </DockPanel>
+            <TextBox Grid.Row="1"
+                     Text="{Binding SelectedPacket.HexDump, Mode=OneWay, FallbackValue='Select a packet from the list to inspect byte details.', TargetNullValue='Select a packet from the list to inspect byte details.'}"
+                     FontFamily="Consolas, Courier New, monospace" FontSize="12"
+                     Foreground="{StaticResource KableTextPrimary}"
+                     Background="Transparent" BorderThickness="0"
+                     IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <Border Grid.Row="2" Background="{StaticResource KableBgCard}" Padding="12,8"
+            BorderBrush="{StaticResource KableBorderColor}" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <TextBlock Text="{loc:Loc Lbl_ManualSend}" FontWeight="Bold" FontSize="11"
+                   Foreground="{StaticResource KableTextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <Button Content="{loc:Loc Btn_SendManual}" Command="{Binding SendManualCommandCommand}"
+                Classes="kable-pill-primary" DockPanel.Dock="Right" Padding="14,6" Margin="8,0,0,0" />
+        <TextBox Text="{Binding ManualCommandText, Mode=TwoWay}"
+                 Classes="kable-compact" Padding="8,5"
+                 FontFamily="Consolas, Courier New, monospace" FontSize="12" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>
