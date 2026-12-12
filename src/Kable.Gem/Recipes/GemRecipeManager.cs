@@ -16,6 +16,7 @@ public sealed partial class GemRecipeManager
 {
     private readonly IGemRecipeStore _store;
     private readonly GemOptions _options;
+    private readonly GemRecipeInitiator _initiator;
 
     public GemRecipeManager(IGemRecipeStore store)
         : this(store, new GemOptions(), maxRecipeSizeBytes: null, allowOverwrite: true)
@@ -45,6 +46,7 @@ public sealed partial class GemRecipeManager
 
         _store = store;
         _options = options;
+        _initiator = new GemRecipeInitiator(store, maxRecipeSizeBytes, allowOverwrite);
         MaxRecipeSizeBytes = maxRecipeSizeBytes;
         AllowOverwrite = allowOverwrite;
     }
@@ -52,6 +54,20 @@ public sealed partial class GemRecipeManager
     public IGemRecipeStore Store => _store;
     public long? MaxRecipeSizeBytes { get; }
     public bool AllowOverwrite { get; }
+
+    public Task<GemRecipeTransferResult> UploadRecipeToHostAsync(
+        IGemTransport transport,
+        string ppid,
+        bool sendInquire = true,
+        CancellationToken ct = default)
+        => _initiator.UploadRecipeToHostAsync(transport, ppid, sendInquire, ct);
+
+    public Task<GemRecipeDownloadResult> DownloadRecipeFromHostAsync(
+        IGemTransport transport,
+        string ppid,
+        bool saveToStore = true,
+        CancellationToken ct = default)
+        => _initiator.DownloadRecipeFromHostAsync(transport, ppid, saveToStore, ct);
 
     public Task<SecsItem?> HandleMessageAsync(HsmsMessage message, CancellationToken ct = default)
     {
@@ -94,7 +110,7 @@ public sealed partial class GemRecipeManager
     private static SecsItem RequireItem(SecsItem? body, string context)
         => body ?? throw new FormatException($"{context} requires a SECS-II body.");
 
-    private static SecsItem RequireList(SecsItem? item, int minCount, string context)
+    internal static SecsItem RequireList(SecsItem? item, int minCount, string context)
     {
         if (item is null || item.Format != SecsItemFormat.List || item.Count < minCount)
         {
@@ -104,7 +120,7 @@ public sealed partial class GemRecipeManager
         return item;
     }
 
-    private static string ReadString(SecsItem item, string context)
+    internal static string ReadString(SecsItem item, string context)
     {
         if (item.Format is not (SecsItemFormat.Ascii or SecsItemFormat.Jis8))
         {
@@ -126,7 +142,7 @@ public sealed partial class GemRecipeManager
         _ => throw new FormatException($"Unsupported CCODE format {item.Format}.")
     };
 
-    private static ReadOnlyMemory<byte> ReadBodyMemory(SecsItem item, string context)
+    internal static ReadOnlyMemory<byte> ReadBodyMemory(SecsItem item, string context)
     {
         if (item.Format is not (SecsItemFormat.Binary or SecsItemFormat.U1 or SecsItemFormat.Ascii or SecsItemFormat.Jis8))
         {
