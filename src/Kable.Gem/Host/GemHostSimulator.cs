@@ -1,6 +1,7 @@
 namespace Kable.Gem.Host;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
@@ -21,6 +22,8 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
     private readonly IHsmsClient _client;
     private readonly bool _ownsClient;
     private readonly ILogger<GemHostSimulator>? _logger;
+    private readonly ConcurrentQueue<GemHostDiscreteVariableData> _receivedDiscreteData = new();
+    private readonly ConcurrentQueue<GemHostFormattedVariableData> _receivedFormattedData = new();
     private int _disposed;
 
     public IHsmsClient Client => _client;
@@ -29,9 +32,13 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
     public ushort SessionId => _client.SessionId;
     public bool AutoReplyAutonomousMessages { get; set; } = true;
     public GemDialectOptions Dialect { get; set; } = new();
+    public IReadOnlyList<GemHostDiscreteVariableData> ReceivedDiscreteData => _receivedDiscreteData.ToArray();
+    public IReadOnlyList<GemHostFormattedVariableData> ReceivedFormattedData => _receivedFormattedData.ToArray();
 
     public event EventHandler<GemHostEventReport>? EventReportReceived;
     public event EventHandler<GemHostAnnotatedEventReport>? AnnotatedEventReportReceived;
+    public event EventHandler<GemHostDiscreteVariableData>? DiscreteDataReceived;
+    public event EventHandler<GemHostFormattedVariableData>? FormattedDataReceived;
     public event EventHandler<GemHostTraceData>? TraceDataReceived;
     public event EventHandler<GemHostAlarmReport>? AlarmReportReceived;
     public event EventHandler<GemHostTerminalRequest>? TerminalRequestReceived;
@@ -131,6 +138,16 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
                     await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
                     break;
 
+                case (6, 3):
+                    HandleDiscreteVariableData(message);
+                    await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
+                    break;
+
+                case (6, 9):
+                    HandleFormattedVariableData(message);
+                    await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
+                    break;
+
                 case (6, 11):
                     HandleEventReport(message);
                     await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
@@ -139,6 +156,18 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
                 case (6, 13):
                     HandleAnnotatedEventReport(message);
                     await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
+                    break;
+
+                case (7, 1):
+                    await ReplyIfAutoAsync(message, HandleEquipmentS7F1(message)).ConfigureAwait(false);
+                    break;
+
+                case (7, 3):
+                    await ReplyIfAutoAsync(message, HandleEquipmentS7F3(message)).ConfigureAwait(false);
+                    break;
+
+                case (7, 5):
+                    await ReplyIfAutoAsync(message, HandleEquipmentS7F5(message)).ConfigureAwait(false);
                     break;
 
                 case (10, 1):

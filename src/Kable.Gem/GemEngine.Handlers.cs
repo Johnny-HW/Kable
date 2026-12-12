@@ -16,6 +16,8 @@ public sealed partial class GemEngine
 
     private bool EnableFdcTrace => _options.Dialect.EnableFdcTrace;
 
+    private bool EnableLegacyMessages => _options.Dialect.EnableLegacyMessages;
+
     private void RegisterHandlers() => RegisterGeneratedHandlers(Router);
 
     // Stream 1: Equipment Status & Control
@@ -27,6 +29,9 @@ public sealed partial class GemEngine
 
     [GemHandler(1, 3)]
     private SecsItem HandleS1F3(SecsItem? body) => _variableHandlers.HandleS1F3(body);
+
+    [GemHandler(1, 5, GuardProperty = nameof(EnableLegacyMessages))]
+    private SecsItem HandleS1F5(SecsItem? body) => Legacy.HandleS1F5(body);
 
     [GemHandler(1, 11)]
     private SecsItem HandleS1F11(SecsItem? body) => _variableHandlers.HandleS1F11(body);
@@ -85,6 +90,10 @@ public sealed partial class GemEngine
 
     [GemHandler(2, 17)]
     private SecsItem HandleS2F17(SecsItem? body) => Clock.HandleS2F17(body);
+
+    [GemHandler(2, 21, GuardProperty = nameof(EnableLegacyMessages))]
+    private Task<SecsItem> HandleS2F21Async(SecsItem? body, CancellationToken ct)
+        => Commands.HandleS2F21Async(body, ct);
 
     [GemHandler(2, 23, GuardProperty = nameof(EnableFdcTrace))]
     private SecsItem HandleS2F23(SecsItem? body) => _traceHandlers.HandleS2F23(body);

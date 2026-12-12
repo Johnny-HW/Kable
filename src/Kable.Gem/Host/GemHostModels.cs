@@ -141,3 +141,29 @@ public sealed record GemHostAnnotatedEventReport(
     GemId Ceid,
     IReadOnlyList<GemHostAnnotatedReportData> Reports,
     HsmsMessage RawMessage);
+
+/// <summary>
+/// Single decoded dataset entry inside an equipment S6F3 Discrete Variable Data Send report.
+/// </summary>
+public sealed record GemHostDiscreteDataSet(
+    GemId Dsid,
+    IReadOnlyList<SecsItem> Values);
+
+/// <summary>
+/// Recorded payload and event arguments for an equipment S6F3 Discrete Variable Data Send message.
+/// </summary>
+public sealed record GemHostDiscreteVariableData(
+    uint DataId,
+    GemId Ceid,
+    IReadOnlyList<GemHostDiscreteDataSet> DataSets,
+    HsmsMessage RawMessage);
+
+/// <summary>
+/// Recorded payload and event arguments for an equipment S6F9 Formatted Variable Send message.
+/// </summary>
+public sealed record GemHostFormattedVariableData(
+    byte Pfcd,
+    uint DataId,
+    GemId Ceid,
+    IReadOnlyList<SecsItem> DataSets,
+    HsmsMessage RawMessage);

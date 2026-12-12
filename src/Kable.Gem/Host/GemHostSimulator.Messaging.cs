@@ -239,4 +239,37 @@ public sealed partial class GemHostSimulator
         var reply = await _client.SendPrimaryAsync(stream, function, body, replyExpected: true, ct).ConfigureAwait(false);
         return reply ?? throw new ProtocolViolationException($"Expected secondary reply for S{stream}F{function} but received null.");
     }
+
+    private void HandleDiscreteVariableData(HsmsMessage message)
+    {
+        var body = RequireList(message.DecodeBody(), 3, "S6F3");
+        uint dataId = ReadUInt32(body[0]);
+        GemId ceid = GemIdCodec.Decode(body[1], "S6F3 CEID");
+        var dsItems = RequireList(body[2], 0, "S6F3.DataSets").Items;
+        var dataSets = new GemHostDiscreteDataSet[dsItems.Count];
+        for (int i = 0; i < dsItems.Count; i++)
+        {
+            var entry = RequireList(dsItems[i], 2, "S6F3.DataSet");
+            GemId dsid = GemIdCodec.Decode(entry[0], "S6F3 DSID");
+            var values = RequireList(entry[1], 0, "S6F3.Values").Items;
+            dataSets[i] = new GemHostDiscreteDataSet(dsid, values);
+        }
+
+        var report = new GemHostDiscreteVariableData(dataId, ceid, dataSets, message);
+        _receivedDiscreteData.Enqueue(report);
+        DiscreteDataReceived?.Invoke(this, report);
+    }
+
+    private void HandleFormattedVariableData(HsmsMessage message)
+    {
+        var body = RequireList(message.DecodeBody(), 4, "S6F9");
+        byte pfcd = ReadByte(body[0]);
+        uint dataId = ReadUInt32(body[1]);
+        GemId ceid = GemIdCodec.Decode(body[2], "S6F9 CEID");
+        var dataSets = RequireList(body[3], 0, "S6F9.DataSets").Items;
+
+        var report = new GemHostFormattedVariableData(pfcd, dataId, ceid, dataSets, message);
+        _receivedFormattedData.Enqueue(report);
+        FormattedDataReceived?.Invoke(this, report);
+    }
 }

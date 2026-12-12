@@ -9,6 +9,7 @@ using Kable.Gem.Alarms;
 using Kable.Gem.Commands;
 using Kable.Gem.Data;
 using Kable.Gem.Events;
+using Kable.Gem.Legacy;
 using Kable.Gem.Limits;
 using Kable.Gem.Models;
 using Kable.Gem.Recipes;
@@ -37,6 +38,7 @@ public interface IGemEngine : IAsyncDisposable
     GemLimitsManager Limits { get; }
     GemClockService Clock { get; }
     GemTraceManager Trace { get; }
+    GemLegacyHandlers Legacy { get; }
     IGemTransport Transport { get; }
     GemStreamRouter Router { get; }
 
@@ -60,5 +62,15 @@ public interface IGemEngine : IAsyncDisposable
         byte terminalId,
         string text,
         bool replyExpected = true,
+        CancellationToken ct = default);
+
+    Task<GemRecipeTransferResult> UploadRecipeToHostAsync(
+        string ppid,
+        bool sendInquire = true,
+        CancellationToken ct = default);
+
+    Task<GemRecipeDownloadResult> DownloadRecipeFromHostAsync(
+        string ppid,
+        bool saveToStore = true,
         CancellationToken ct = default);
 }

@@ -11,6 +11,7 @@ using Kable.Gem.Commands;
 using Kable.Gem.Data;
 using Kable.Gem.Diagnostics;
 using Kable.Gem.Events;
+using Kable.Gem.Legacy;
 using Kable.Gem.Limits;
 using Kable.Gem.Models;
 using Kable.Gem.Recipes;
@@ -117,6 +118,7 @@ public sealed partial class GemEngine : IGemEngine
         Trace = new GemTraceManager(Variables, Clock, SendOrSpoolAsync, _options.Dialect, _timeProvider, _logger);
         _traceHandlers = new GemTraceHandlers(Trace);
         _diagnosticHandlers = new GemDiagnosticHandlers(_options);
+        Legacy = new GemLegacyHandlers(SendOrSpoolAsync, () => _options.Dialect);
 
         WireLiveStatusVariables();
         RegisterHandlers();
@@ -135,6 +137,7 @@ public sealed partial class GemEngine : IGemEngine
     public GemLimitsManager Limits { get; }
     public GemClockService Clock { get; }
     public GemTraceManager Trace { get; }
+    public GemLegacyHandlers Legacy { get; }
     public GemDiagnosticHandlers Diagnostics => _diagnosticHandlers;
     public IGemTransport Transport => _transport;
     public GemStreamRouter Router { get; }
@@ -195,6 +198,24 @@ public sealed partial class GemEngine : IGemEngine
     {
         ThrowIfDisposed();
         return Terminal.SendTerminalRequestAsync(_transport, terminalId, text, replyExpected, ct);
+    }
+
+    public Task<GemRecipeTransferResult> UploadRecipeToHostAsync(
+        string ppid,
+        bool sendInquire = true,
+        CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        return Recipes.UploadRecipeToHostAsync(_transport, ppid, sendInquire, ct);
+    }
+
+    public Task<GemRecipeDownloadResult> DownloadRecipeFromHostAsync(
+        string ppid,
+        bool saveToStore = true,
+        CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        return Recipes.DownloadRecipeFromHostAsync(_transport, ppid, saveToStore, ct);
     }
 
     private async Task<bool> TransitionAlarmAsync(GemId alid, bool targetSet, CancellationToken ct)
