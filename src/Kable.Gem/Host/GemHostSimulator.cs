@@ -31,6 +31,8 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
     public GemDialectOptions Dialect { get; set; } = new();
 
     public event EventHandler<GemHostEventReport>? EventReportReceived;
+    public event EventHandler<GemHostAnnotatedEventReport>? AnnotatedEventReportReceived;
+    public event EventHandler<GemHostTraceData>? TraceDataReceived;
     public event EventHandler<GemHostAlarmReport>? AlarmReportReceived;
     public event EventHandler<GemHostTerminalRequest>? TerminalRequestReceived;
     public event EventHandler<GemHostS9Error>? S9ErrorReceived;
@@ -124,8 +126,18 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
                     await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
                     break;
 
+                case (6, 1):
+                    HandleTraceData(message);
+                    await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
+                    break;
+
                 case (6, 11):
                     HandleEventReport(message);
+                    await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
+                    break;
+
+                case (6, 13):
+                    HandleAnnotatedEventReport(message);
                     await ReplyIfAutoAsync(message, SecsItem.B(0x00)).ConfigureAwait(false);
                     break;
 
@@ -199,6 +211,12 @@ public sealed partial class GemHostSimulator : IAsyncDisposable
 
         EventReportReceived?.Invoke(this, new GemHostEventReport(dataId, ceid, reports, message));
     }
+
+    private void HandleTraceData(HsmsMessage message)
+        => TraceDataReceived?.Invoke(this, ParseTraceData(message));
+
+    private void HandleAnnotatedEventReport(HsmsMessage message)
+        => AnnotatedEventReportReceived?.Invoke(this, ParseAnnotatedEventReport(message, "S6F13"));
 
     private void HandleTerminalRequest(HsmsMessage message)
     {

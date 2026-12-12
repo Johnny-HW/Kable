@@ -9,6 +9,7 @@ using Kable.Gem.Abstractions;
 using Kable.Gem.Alarms;
 using Kable.Gem.Commands;
 using Kable.Gem.Data;
+using Kable.Gem.Diagnostics;
 using Kable.Gem.Events;
 using Kable.Gem.Limits;
 using Kable.Gem.Models;
@@ -17,6 +18,7 @@ using Kable.Gem.Routing;
 using Kable.Gem.Spooling;
 using Kable.Gem.States;
 using Kable.Gem.Terminal;
+using Kable.Gem.Trace;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -39,6 +41,8 @@ public sealed partial class GemEngine : IGemEngine
     private readonly ILogger<GemEngine>? _logger;
     private readonly GemVariableHandlers _variableHandlers;
     private readonly GemEventHandlers _eventHandlers;
+    private readonly GemTraceHandlers _traceHandlers;
+    private readonly GemDiagnosticHandlers _diagnosticHandlers;
     private readonly object _lifecycleSync = new();
 
     private CancellationTokenSource? _lifetimeCts;
@@ -110,6 +114,9 @@ public sealed partial class GemEngine : IGemEngine
 
         _variableHandlers = new GemVariableHandlers(Variables, _options.Dialect);
         _eventHandlers = new GemEventHandlers(Events);
+        Trace = new GemTraceManager(Variables, Clock, SendOrSpoolAsync, _options.Dialect, _timeProvider, _logger);
+        _traceHandlers = new GemTraceHandlers(Trace);
+        _diagnosticHandlers = new GemDiagnosticHandlers(_options);
 
         WireLiveStatusVariables();
         RegisterHandlers();
@@ -127,13 +134,29 @@ public sealed partial class GemEngine : IGemEngine
     public GemTerminalManager Terminal { get; }
     public GemLimitsManager Limits { get; }
     public GemClockService Clock { get; }
+    public GemTraceManager Trace { get; }
+    public GemDiagnosticHandlers Diagnostics => _diagnosticHandlers;
     public IGemTransport Transport => _transport;
     public GemStreamRouter Router { get; }
 
-    public async Task<bool> TriggerEventAsync(
+    public Task<bool> TriggerEventAsync(
         GemId ceid,
         IReadOnlyDictionary<GemId, SecsItem>? dvidOverrides = null,
         CancellationToken ct = default)
+        => TriggerEventCoreAsync(ceid, function: 11, annotated: false, dvidOverrides, ct);
+
+    public Task<bool> SendAnnotatedEventAsync(
+        GemId ceid,
+        IReadOnlyDictionary<GemId, SecsItem>? dvidOverrides = null,
+        CancellationToken ct = default)
+        => TriggerEventCoreAsync(ceid, function: 13, annotated: true, dvidOverrides, ct);
+
+    private async Task<bool> TriggerEventCoreAsync(
+        GemId ceid,
+        byte function,
+        bool annotated,
+        IReadOnlyDictionary<GemId, SecsItem>? dvidOverrides,
+        CancellationToken ct)
     {
         ThrowIfDisposed();
         if (!Events.IsEventEnabled(ceid))
@@ -141,10 +164,12 @@ public sealed partial class GemEngine : IGemEngine
             return false;
         }
 
-        SecsItem body = Events.BuildEventReportBody(ceid, dvidOverrides);
+        SecsItem body = annotated
+            ? Events.BuildAnnotatedEventReportBody(ceid, dvidOverrides)
+            : Events.BuildEventReportBody(ceid, dvidOverrides);
         return await SendOrSpoolAsync(
             stream: 6,
-            function: 11,
+            function: function,
             body,
             replyExpected: _options.Dialect.S6F11RequireReply,
             ct).ConfigureAwait(false);

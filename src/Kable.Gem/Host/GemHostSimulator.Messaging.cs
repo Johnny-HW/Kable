@@ -59,15 +59,7 @@ public sealed partial class GemHostSimulator
     {
         var body = BuildIdList(svids);
         var reply = await SendRequiredAsync(1, 11, body, ct).ConfigureAwait(false);
-        var items = RequireList(reply.DecodeBody(), 0, "S1F12").Items;
-        var result = new GemHostVariableInfo[items.Count];
-        for (int i = 0; i < items.Count; i++)
-        {
-            var entry = RequireList(items[i], 3, "S1F12.Entry");
-            result[i] = new GemHostVariableInfo(GemIdCodec.Decode(entry[0], "S1F12 SVID"), entry[1].GetString(), entry[2].GetString());
-        }
-
-        return result;
+        return ParseVariableNamelist(reply.DecodeBody(), "S1F12");
     }
 
     public async Task<IReadOnlyList<SecsItem>> RequestEcAsync(

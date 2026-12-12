@@ -16,6 +16,7 @@ using Kable.Gem.Routing;
 using Kable.Gem.Spooling;
 using Kable.Gem.States;
 using Kable.Gem.Terminal;
+using Kable.Gem.Trace;
 using Kable.Hsms.Secs2;
 
 /// <summary>
@@ -35,6 +36,7 @@ public interface IGemEngine : IAsyncDisposable
     GemTerminalManager Terminal { get; }
     GemLimitsManager Limits { get; }
     GemClockService Clock { get; }
+    GemTraceManager Trace { get; }
     IGemTransport Transport { get; }
     GemStreamRouter Router { get; }
 
@@ -42,6 +44,11 @@ public interface IGemEngine : IAsyncDisposable
     Task StopAsync(CancellationToken ct = default);
 
     Task<bool> TriggerEventAsync(
+        GemId ceid,
+        IReadOnlyDictionary<GemId, SecsItem>? dvidOverrides = null,
+        CancellationToken ct = default);
+
+    Task<bool> SendAnnotatedEventAsync(
         GemId ceid,
         IReadOnlyDictionary<GemId, SecsItem>? dvidOverrides = null,
         CancellationToken ct = default);

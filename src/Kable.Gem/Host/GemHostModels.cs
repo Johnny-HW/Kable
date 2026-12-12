@@ -100,3 +100,44 @@ public sealed record GemSpoolConfigResult(
 {
     public bool Accepted => RspAck == 0;
 }
+
+/// <summary>
+/// Collection event metadata returned by S1F23/S1F24.
+/// </summary>
+public sealed record GemHostEventInfo(
+    GemId Ceid,
+    string Name,
+    IReadOnlyList<GemId> VariableIds);
+
+/// <summary>
+/// Event payload raised when the equipment sends an S6F1 Trace Data Send report.
+/// </summary>
+public sealed record GemHostTraceData(
+    GemId Trid,
+    uint SampleNumber,
+    string SampleTime,
+    IReadOnlyList<SecsItem> Values,
+    HsmsMessage RawMessage);
+
+/// <summary>
+/// Annotated variable entry (<c>[VID, V]</c>) inside an S6F13/S6F18/S6F22 payload.
+/// </summary>
+public sealed record GemHostAnnotatedVariable(
+    GemId Vid,
+    SecsItem Value);
+
+/// <summary>
+/// Single decoded annotated report entry inside an S6F13/S6F18 payload.
+/// </summary>
+public sealed record GemHostAnnotatedReportData(
+    GemId Rptid,
+    IReadOnlyList<GemHostAnnotatedVariable> Variables);
+
+/// <summary>
+/// Decoded S6F13/S6F18 Annotated Event Report payload.
+/// </summary>
+public sealed record GemHostAnnotatedEventReport(
+    uint DataId,
+    GemId Ceid,
+    IReadOnlyList<GemHostAnnotatedReportData> Reports,
+    HsmsMessage RawMessage);

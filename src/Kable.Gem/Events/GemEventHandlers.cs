@@ -7,7 +7,7 @@ using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
 
 /// <summary>
-/// Handles SEMI E30 event configuration and report request SECS-II messages (S2F33, S2F35, S2F37, S6F15).
+/// Handles SEMI E30 event configuration and report request SECS-II messages (S1F23, S2F33, S2F35, S2F37, S6F15, S6F17, S6F19, S6F21).
 /// </summary>
 public sealed class GemEventHandlers
 {
@@ -17,6 +17,48 @@ public sealed class GemEventHandlers
     {
         ArgumentNullException.ThrowIfNull(events);
         _events = events;
+    }
+
+    /// <summary>Handles S1F23 (Collection Event Namelist Request) and returns S1F24.</summary>
+    public SecsItem HandleS1F23(SecsItem? body)
+    {
+        GemId[]? requested = null;
+        if (body is not null)
+        {
+            if (body.Format != SecsItemFormat.List)
+            {
+                throw new FormatException("S1F23 body must be a List of CEIDs.");
+            }
+
+            if (body.Count > 0)
+            {
+                requested = new GemId[body.Count];
+                for (int i = 0; i < body.Count; i++)
+                {
+                    requested[i] = GemIdCodec.Decode(body[i], "S1F23 CEID");
+                }
+            }
+        }
+
+        var entries = _events.GetEventNamelist(requested);
+        SecsItem[] items = new SecsItem[entries.Count];
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            GemId idToEncode = entry.Found ? entry.ResolvedId : entry.RequestedId;
+            SecsItem[] vidItems = new SecsItem[entry.VariableIds.Count];
+            for (int v = 0; v < entry.VariableIds.Count; v++)
+            {
+                vidItems[v] = GemIdCodec.Encode(entry.VariableIds[v], _events.Dialect.IdFormat);
+            }
+
+            items[i] = SecsItem.L(
+                GemIdCodec.Encode(idToEncode, _events.Dialect.IdFormat),
+                SecsItem.A(entry.Name),
+                SecsItem.L(vidItems));
+        }
+
+        return SecsItem.L(items);
     }
 
     /// <summary>Handles S2F33 (Define Report) and returns S2F34 DRACK.</summary>
@@ -141,12 +183,38 @@ public sealed class GemEventHandlers
     /// <summary>Handles S6F15 (Event Report Request) and returns S6F16.</summary>
     public SecsItem HandleS6F15(SecsItem? body)
     {
+        GemId ceid = DecodeRequiredId(body, "S6F15", "CEID");
+        return _events.BuildEventReportBody(ceid);
+    }
+
+    /// <summary>Handles S6F17 (Annotated Event Report Request) and returns S6F18.</summary>
+    public SecsItem HandleS6F17(SecsItem? body)
+    {
+        GemId ceid = DecodeRequiredId(body, "S6F17", "CEID");
+        return _events.BuildAnnotatedEventReportBody(ceid);
+    }
+
+    /// <summary>Handles S6F19 (Individual Report Request) and returns S6F20.</summary>
+    public SecsItem HandleS6F19(SecsItem? body)
+    {
+        GemId rptid = DecodeRequiredId(body, "S6F19", "RPTID");
+        return _events.BuildIndividualReportBody(rptid, annotated: false);
+    }
+
+    /// <summary>Handles S6F21 (Annotated Individual Report Request) and returns S6F22.</summary>
+    public SecsItem HandleS6F21(SecsItem? body)
+    {
+        GemId rptid = DecodeRequiredId(body, "S6F21", "RPTID");
+        return _events.BuildIndividualReportBody(rptid, annotated: true);
+    }
+
+    private static GemId DecodeRequiredId(SecsItem? body, string messageName, string fieldName)
+    {
         if (body is null)
         {
-            throw new FormatException("S6F15 body must contain a CEID.");
+            throw new FormatException($"{messageName} body must contain a {fieldName}.");
         }
 
-        GemId ceid = GemIdCodec.Decode(body, "S6F15 CEID");
-        return _events.BuildEventReportBody(ceid);
+        return GemIdCodec.Decode(body, $"{messageName} {fieldName}");
     }
 }

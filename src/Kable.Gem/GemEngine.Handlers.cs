@@ -14,6 +14,8 @@ public sealed partial class GemEngine
 
     private bool EnableFormattedRecipes => _options.Dialect.EnableFormattedRecipes;
 
+    private bool EnableFdcTrace => _options.Dialect.EnableFdcTrace;
+
     private void RegisterHandlers() => RegisterGeneratedHandlers(Router);
 
     // Stream 1: Equipment Status & Control
@@ -28,6 +30,12 @@ public sealed partial class GemEngine
 
     [GemHandler(1, 11)]
     private SecsItem HandleS1F11(SecsItem? body) => _variableHandlers.HandleS1F11(body);
+
+    [GemHandler(1, 21)]
+    private SecsItem HandleS1F21(SecsItem? body) => _variableHandlers.HandleS1F21(body);
+
+    [GemHandler(1, 23)]
+    private SecsItem HandleS1F23(SecsItem? body) => _eventHandlers.HandleS1F23(body);
 
     [GemHandler(1, 13)]
     private SecsItem HandleS1F13(SecsItem? body)
@@ -78,6 +86,12 @@ public sealed partial class GemEngine
     [GemHandler(2, 17)]
     private SecsItem HandleS2F17(SecsItem? body) => Clock.HandleS2F17(body);
 
+    [GemHandler(2, 23, GuardProperty = nameof(EnableFdcTrace))]
+    private SecsItem HandleS2F23(SecsItem? body) => _traceHandlers.HandleS2F23(body);
+
+    [GemHandler(2, 25)]
+    private SecsItem HandleS2F25(SecsItem? body) => _diagnosticHandlers.HandleS2F25(body);
+
     [GemHandler(2, 29)]
     private SecsItem HandleS2F29(SecsItem? body) => _variableHandlers.HandleS2F29(body);
 
@@ -92,6 +106,9 @@ public sealed partial class GemEngine
 
     [GemHandler(2, 37)]
     private SecsItem HandleS2F37(SecsItem? body) => _eventHandlers.HandleS2F37(body);
+
+    [GemHandler(2, 39)]
+    private SecsItem HandleS2F39(SecsItem? body) => _diagnosticHandlers.HandleS2F39(body);
 
     [GemHandler(2, 41)]
     private Task<SecsItem> HandleS2F41Async(SecsItem? body, CancellationToken ct)
@@ -123,6 +140,15 @@ public sealed partial class GemEngine
     // Stream 6: Data Collection & Spooling
     [GemHandler(6, 15)]
     private SecsItem HandleS6F15(SecsItem? body) => _eventHandlers.HandleS6F15(body);
+
+    [GemHandler(6, 17)]
+    private SecsItem HandleS6F17(SecsItem? body) => _eventHandlers.HandleS6F17(body);
+
+    [GemHandler(6, 19)]
+    private SecsItem HandleS6F19(SecsItem? body) => _eventHandlers.HandleS6F19(body);
+
+    [GemHandler(6, 21)]
+    private SecsItem HandleS6F21(SecsItem? body) => _eventHandlers.HandleS6F21(body);
 
     [GemHandler(6, 23)]
     private Task<SecsItem?> HandleS6F23Async(HsmsMessage msg, CancellationToken ct)

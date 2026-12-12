@@ -7,7 +7,7 @@ using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
 
 /// <summary>
-/// Handles SEMI E30 variable and equipment constant SECS-II requests (S1F3, S1F11, S2F13, S2F15, S2F29).
+/// Handles SEMI E30 variable and equipment constant SECS-II requests (S1F3, S1F11, S1F21, S2F13, S2F15, S2F29).
 /// </summary>
 public sealed class GemVariableHandlers
 {
@@ -48,19 +48,26 @@ public sealed class GemVariableHandlers
 
     /// <summary>Handles S1F11 (Status Variable Namelist Request) and returns S1F12.</summary>
     public SecsItem HandleS1F11(SecsItem? body)
-    {
-        List<GemId> svids = ReadRequestedIds(body, GemVariableKind.Svid, "S1F11");
-        SecsItem[] items = new SecsItem[svids.Count];
+        => HandleVariableNamelist(body, GemVariableKind.Svid, "S1F11");
 
-        for (int i = 0; i < svids.Count; i++)
+    /// <summary>Handles S1F21 (Data Variable Namelist Request) and returns S1F22.</summary>
+    public SecsItem HandleS1F21(SecsItem? body)
+        => HandleVariableNamelist(body, GemVariableKind.Dvid, "S1F21");
+
+    private SecsItem HandleVariableNamelist(SecsItem? body, GemVariableKind kind, string messageName)
+    {
+        List<GemId> ids = ReadRequestedIds(body, kind, messageName);
+        SecsItem[] items = new SecsItem[ids.Count];
+
+        for (int i = 0; i < ids.Count; i++)
         {
-            GemId rawId = svids[i];
-            GemId svid = ResolveId(rawId);
-            if (_registry.TryGetDefinition(svid, out GemVariableDefinition? def) &&
-                def!.Kind == GemVariableKind.Svid)
+            GemId rawId = ids[i];
+            GemId resolvedId = ResolveId(rawId);
+            if (_registry.TryGetDefinition(resolvedId, out GemVariableDefinition? def) &&
+                def!.Kind == kind)
             {
                 items[i] = SecsItem.L(
-                    GemIdCodec.Encode(svid, _dialect.IdFormat),
+                    GemIdCodec.Encode(resolvedId, _dialect.IdFormat),
                     SecsItem.A(def.Name),
                     SecsItem.A(def.Units));
             }

@@ -93,6 +93,8 @@ public sealed partial class GemEngine
 
         Spooling.CancelActiveTransmit();
 
+        await Trace.StopAllAsync(CancellationToken.None).ConfigureAwait(false);
+
         if (establishTask is not null)
         {
             try
@@ -139,6 +141,7 @@ public sealed partial class GemEngine
         {
         }
 
+        await Trace.DisposeAsync().ConfigureAwait(false);
         await Spooling.DisposeAsync().ConfigureAwait(false);
 
         if (_ownsSpoolStore)

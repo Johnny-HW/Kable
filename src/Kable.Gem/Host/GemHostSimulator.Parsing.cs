@@ -98,4 +98,63 @@ public sealed partial class GemHostSimulator
         SecsItemFormat.I8 => checked((uint)item.GetI8()),
         _ => throw new ProtocolViolationException($"Expected integer SECS-II item but got {item.Format}.")
     };
+
+    private static IReadOnlyList<GemHostVariableInfo> ParseVariableNamelist(SecsItem? body, string name)
+    {
+        var items = RequireList(body, 0, name).Items;
+        var result = new GemHostVariableInfo[items.Count];
+        for (int i = 0; i < items.Count; i++)
+        {
+            var entry = RequireList(items[i], 3, $"{name}.Entry");
+            result[i] = new GemHostVariableInfo(
+                GemIdCodec.Decode(entry[0], $"{name} ID"),
+                entry[1].GetString(),
+                entry[2].GetString());
+        }
+
+        return result;
+    }
+
+    private static GemHostTraceData ParseTraceData(HsmsMessage message)
+    {
+        var body = RequireList(message.DecodeBody(), 4, "S6F1");
+        GemId trid = GemIdCodec.Decode(body[0], "S6F1 TRID");
+        uint smpln = ReadUInt32(body[1]);
+        string stime = body[2].GetString();
+        var values = RequireList(body[3], 0, "S6F1.Values").Items;
+        return new GemHostTraceData(trid, smpln, stime, values, message);
+    }
+
+    private static GemHostAnnotatedEventReport ParseAnnotatedEventReport(HsmsMessage message, string name)
+    {
+        var body = RequireList(message.DecodeBody(), 3, name);
+        uint dataId = ReadUInt32(body[0]);
+        GemId ceid = GemIdCodec.Decode(body[1], $"{name} CEID");
+        var reportItems = RequireList(body[2], 0, $"{name}.Reports").Items;
+        var reports = new GemHostAnnotatedReportData[reportItems.Count];
+        for (int i = 0; i < reportItems.Count; i++)
+        {
+            var entry = RequireList(reportItems[i], 2, $"{name}.ReportEntry");
+            GemId rptid = GemIdCodec.Decode(entry[0], $"{name} RPTID");
+            var varItems = RequireList(entry[1], 0, $"{name}.ReportVariables").Items;
+            reports[i] = new GemHostAnnotatedReportData(rptid, ParseAnnotatedVariables(varItems, name));
+        }
+
+        return new GemHostAnnotatedEventReport(dataId, ceid, reports, message);
+    }
+
+    private static IReadOnlyList<GemHostAnnotatedVariable> ParseAnnotatedVariables(
+        IReadOnlyList<SecsItem> items,
+        string name)
+    {
+        var vars = new GemHostAnnotatedVariable[items.Count];
+        for (int i = 0; i < items.Count; i++)
+        {
+            var pair = RequireList(items[i], 2, $"{name}.VariablePair");
+            GemId vid = GemIdCodec.Decode(pair[0], $"{name} VID");
+            vars[i] = new GemHostAnnotatedVariable(vid, pair[1]);
+        }
+
+        return vars;
+    }
 }
