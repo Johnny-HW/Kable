@@ -3,9 +3,11 @@ namespace Kable.Gem.Commands;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Gem.Data;
+using Kable.Gem.Legacy;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
 
@@ -14,6 +16,9 @@ using Kable.Hsms.Secs2;
 /// </summary>
 public sealed class GemRemoteCommandRouter
 {
+    private static readonly IReadOnlyDictionary<string, SecsItem> EmptyParameters =
+        new Dictionary<string, SecsItem>(0, StringComparer.Ordinal);
+
     private readonly ConcurrentDictionary<string, Func<GemRemoteCommandRequest, CancellationToken, Task<GemRemoteCommandResult>>> _handlers =
         new(StringComparer.Ordinal);
 
@@ -49,6 +54,19 @@ public sealed class GemRemoteCommandRouter
         return await handler(request, ct).ConfigureAwait(false);
     }
 
+    /// <summary>Handles S2F21 (Legacy Remote Command Send) and returns S2F22 <c>CMDA</c>.</summary>
+    public async Task<SecsItem> HandleS2F21Async(SecsItem? body, CancellationToken ct = default)
+    {
+        if (!TryReadLegacyCommand(body, out string command))
+        {
+            return SecsItem.B((byte)GemCmda.InvalidData);
+        }
+
+        var request = new GemRemoteCommandRequest(command, EmptyParameters);
+        GemRemoteCommandResult result = await ExecuteAsync(request, ct).ConfigureAwait(false);
+        return SecsItem.B(MapHcackToCmda(result.Hcack));
+    }
+
     /// <summary>Handles S2F41 (Host Command Send) and returns S2F42 reply body.</summary>
     public async Task<SecsItem> HandleS2F41Async(SecsItem? body, CancellationToken ct = default)
     {
@@ -73,7 +91,7 @@ public sealed class GemRemoteCommandRouter
             throw new FormatException("S2F49 body must be a 4-item or 5-item List.");
         }
 
-        _ = GemVariableHandlers.ReadUintOrThrow(body[0], "S2F49 DATAID");
+        _ = GemVariableHandlers.ReadDataIdOrThrow(body[0], "S2F49 DATAID");
         string objectSpec = ReadAsciiOrThrow(body[1], "S2F49 OBJSPEC");
         string? objectType = body.Count == 5 ? ReadAsciiOrThrow(body[2], "S2F49 OBJTYPE") : null;
         string command = ReadAsciiOrThrow(body[body.Count == 5 ? 3 : 2], "S2F49 RCMD");
@@ -126,6 +144,52 @@ public sealed class GemRemoteCommandRouter
 
         return parameters;
     }
+
+    private bool TryReadLegacyCommand(SecsItem? body, out string command)
+    {
+        if (body is null)
+        {
+            throw new FormatException("S2F21 body must contain an RCMD item.");
+        }
+
+        if (body.Format is SecsItemFormat.Ascii or SecsItemFormat.Jis8)
+        {
+            command = body.GetString();
+            return !string.IsNullOrWhiteSpace(command);
+        }
+
+        if (body.Format is SecsItemFormat.Binary or SecsItemFormat.U1)
+        {
+            ReadOnlySpan<byte> bytes = body.GetBytes();
+            if (bytes.Length != 1)
+            {
+                throw new FormatException($"S2F21 {body.Format} RCMD must contain exactly 1 byte, but received {bytes.Length}.");
+            }
+
+            byte code = bytes[0];
+            string decimalKey = code.ToString(CultureInfo.InvariantCulture);
+            if (_handlers.ContainsKey(decimalKey))
+            {
+                command = decimalKey;
+                return true;
+            }
+
+            string hexKey = $"0x{code:X2}";
+            command = _handlers.ContainsKey(hexKey) ? hexKey : decimalKey;
+            return true;
+        }
+
+        throw new FormatException($"S2F21 RCMD expected Ascii, 1-byte Binary, or U1 item but received {body.Format}.");
+    }
+
+    private static byte MapHcackToCmda(GemHcack hcack) => hcack switch
+    {
+        GemHcack.Acknowledge or GemHcack.AcknowledgeAsync => (byte)GemCmda.Done,
+        GemHcack.InvalidCommand or GemHcack.NoSuchObject => (byte)GemCmda.DoesNotExist,
+        GemHcack.CannotPerformNow or GemHcack.RejectedAlreadyInCondition => (byte)GemCmda.CannotPerformNow,
+        GemHcack.InvalidParameter => (byte)GemCmda.InvalidData,
+        _ => (byte)hcack
+    };
 
     private static string ReadAsciiOrThrow(SecsItem item, string context)
     {

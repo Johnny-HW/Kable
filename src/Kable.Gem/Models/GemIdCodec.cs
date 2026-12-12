@@ -24,6 +24,15 @@ public static class GemIdCodec
                 ? SecsItem.U2((ushort)id.NumericValue)
                 : throw new OverflowException($"Numeric GemId {id.NumericValue} exceeds U2 range."),
             GemIdFormat.Ascii => SecsItem.A(id.NumericValue.ToString(CultureInfo.InvariantCulture)),
+            GemIdFormat.U1 => id.NumericValue <= byte.MaxValue
+                ? SecsItem.U1((byte)id.NumericValue)
+                : throw new OverflowException($"Numeric GemId {id.NumericValue} exceeds U1 range."),
+            GemIdFormat.I2 => id.NumericValue <= short.MaxValue
+                ? SecsItem.I2((short)id.NumericValue)
+                : throw new OverflowException($"Numeric GemId {id.NumericValue} exceeds I2 range."),
+            GemIdFormat.I4 => id.NumericValue <= int.MaxValue
+                ? SecsItem.I4((int)id.NumericValue)
+                : throw new OverflowException($"Numeric GemId {id.NumericValue} exceeds I4 range."),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unsupported GemIdFormat.")
         };
     }

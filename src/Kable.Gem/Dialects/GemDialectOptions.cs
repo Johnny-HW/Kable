@@ -7,7 +7,10 @@ public enum GemIdFormat
 {
     U4 = 0,
     U2 = 1,
-    Ascii = 2
+    Ascii = 2,
+    U1 = 3,
+    I2 = 4,
+    I4 = 5
 }
 
 /// <summary>
@@ -49,6 +52,7 @@ public sealed class GemDialectOptions
     public bool EnableFormattedRecipes { get; set; } = true;
     public bool EnableEnhancedRemoteCommands { get; set; } = true;
     public bool EnableFdcTrace { get; set; } = true;
+    public bool EnableLegacyMessages { get; set; }
 
     /// <summary>
     /// Creates an isolated copy of the current dialect options.
@@ -64,6 +68,7 @@ public sealed class GemDialectOptions
         EnableGem300 = EnableGem300,
         EnableFormattedRecipes = EnableFormattedRecipes,
         EnableEnhancedRemoteCommands = EnableEnhancedRemoteCommands,
-        EnableFdcTrace = EnableFdcTrace
+        EnableFdcTrace = EnableFdcTrace,
+        EnableLegacyMessages = EnableLegacyMessages
     };
 }

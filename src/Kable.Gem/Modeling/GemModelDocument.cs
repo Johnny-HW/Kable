@@ -12,7 +12,8 @@ using Kable.Hsms.Secs2;
 public enum GemModelProfile
 {
     Fab200mm = 0,
-    Fab300mm = 1
+    Fab300mm = 1,
+    Fab200mmLegacy = 2
 }
 
 /// <summary>
@@ -30,6 +31,7 @@ public sealed record GemDialectOverride
     public bool? StrictDeviceIdValidation { get; init; }
     public bool? EnableGem300 { get; init; }
     public bool? EnableFdcTrace { get; init; }
+    public bool? EnableLegacyMessages { get; init; }
 
     /// <summary>
     /// Applies any explicitly configured overrides to <paramref name="target"/>.
@@ -85,6 +87,11 @@ public sealed record GemDialectOverride
         if (EnableFdcTrace.HasValue)
         {
             target.EnableFdcTrace = EnableFdcTrace.Value;
+        }
+
+        if (EnableLegacyMessages.HasValue)
+        {
+            target.EnableLegacyMessages = EnableLegacyMessages.Value;
         }
     }
 }
@@ -212,9 +219,12 @@ public sealed record GemModelDocument
     /// </summary>
     public GemDialectOptions ResolveDialect()
     {
-        GemDialectOptions options = Profile == GemModelProfile.Fab200mm
-            ? GemFabProfiles.Fab200mm().Dialect
-            : GemFabProfiles.Fab300mm().Dialect;
+        GemDialectOptions options = Profile switch
+        {
+            GemModelProfile.Fab200mm => GemFabProfiles.Fab200mm().Dialect,
+            GemModelProfile.Fab200mmLegacy => GemFabProfiles.Fab200mmLegacy().Dialect,
+            _ => GemFabProfiles.Fab300mm().Dialect
+        };
 
         Dialect?.ApplyTo(options);
         return options;
