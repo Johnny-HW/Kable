@@ -96,7 +96,15 @@ public sealed class HsmsGsTests
         await using var passive = new HsmsGsMultiplexer(context, new HsmsGsOptions { Role = HsmsGsRole.Passive });
 
         var passiveErrors = new ConcurrentQueue<HsmsProtocolErrorEventArgs>();
-        passive.ProtocolError += (_, e) => passiveErrors.Enqueue(e);
+        var errorSeen = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        passive.ProtocolError += (_, e) =>
+        {
+            passiveErrors.Enqueue(e);
+            if (e.Kind == HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected)
+            {
+                errorSeen.TrySetResult(true);
+            }
+        };
 
         var session1 = passive.GetOrAddSession(1);
         int session1PrimaryCount = 0;
@@ -123,6 +131,7 @@ public sealed class HsmsGsTests
         Assert.Equal(targetSessionId, reject.Header.SessionId);
         Assert.Equal(0x2001u, reject.Header.SystemBytes);
 
+        await errorSeen.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(0, Volatile.Read(ref session1PrimaryCount));
         Assert.Contains(passiveErrors, e =>
             e.Kind == HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected

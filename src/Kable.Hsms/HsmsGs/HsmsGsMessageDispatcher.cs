@@ -212,6 +212,8 @@ internal sealed class HsmsGsMessageDispatcher
         string errorMessage,
         CancellationToken ct)
     {
+        _onProtocolError(kind, errorMessage, offendingHeader, reasonCode);
+
         if (_options.AutoRejectUnexpected)
         {
             var reject = HsmsMessage.CreateRejectRequest(
@@ -221,7 +223,5 @@ internal sealed class HsmsGsMessageDispatcher
                 offendingHeader.SessionId);
             await _sendMessageAsync(reject, ct).ConfigureAwait(false);
         }
-
-        _onProtocolError(kind, errorMessage, offendingHeader, reasonCode);
     }
 }
