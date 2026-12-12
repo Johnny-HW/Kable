@@ -227,6 +227,14 @@ public sealed partial class E87CarrierManager
         return E87SecsCodec.EncodeAck(result);
     }
 
+    [GemHandler(3, 27)]
+    private SecsItem HandleS3F27(SecsItem? body)
+    {
+        E87ChangeAccessRequest req = E87SecsCodec.DecodeS3F27(body);
+        E87ChangeAccessResult result = _executor.ExecuteChangeAccess(req);
+        return E87SecsCodec.EncodeS3F28(result);
+    }
+
     private Task EmitPortEventAsync(string semanticRole, E87LoadPortStateMachine port, CancellationToken ct)
     {
         var vars = new Dictionary<string, SecsItem>(StringComparer.Ordinal)
@@ -256,4 +264,17 @@ public sealed partial class E87CarrierManager
         };
         return _events.TryTriggerSemanticEventAsync(semanticRole, vars, ct);
     }
+}
+
+/// <summary>
+/// Port-scoped error entry returned in SEMI E87 S3F28 Change Access replies.
+/// </summary>
+public sealed record E87PortError(byte PortId, uint Code, string Text);
+
+/// <summary>
+/// Result of a SEMI E87 S3F27/S3F28 Change Access command.
+/// </summary>
+public sealed record E87ChangeAccessResult(E87Caack Caack, IReadOnlyList<E87PortError> Errors)
+{
+    public bool Succeeded => Caack == E87Caack.Ok && Errors.Count == 0;
 }
