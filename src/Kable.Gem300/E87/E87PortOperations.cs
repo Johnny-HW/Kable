@@ -2,6 +2,7 @@ namespace Kable.Gem300.E87;
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Gem.Models;
@@ -25,6 +26,13 @@ internal sealed class E87PortOperations
         _ports = ports;
         _emitPortEvent = emitPortEvent;
         _updateVariable = updateVariable;
+    }
+
+    public IReadOnlyList<byte> GetRegisteredPortIds()
+    {
+        var ids = new List<byte>(_ports.Keys);
+        ids.Sort();
+        return ids;
     }
 
     public E87ActionResult ChangeAccess(byte portId, E87AccessMode mode)

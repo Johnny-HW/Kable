@@ -128,6 +128,68 @@ internal sealed class E87CommandExecutor
             $"Unsupported S3F25 PortAction '{request.Action}'.");
     }
 
+    public E87ChangeAccessResult ExecuteChangeAccess(E87ChangeAccessRequest request)
+    {
+        if (!request.IsValidAccessMode || !request.AccessMode.HasValue)
+        {
+            return new E87ChangeAccessResult(
+                E87Caack.InvalidDataOrArgument,
+                [new E87PortError(0, Gem300ErrorCodes.InvalidParameterValue, "ChangeAccess requires valid ACCESSMODE (0=Manual, 1=Auto).")]);
+        }
+
+        IReadOnlyList<byte> targetPorts = request.PortIds.Count > 0
+            ? request.PortIds
+            : _portOps.GetRegisteredPortIds();
+
+        if (targetPorts.Count == 0)
+        {
+            return new E87ChangeAccessResult(
+                E87Caack.CannotPerformNow,
+                [new E87PortError(0, Gem300ErrorCodes.ResourceNotAvailable, "No LoadPorts registered.")]);
+        }
+
+        var errors = new List<E87PortError>();
+        int successCount = 0;
+        E87Caack? firstFailureCaack = null;
+        bool mixedFailures = false;
+
+        for (int i = 0; i < targetPorts.Count; i++)
+        {
+            byte portId = targetPorts[i];
+            E87ActionResult res = _portOps.ChangeAccess(portId, request.AccessMode.Value);
+            if (res.Succeeded)
+            {
+                successCount++;
+                continue;
+            }
+
+            if (firstFailureCaack is null)
+            {
+                firstFailureCaack = res.Caack;
+            }
+            else if (firstFailureCaack.Value != res.Caack)
+            {
+                mixedFailures = true;
+            }
+
+            for (int j = 0; j < res.Errors.Count; j++)
+            {
+                errors.Add(new E87PortError(portId, res.Errors[j].Code, res.Errors[j].Text));
+            }
+        }
+
+        if (errors.Count == 0)
+        {
+            return new E87ChangeAccessResult(E87Caack.Ok, []);
+        }
+
+        E87Caack finalCaack = successCount > 0 || mixedFailures
+            ? E87Caack.PerformedWithErrors
+            : firstFailureCaack!.Value;
+
+        return new E87ChangeAccessResult(finalCaack, errors);
+    }
+
     private E87ActionResult ChangeAccess(byte portId, IReadOnlyDictionary<string, SecsItem> parameters)
     {
         if (!parameters.TryGetValue("ACCESSMODE", out SecsItem? modeItem) ||

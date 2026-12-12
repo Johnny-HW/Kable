@@ -73,6 +73,22 @@ internal static class Gem300HostCodec
         return SecsItem.L(items);
     }
 
+    public static SecsItem EncodeByteList(IReadOnlyList<byte>? values)
+    {
+        if (values is null || values.Count == 0)
+        {
+            return SecsItem.L();
+        }
+
+        var items = new SecsItem[values.Count];
+        for (int i = 0; i < values.Count; i++)
+        {
+            items[i] = SecsItem.U1(values[i]);
+        }
+
+        return SecsItem.L(items);
+    }
+
     public static SecsItem EncodeFilters(IReadOnlyList<E39AttributeFilter>? filters)
     {
         if (filters is null || filters.Count == 0)

@@ -105,4 +105,22 @@ public sealed class Gem300E87HostClient
             Gem300HostReplyDecoder.DecodeE87Ack,
             ct);
     }
+
+    public Task<E87ChangeAccessResult> ChangeAccessS3F27Async(
+        E87AccessMode accessMode,
+        IReadOnlyList<byte>? portIds = null,
+        CancellationToken ct = default)
+    {
+        SecsItem body = SecsItem.L(
+            SecsItem.U1((byte)accessMode),
+            Gem300HostCodec.EncodeByteList(portIds));
+
+        return Gem300HostCodec.SendAndDecodeAsync(
+            _gem,
+            stream: 3,
+            function: 27,
+            body,
+            E87SecsCodec.DecodeS3F28,
+            ct);
+    }
 }

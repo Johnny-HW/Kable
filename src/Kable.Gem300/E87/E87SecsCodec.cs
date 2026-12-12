@@ -50,6 +50,60 @@ internal static class E87SecsCodec
     public static SecsItem EncodeAck(E87ActionResult result)
         => SecsItem.L(SecsItem.U1((byte)result.Caack), SecsItemReader.EncodeErrors(result.Errors));
 
+    public static E87ChangeAccessRequest DecodeS3F27(SecsItem? body)
+    {
+        SecsItem root = SecsItemReader.ReadList(body, "S3F27", exactCount: 2);
+        bool validMode = TryParseAccessMode(root[0], out E87AccessMode mode);
+
+        SecsItem portList = SecsItemReader.ReadList(root[1], "S3F27 PTNs");
+        var portIds = new byte[portList.Count];
+        for (int i = 0; i < portList.Count; i++)
+        {
+            portIds[i] = SecsItemReader.ReadByte(portList[i], $"S3F27 PTNs[{i}]");
+        }
+
+        return new E87ChangeAccessRequest(validMode ? mode : null, validMode, portIds);
+    }
+
+    public static SecsItem EncodeS3F28(E87ChangeAccessResult result)
+    {
+        if (result.Errors.Count == 0)
+        {
+            return SecsItem.L(SecsItem.U1((byte)result.Caack), SecsItem.L());
+        }
+
+        var errorItems = new SecsItem[result.Errors.Count];
+        for (int i = 0; i < result.Errors.Count; i++)
+        {
+            E87PortError err = result.Errors[i];
+            errorItems[i] = SecsItem.L(
+                SecsItem.U1(err.PortId),
+                SecsItem.U4(err.Code),
+                SecsItem.A(err.Text));
+        }
+
+        return SecsItem.L(SecsItem.U1((byte)result.Caack), SecsItem.L(errorItems));
+    }
+
+    public static E87ChangeAccessResult DecodeS3F28(SecsItem? body, string context)
+    {
+        SecsItem root = SecsItemReader.ReadList(body, context, exactCount: 2);
+        var caack = (E87Caack)SecsItemReader.ReadByte(root[0], $"{context}.CAACK");
+        SecsItem errList = SecsItemReader.ReadList(root[1], $"{context}.Errors");
+
+        var errors = new E87PortError[errList.Count];
+        for (int i = 0; i < errList.Count; i++)
+        {
+            SecsItem entry = SecsItemReader.ReadList(errList[i], $"{context}.Errors[{i}]", exactCount: 3);
+            byte portId = SecsItemReader.ReadByte(entry[0], $"{context}.Errors[{i}].PTN");
+            uint code = SecsItemReader.ReadUInt32(entry[1], $"{context}.Errors[{i}].ERRCODE");
+            string text = SecsItemReader.ReadAscii(entry[2], $"{context}.Errors[{i}].ERRTEXT");
+            errors[i] = new E87PortError(portId, code, text);
+        }
+
+        return new E87ChangeAccessResult(caack, errors);
+    }
+
     public static bool TryParseAccessMode(SecsItem item, out E87AccessMode mode)
     {
         if (SecsItemReader.TryReadUInt32(item, out uint numeric))
@@ -149,3 +203,8 @@ internal static class E87SecsCodec
         return dict;
     }
 }
+
+internal sealed record E87ChangeAccessRequest(
+    E87AccessMode? AccessMode,
+    bool IsValidAccessMode,
+    IReadOnlyList<byte> PortIds);
