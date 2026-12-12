@@ -194,6 +194,7 @@ public static class GemModelApplier
         target.EnableFormattedRecipes = source.EnableFormattedRecipes;
         target.EnableEnhancedRemoteCommands = source.EnableEnhancedRemoteCommands;
         target.EnableFdcTrace = source.EnableFdcTrace;
+        target.EnableLegacyMessages = source.EnableLegacyMessages;
     }
 
     private static Func<GemRemoteCommandRequest, CancellationToken, Task<GemRemoteCommandResult>> CreateDefaultCommandHandler(

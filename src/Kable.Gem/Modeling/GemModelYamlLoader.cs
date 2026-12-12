@@ -159,6 +159,9 @@ public static class GemModelYamlLoader
                 : null,
             EnableFdcTrace = TryGetChild(map, "enableFdcTrace", out YamlNode fdc)
                 ? ParseBool(fdc, "dialect.enableFdcTrace")
+                : null,
+            EnableLegacyMessages = TryGetChild(map, "enableLegacyMessages", out YamlNode legacy)
+                ? ParseBool(legacy, "dialect.enableLegacyMessages")
                 : null
         };
     }

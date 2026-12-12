@@ -8,7 +8,7 @@
   "properties": {
     "profile": {
       "type": "string",
-      "enum": ["Fab200mm", "Fab300mm"],
+      "enum": ["Fab200mm", "Fab200mmLegacy", "Fab300mm"],
       "description": "Baseline equipment fab profile preset."
     },
     "modelName": {
@@ -150,7 +150,7 @@
       "properties": {
         "idFormat": {
           "type": "string",
-          "enum": ["U4", "U2", "Ascii"]
+          "enum": ["U4", "U2", "Ascii", "U1", "I2", "I4"]
         },
         "clockFormat": {
           "type": "string",
@@ -166,7 +166,8 @@
         "enableFormattedRecipes": { "type": "boolean" },
         "strictDeviceIdValidation": { "type": "boolean" },
         "enableGem300": { "type": "boolean" },
-        "enableFdcTrace": { "type": "boolean" }
+        "enableFdcTrace": { "type": "boolean" },
+        "enableLegacyMessages": { "type": "boolean" }
       }
     },
     "variableDefinition": {

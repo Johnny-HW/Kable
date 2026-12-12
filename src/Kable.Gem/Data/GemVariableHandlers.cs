@@ -210,6 +210,19 @@ public sealed class GemVariableHandlers
         return ids;
     }
 
+    /// <summary>
+    /// Decodes a SECS-II <c>DATAID</c> item accepting integer types (<c>U1/U2/U4/U8/I1/I2/I4/I8</c>) or non-empty <c>Ascii</c>.
+    /// </summary>
+    public static GemId ReadDataIdOrThrow(SecsItem? item, string context)
+    {
+        if (item is null)
+        {
+            throw new FormatException($"{context} expected a valid DATAID item but received null.");
+        }
+
+        return GemIdCodec.Decode(item, context);
+    }
+
     internal static uint ReadUintOrThrow(SecsItem item, string context)
     {
         if (!TryReadUint(item, out uint value))

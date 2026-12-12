@@ -39,42 +39,41 @@ public static class GemModelValidator
 
     internal static void ValidateIdFormat(GemId id, GemIdFormat format, string path, List<GemModelDiagnostic> diagnostics)
     {
-        switch (format)
+        if (format == GemIdFormat.Ascii)
         {
-            case GemIdFormat.U2:
-                if (!id.IsNumeric)
-                {
-                    diagnostics.Add(new GemModelDiagnostic(
-                        "GEM_MODEL_ID_FORMAT",
-                        $"ID '{id}' is non-numeric and incompatible with Dialect.IdFormat=U2.",
-                        path));
-                }
-                else if (id.NumericValue > ushort.MaxValue)
-                {
-                    diagnostics.Add(new GemModelDiagnostic(
-                        "GEM_MODEL_ID_OVERFLOW",
-                        $"Numeric ID {id.NumericValue} exceeds U2 range (0..65535).",
-                        path));
-                }
+            if (!id.IsNumeric && string.IsNullOrWhiteSpace(id.Text))
+            {
+                diagnostics.Add(new GemModelDiagnostic("GEM_MODEL_ID_FORMAT", "ASCII ID cannot be empty.", path));
+            }
 
-                break;
-            case GemIdFormat.U4:
-                if (!id.IsNumeric)
-                {
-                    diagnostics.Add(new GemModelDiagnostic(
-                        "GEM_MODEL_ID_FORMAT",
-                        $"ID '{id}' is non-numeric and incompatible with Dialect.IdFormat=U4.",
-                        path));
-                }
+            return;
+        }
 
-                break;
-            case GemIdFormat.Ascii:
-                if (!id.IsNumeric && string.IsNullOrWhiteSpace(id.Text))
-                {
-                    diagnostics.Add(new GemModelDiagnostic("GEM_MODEL_ID_FORMAT", "ASCII ID cannot be empty.", path));
-                }
+        if (!id.IsNumeric)
+        {
+            diagnostics.Add(new GemModelDiagnostic(
+                "GEM_MODEL_ID_FORMAT",
+                $"ID '{id}' is non-numeric and incompatible with Dialect.IdFormat={format}.",
+                path));
+            return;
+        }
 
-                break;
+        uint? maxValue = format switch
+        {
+            GemIdFormat.U1 => byte.MaxValue,
+            GemIdFormat.U2 => ushort.MaxValue,
+            GemIdFormat.I2 => (uint)short.MaxValue,
+            GemIdFormat.I4 => (uint)int.MaxValue,
+            GemIdFormat.U4 => null,
+            _ => null
+        };
+
+        if (maxValue.HasValue && id.NumericValue > maxValue.Value)
+        {
+            diagnostics.Add(new GemModelDiagnostic(
+                "GEM_MODEL_ID_OVERFLOW",
+                $"Numeric ID {id.NumericValue} exceeds {format} range (0..{maxValue.Value}).",
+                path));
         }
     }
 

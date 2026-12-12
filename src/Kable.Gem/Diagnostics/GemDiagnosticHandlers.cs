@@ -1,7 +1,9 @@
 namespace Kable.Gem.Diagnostics;
 
 using System;
+using System.Globalization;
 using Kable.Gem.Data;
+using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
 
 /// <summary>
@@ -51,14 +53,27 @@ public sealed class GemDiagnosticHandlers
             throw new FormatException("S2F39 body must be a 2-item List <DATAID, DATALENGTH>.");
         }
 
-        if (!GemVariableHandlers.TryReadUint(body[0], out uint dataId))
+        SecsItem dataIdItem = body[0];
+        if (dataIdItem.Count == 1 &&
+            dataIdItem.Format is SecsItemFormat.I1 or SecsItemFormat.I2 or SecsItemFormat.I4 or SecsItemFormat.I8 or SecsItemFormat.U8 &&
+            !GemVariableHandlers.TryReadUint(dataIdItem, out _))
         {
-            if (body[0].Count == 1 && body[0].Format is SecsItemFormat.I1 or SecsItemFormat.I2 or SecsItemFormat.I4 or SecsItemFormat.I8 or SecsItemFormat.U8)
-            {
-                return SecsItem.B((byte)GemMultiBlockGrant.InvalidDataId);
-            }
+            return SecsItem.B((byte)GemMultiBlockGrant.InvalidDataId);
+        }
 
-            throw new FormatException($"S2F39 DATAID expected an integer item but received {body[0].Format}.");
+        GemId decodedDataId = GemVariableHandlers.ReadDataIdOrThrow(dataIdItem, "S2F39 DATAID");
+        uint dataId;
+        if (decodedDataId.IsNumeric)
+        {
+            dataId = decodedDataId.NumericValue;
+        }
+        else if (uint.TryParse(decodedDataId.Text, NumberStyles.None, CultureInfo.InvariantCulture, out uint asciiDataId))
+        {
+            dataId = asciiDataId;
+        }
+        else
+        {
+            throw new FormatException($"S2F39 DATAID expected an unsigned integer or numeric ASCII item but received '{decodedDataId.Text}'.");
         }
 
         if (!TryReadNonNegativeUlong(body[1], out ulong dataLength))

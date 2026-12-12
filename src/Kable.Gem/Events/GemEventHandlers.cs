@@ -69,7 +69,7 @@ public sealed class GemEventHandlers
             throw new FormatException("S2F33 body must be a 2-item List <DATAID, Reports>.");
         }
 
-        _ = GemVariableHandlers.ReadUintOrThrow(body[0], "S2F33 DATAID");
+        _ = GemVariableHandlers.ReadDataIdOrThrow(body[0], "S2F33 DATAID");
         SecsItem reportList = body[1];
         if (reportList.Format != SecsItemFormat.List)
         {
@@ -113,7 +113,7 @@ public sealed class GemEventHandlers
             throw new FormatException("S2F35 body must be a 2-item List <DATAID, Links>.");
         }
 
-        _ = GemVariableHandlers.ReadUintOrThrow(body[0], "S2F35 DATAID");
+        _ = GemVariableHandlers.ReadDataIdOrThrow(body[0], "S2F35 DATAID");
         SecsItem linkList = body[1];
         if (linkList.Format != SecsItemFormat.List)
         {
