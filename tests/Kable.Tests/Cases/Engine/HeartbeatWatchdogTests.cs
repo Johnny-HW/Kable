@@ -3,15 +3,17 @@ namespace Kable.Tests.Cases.Engine;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HeartbeatWatchdogTests
 {
     [Fact]
@@ -49,8 +51,8 @@ public sealed class HeartbeatWatchdogTests
         await Task.Delay(200);
         await echoTask;
 
-        pingCount.Should().BeGreaterThanOrEqualTo(2);
-        session.IsConnected.Should().BeTrue();
+        pingCount.ShouldBeGreaterThanOrEqualTo(2);
+        session.IsConnected.ShouldBeTrue();
     }
 
     [Fact]
@@ -78,10 +80,10 @@ public sealed class HeartbeatWatchdogTests
         }
 
         // Session must be disconnected due to heartbeat timeout
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         // Any pending/subsequent requests should fail fast
         Func<Task> act = async () => await session.SendAsync("TEST_OFFLINE");
-        await act.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(act);
     }
 }

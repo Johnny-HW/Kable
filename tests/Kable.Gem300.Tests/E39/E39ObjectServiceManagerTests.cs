@@ -3,7 +3,8 @@ namespace Kable.Gem300.Tests.E39;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem.Routing;
 using Kable.Gem300.Abstractions;
 using Kable.Gem300.E39;
@@ -12,6 +13,7 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E39ObjectServiceManagerTests
 {
     private static (E39ObjectServiceManager Manager, GemStreamRouter Router, FakeGemTransport Transport) CreateSut()
@@ -67,7 +69,7 @@ public sealed class E39ObjectServiceManagerTests
     {
         var msg = HsmsMessage.CreateData(1, 14, function, replyExpected: true, systemBytes: 1, body);
         await router.DispatchAsync(transport, msg);
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         return reply.Body!;
     }
 
@@ -77,16 +79,16 @@ public sealed class E39ObjectServiceManagerTests
         var (_, router, transport) = CreateSut();
 
         SecsItem f6 = await DispatchAsync(router, transport, 5, SecsItem.L(SecsItem.A(string.Empty)));
-        f6[1][0].GetU1().Should().Be(0);
-        f6[0].Items.Should().Contain(i => i.GetString() == "Carrier");
-        f6[0].Items.Should().Contain(i => i.GetString() == "Substrate");
+        f6[1][0].GetU1().ShouldBe((byte)0);
+        f6[0].Items.ShouldContain(i => i.GetString() == "Carrier");
+        f6[0].Items.ShouldContain(i => i.GetString() == "Substrate");
 
         SecsItem f8 = await DispatchAsync(router, transport, 7, SecsItem.L(SecsItem.A(string.Empty), SecsItem.L(SecsItem.A("Carrier"), SecsItem.A("Missing"))));
-        f8[0].Count.Should().Be(1);
-        f8[0][0][0].GetString().Should().Be("Carrier");
-        f8[0][0][1].Count.Should().Be(4);
-        f8[1][0].GetU1().Should().Be(1);
-        f8[1][1][0][0].GetU4().Should().Be(Gem300ErrorCodes.UnknownObjectType);
+        f8[0].Count.ShouldBe(1);
+        f8[0][0][0].GetString().ShouldBe("Carrier");
+        f8[0][0][1].Count.ShouldBe(4);
+        f8[1][0].GetU1().ShouldBe((byte)1);
+        f8[1][1][0][0].GetU4().ShouldBe(Gem300ErrorCodes.UnknownObjectType);
     }
 
     [Theory]
@@ -112,9 +114,9 @@ public sealed class E39ObjectServiceManagerTests
             SecsItem.L(SecsItem.A("Capacity"), SecsItem.A("Usage")));
 
         SecsItem f2 = await DispatchAsync(router, transport, 1, body);
-        f2[1][0].GetU1().Should().Be(0);
-        f2[0].Count.Should().Be(expectedCount);
-        f2[0][0][0].GetString().Should().Be(firstExpectedId);
+        f2[1][0].GetU1().ShouldBe((byte)0);
+        f2[0].Count.ShouldBe(expectedCount);
+        f2[0][0][0].GetString().ShouldBe(firstExpectedId);
     }
 
     [Theory]
@@ -142,13 +144,13 @@ public sealed class E39ObjectServiceManagerTests
         SecsItem f4 = await DispatchAsync(router, transport, 3, body);
         if (expectSuccess)
         {
-            f4[1][0].GetU1().Should().Be(0);
-            f4[0][0][1][0][1].GetString().Should().Be("ENG");
+            f4[1][0].GetU1().ShouldBe((byte)0);
+            f4[0][0][1][0][1].GetString().ShouldBe("ENG");
         }
         else
         {
-            f4[1][0].GetU1().Should().Be(1);
-            f4[1][1][0][0].GetU4().Should().Be(expectedErrorCode);
+            f4[1][0].GetU1().ShouldBe((byte)1);
+            f4[1][1][0][0].GetU4().ShouldBe(expectedErrorCode);
         }
     }
 
@@ -171,14 +173,14 @@ public sealed class E39ObjectServiceManagerTests
             SecsItem.L(SecsItem.L(SecsItem.A("OBJID"), SecsItem.A(objId))));
 
         SecsItem f10 = await DispatchAsync(router, transport, 9, body);
-        f10[2][0].GetU1().Should().Be(expectedObjAck);
+        f10[2][0].GetU1().ShouldBe(expectedObjAck);
         if (expectedObjAck == 0)
         {
-            manager.Store.TryGet(objType, objId, out _).Should().BeTrue();
+            manager.Store.TryGet(objType, objId, out _).ShouldBeTrue();
         }
         else
         {
-            f10[2][1][0][0].GetU4().Should().Be(expectedErrorCode);
+            f10[2][1][0][0].GetU4().ShouldBe(expectedErrorCode);
         }
     }
 
@@ -198,15 +200,15 @@ public sealed class E39ObjectServiceManagerTests
             : SecsItem.L(SecsItem.A(target), SecsItem.A("Carrier"), SecsItem.L(SecsItem.A("CARR02")));
 
         SecsItem f12 = await DispatchAsync(router, transport, 11, body);
-        f12[1][0].GetU1().Should().Be(expectedObjAck);
+        f12[1][0].GetU1().ShouldBe(expectedObjAck);
         if (expectedObjAck == 0)
         {
             string id = target.Split(':')[1];
-            manager.Store.TryGet("Carrier", id, out _).Should().BeFalse();
+            manager.Store.TryGet("Carrier", id, out _).ShouldBeFalse();
         }
         else
         {
-            f12[1][1][0][0].GetU4().Should().Be(expectedErrorCode);
+            f12[1][1][0][0].GetU4().ShouldBe(expectedErrorCode);
         }
     }
 
@@ -240,15 +242,15 @@ public sealed class E39ObjectServiceManagerTests
         SecsItem reply = await DispatchAsync(router, transport, function, body);
         if (expectSuccess)
         {
-            reply[1][0].GetU1().Should().Be(0);
-            reply[0][0][0].GetString().Should().Be("STATUS");
-            reply[0][0][1].GetString().Should().Be("STARTED");
-            observedSupervised.Should().Be(function == 15);
+            reply[1][0].GetU1().ShouldBe((byte)0);
+            reply[0][0][0].GetString().ShouldBe("STATUS");
+            reply[0][0][1].GetString().ShouldBe("STARTED");
+            observedSupervised.ShouldBe(function == 15);
         }
         else
         {
-            reply[1][0].GetU1().Should().Be(1);
-            reply[1][1][0][0].GetU4().Should().Be(expectedErrorCode);
+            reply[1][0].GetU1().ShouldBe((byte)1);
+            reply[1][1][0][0].GetU4().ShouldBe(expectedErrorCode);
         }
     }
 
@@ -259,8 +261,8 @@ public sealed class E39ObjectServiceManagerTests
         var bad = HsmsMessage.CreateData(1, 14, 1, replyExpected: true, systemBytes: 9, SecsItem.A("BAD"));
         await router.DispatchAsync(transport, bad);
 
-        transport.Replies.Should().BeEmpty();
-        transport.S9Errors.TryDequeue(out var err).Should().BeTrue();
-        err.Function.Should().Be(7);
+        transport.Replies.ShouldBeEmpty();
+        transport.S9Errors.TryDequeue(out var err).ShouldBeTrue();
+        err.Function.ShouldBe((byte)7);
     }
 }

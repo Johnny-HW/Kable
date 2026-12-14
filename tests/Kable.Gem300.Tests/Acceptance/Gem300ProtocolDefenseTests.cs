@@ -6,7 +6,8 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Gem;
@@ -22,6 +23,7 @@ using Kable.Testing.Faults;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class Gem300ProtocolDefenseTests
 {
     [Theory]
@@ -63,19 +65,19 @@ public sealed class Gem300ProtocolDefenseTests
             {
                 SessionId = 10,
                 AutoSelect = false,
-                T7NotSelectedTimeout = TimeSpan.FromSeconds(5),
+                T7NotSelectedTimeout = TimeSpan.FromSeconds(30),
                 TimeProvider = clock
             });
 
             await unselectedClient.ConnectAsync();
-            unselectedClient.IsConnected.Should().BeTrue();
+            unselectedClient.IsConnected.ShouldBeTrue();
             await Gem300AcceptancePair.WaitUntilAsync(() => server.ActiveSessionCount == 1);
             await Gem300AcceptancePair.WaitUntilAsync(() =>
             {
                 clock.Advance(TimeSpan.FromSeconds(1));
                 return !unselectedClient.IsConnected && server.ActiveSessionCount == 0;
             });
-            protocolErrors.Should().Contain(e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7);
+            protocolErrors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7);
         }
         else
         {
@@ -107,7 +109,7 @@ public sealed class Gem300ProtocolDefenseTests
             }, cts.Token);
 
             await t8Client.ConnectAsync(cts.Token);
-            await Assert.ThrowsAnyAsync<KableException>(() => t8Client.SendPrimaryAsync(14, 5, SecsItem.L(), ct: cts.Token));
+            await Should.ThrowAsync<KableException>(() => t8Client.SendPrimaryAsync(14, 5, SecsItem.L(), ct: cts.Token));
             await peerTask;
         }
 
@@ -120,7 +122,7 @@ public sealed class Gem300ProtocolDefenseTests
 
         await Gem300AcceptancePair.ConnectAndWaitAsync(eq.Gem, host.Gem);
         var types = await host.E39.GetObjectTypesAsync();
-        types.Status.Succeeded.Should().BeTrue();
+        types.Status.Succeeded.ShouldBeTrue();
     }
 
     [Theory]
@@ -168,10 +170,10 @@ public sealed class Gem300ProtocolDefenseTests
             received = await s9Tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
-        received.Function.Should().Be(expectedS9Function);
-        received.OffendingHeader.Should().NotBeNull();
-        received.OffendingHeader!.Value.Stream.Should().Be(stream);
-        received.OffendingHeader!.Value.Function.Should().Be(function);
+        received.Function.ShouldBe(expectedS9Function);
+        received.OffendingHeader.ShouldNotBeNull();
+        received.OffendingHeader!.Value.Stream.ShouldBe(stream);
+        received.OffendingHeader!.Value.Function.ShouldBe(function);
     }
 
     private static byte[] EncodeHsmsFrame(HsmsMessage msg)

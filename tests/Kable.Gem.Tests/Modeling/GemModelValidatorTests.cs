@@ -2,8 +2,11 @@ namespace Kable.Gem.Tests.Modeling;
 
 using System;
 using Kable.Gem.Modeling;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemModelValidatorTests
 {
     public static TheoryData<string, string> InvalidValidationScenarios()
@@ -160,7 +163,7 @@ public sealed class GemModelValidatorTests
         GemModelDocument doc = GemModelYamlLoader.Load(yaml);
         GemModelValidationResult result = GemModelValidator.Validate(doc);
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Diagnostics, d => string.Equals(d.Code, expectedCode, StringComparison.Ordinal));
+        result.IsValid.ShouldBeFalse();
+        result.Diagnostics.ShouldContain(d => string.Equals(d.Code, expectedCode, StringComparison.Ordinal));
     }
 }

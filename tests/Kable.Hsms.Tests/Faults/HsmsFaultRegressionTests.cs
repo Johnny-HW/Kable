@@ -9,6 +9,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Hsms.Codecs;
@@ -16,8 +17,10 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Kable.Testing.Faults;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HsmsFaultRegressionTests
 {
     [Fact]
@@ -33,7 +36,7 @@ public sealed class HsmsFaultRegressionTests
         var peerTask = Task.Run(async () =>
         {
             var selReq = await ReadHsmsFrameAsync(context.PeerInput, cts.Token);
-            Assert.Equal(HsmsSType.SelectReq, selReq.Header.SType);
+            selReq.Header.SType.ShouldBe(HsmsSType.SelectReq);
             await WriteHsmsFrameAsync(context, HsmsMessage.CreateSelectResponse(selReq.Header.SystemBytes, 0, 1), cts.Token);
 
             var dataReq = await ReadHsmsFrameAsync(context.PeerInput, cts.Token);
@@ -47,15 +50,15 @@ public sealed class HsmsFaultRegressionTests
         var reply = await client.SendPrimaryAsync(1, 1, SecsItem.A("GET"), ct: cts.Token);
         await peerTask;
 
-        Assert.NotNull(reply);
+        reply.ShouldNotBeNull();
         var body = reply!.DecodeBody()!;
-        Assert.Equal("LARGE-WAFER", body[0].GetString());
-        Assert.Equal("ﾛｯﾄ1", body[1].GetString());
-        Assert.Equal(4096, body[2].Count);
-        Assert.True(MemoryMarshal.TryGetArray(body[2].GetMemory(), out var seg));
-        Assert.True(MemoryMarshal.TryGetArray(reply.Body, out var bodySeg));
-        Assert.Same(bodySeg.Array, seg.Array);
-        Assert.True(dribble.InboundChunksEmitted > 4000);
+        body[0].GetString().ShouldBe("LARGE-WAFER");
+        body[1].GetString().ShouldBe("ﾛｯﾄ1");
+        body[2].Count.ShouldBe(4096);
+        MemoryMarshal.TryGetArray(body[2].GetMemory(), out var seg).ShouldBeTrue();
+        MemoryMarshal.TryGetArray(reply.Body, out var bodySeg).ShouldBeTrue();
+        seg.Array.ShouldBeSameAs(bodySeg.Array);
+        dribble.InboundChunksEmitted.ShouldBeGreaterThan(4000);
     }
 
     [Fact]
@@ -89,9 +92,9 @@ public sealed class HsmsFaultRegressionTests
         var reply = await client.SendPrimaryAsync(1, 1, ct: cts.Token);
         await peerTask;
 
-        Assert.Equal("OK", reply!.DecodeBody()!.GetString());
-        Assert.Contains(unsolicited, m => m.Header.Stream == 6 && m.Header.Function == 11);
-        Assert.True(coalesce.CoalescedFlushes >= 1);
+        reply!.DecodeBody()!.GetString().ShouldBe("OK");
+        unsolicited.ShouldContain(m => m.Header.Stream == 6 && m.Header.Function == 11);
+        coalesce.CoalescedFlushes.ShouldBeGreaterThanOrEqualTo(1);
     }
 
     [Fact]
@@ -114,9 +117,9 @@ public sealed class HsmsFaultRegressionTests
         }, cts.Token);
 
         await client.ConnectAsync(cts.Token);
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.SendPrimaryAsync(1, 1, ct: cts.Token));
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => client.SendPrimaryAsync(1, 1, ct: cts.Token));
         await peerTask;
-        Assert.True(resetPlan.ResetInjected);
+        resetPlan.ResetInjected.ShouldBeTrue();
     }
 
     [Fact]
@@ -150,7 +153,7 @@ public sealed class HsmsFaultRegressionTests
         }, cts.Token);
 
         await client.ConnectAsync(cts.Token);
-        await Assert.ThrowsAnyAsync<KableException>(() => client.SendPrimaryAsync(1, 1, ct: cts.Token));
+        await Should.ThrowAsync<KableException>(() => client.SendPrimaryAsync(1, 1, ct: cts.Token));
         await peerTask;
     }
 

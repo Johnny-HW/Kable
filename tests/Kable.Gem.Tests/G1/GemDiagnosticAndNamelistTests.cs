@@ -6,8 +6,11 @@ using Kable.Gem.Diagnostics;
 using Kable.Gem.Events;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemDiagnosticAndNamelistTests
 {
     [Fact]
@@ -21,23 +24,23 @@ public sealed class GemDiagnosticAndNamelistTests
 
         // Selected DVID + unknown DVID + SVID queried as DVID
         SecsItem selected = handlers.HandleS1F21(SecsItem.L(SecsItem.U4(201), SecsItem.U4(9999), SecsItem.U4(100)));
-        Assert.Equal(3, selected.Count);
-        Assert.Equal(201u, selected[0][0].GetU4());
-        Assert.Equal("LotId", selected[0][1].GetString());
-        Assert.Equal("id", selected[0][2].GetString());
+        selected.Count.ShouldBe(3);
+        selected[0][0].GetU4().ShouldBe(201u);
+        selected[0][1].GetString().ShouldBe("LotId");
+        selected[0][2].GetString().ShouldBe("id");
 
-        Assert.Equal(9999u, selected[1][0].GetU4());
-        Assert.Equal(string.Empty, selected[1][1].GetString());
-        Assert.Equal(string.Empty, selected[1][2].GetString());
+        selected[1][0].GetU4().ShouldBe(9999u);
+        selected[1][1].GetString().ShouldBe(string.Empty);
+        selected[1][2].GetString().ShouldBe(string.Empty);
 
-        Assert.Equal(100u, selected[2][0].GetU4());
-        Assert.Equal(string.Empty, selected[2][1].GetString());
+        selected[2][0].GetU4().ShouldBe(100u);
+        selected[2][1].GetString().ShouldBe(string.Empty);
 
         // Empty list returns only registered DVIDs
         SecsItem all = handlers.HandleS1F21(SecsItem.L());
-        Assert.Equal(2, all.Count);
-        Assert.Equal(201u, all[0][0].GetU4());
-        Assert.Equal(202u, all[1][0].GetU4());
+        all.Count.ShouldBe(2);
+        all[0][0].GetU4().ShouldBe(201u);
+        all[1][0].GetU4().ShouldBe(202u);
     }
 
     [Fact]
@@ -59,23 +62,23 @@ public sealed class GemDiagnosticAndNamelistTests
         var handlers = new GemEventHandlers(events);
 
         SecsItem selected = handlers.HandleS1F23(SecsItem.L(SecsItem.U4(1000), SecsItem.U4(9999)));
-        Assert.Equal(2, selected.Count);
-        Assert.Equal(1000u, selected[0][0].GetU4());
-        Assert.Equal("LotStart", selected[0][1].GetString());
-        Assert.Equal(3, selected[0][2].Count);
-        Assert.Equal(101u, selected[0][2][0].GetU4());
-        Assert.Equal(201u, selected[0][2][1].GetU4());
-        Assert.Equal(202u, selected[0][2][2].GetU4());
+        selected.Count.ShouldBe(2);
+        selected[0][0].GetU4().ShouldBe(1000u);
+        selected[0][1].GetString().ShouldBe("LotStart");
+        selected[0][2].Count.ShouldBe(3);
+        selected[0][2][0].GetU4().ShouldBe(101u);
+        selected[0][2][1].GetU4().ShouldBe(201u);
+        selected[0][2][2].GetU4().ShouldBe(202u);
 
-        Assert.Equal(9999u, selected[1][0].GetU4());
-        Assert.Equal(string.Empty, selected[1][1].GetString());
-        Assert.Empty(selected[1][2].Items);
+        selected[1][0].GetU4().ShouldBe(9999u);
+        selected[1][1].GetString().ShouldBe(string.Empty);
+        selected[1][2].Items.ShouldBeEmpty();
 
         SecsItem all = handlers.HandleS1F23(SecsItem.L());
-        Assert.Equal(2, all.Count);
-        Assert.Equal(1000u, all[0][0].GetU4());
-        Assert.Equal(1001u, all[1][0].GetU4());
-        Assert.Empty(all[1][2].Items);
+        all.Count.ShouldBe(2);
+        all[0][0].GetU4().ShouldBe(1000u);
+        all[1][0].GetU4().ShouldBe(1001u);
+        all[1][2].Items.ShouldBeEmpty();
     }
 
     [Theory]
@@ -88,8 +91,8 @@ public sealed class GemDiagnosticAndNamelistTests
 
         SecsItem reply = handlers.HandleS2F25(SecsItem.B(payload));
 
-        Assert.Equal(SecsItemFormat.Binary, reply.Format);
-        Assert.Equal(payload, reply.GetBytes().ToArray());
+        reply.Format.ShouldBe(SecsItemFormat.Binary);
+        reply.GetBytes().ToArray().ShouldBe(payload);
     }
 
     [Theory]
@@ -115,22 +118,22 @@ public sealed class GemDiagnosticAndNamelistTests
 
         SecsItem reply = handlers.HandleS2F39(SecsItem.L(SecsItem.U4(dataId), SecsItem.U8(dataLength)));
 
-        Assert.Equal((byte)expectedGrant, reply.GetBytes()[0]);
+        reply.GetBytes()[0].ShouldBe((byte)expectedGrant);
     }
 
     [Fact]
     public void S2F39_InvalidDataIdAndDefaults_AndMalformedInputs_BehaveAsExpected()
     {
         var defaultOptions = new GemOptions();
-        Assert.Equal(1024L * 1024, defaultOptions.MaxMultiBlockLength);
+        defaultOptions.MaxMultiBlockLength.ShouldBe(1024L * 1024);
 
         var diag = new GemDiagnosticHandlers(defaultOptions);
         SecsItem badDataId = diag.HandleS2F39(SecsItem.L(SecsItem.I4(-1), SecsItem.U4(64)));
-        Assert.Equal((byte)GemMultiBlockGrant.InvalidDataId, badDataId.GetBytes()[0]);
+        badDataId.GetBytes()[0].ShouldBe((byte)GemMultiBlockGrant.InvalidDataId);
 
-        Assert.Throws<FormatException>(() => diag.HandleS2F25(SecsItem.A("NOT_BINARY")));
-        Assert.Throws<FormatException>(() => diag.HandleS2F39(SecsItem.L(SecsItem.U4(1))));
-        Assert.Throws<FormatException>(() => diag.HandleS2F39(SecsItem.L(SecsItem.A("BAD"), SecsItem.U4(10))));
-        Assert.Throws<FormatException>(() => diag.HandleS2F39(SecsItem.L(SecsItem.U4(1), SecsItem.I4(-5))));
+        Should.Throw<FormatException>(() => diag.HandleS2F25(SecsItem.A("NOT_BINARY")));
+        Should.Throw<FormatException>(() => diag.HandleS2F39(SecsItem.L(SecsItem.U4(1))));
+        Should.Throw<FormatException>(() => diag.HandleS2F39(SecsItem.L(SecsItem.A("BAD"), SecsItem.U4(10))));
+        Should.Throw<FormatException>(() => diag.HandleS2F39(SecsItem.L(SecsItem.U4(1), SecsItem.I4(-5))));
     }
 }

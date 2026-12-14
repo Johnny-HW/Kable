@@ -2,12 +2,14 @@ namespace Kable.Generators.Tests;
 
 using System.Linq;
 using System.Reflection;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ProtocolSourceGeneratorRegressionTests
 {
     private static MetadataReference[] BaseReferences =>
@@ -50,19 +52,21 @@ public readonly partial record struct UnrelatedCommand;
 
         driver = driver.RunGenerators(compilation1);
         var firstRun = driver.GetRunResult();
-        firstRun.GeneratedTrees.Select(t => t.ToString())
-            .First(s => s.Contains("SampleCommand"))
-            .Should().Contain("CMD_A.{Value}").And.Contain("IsUrgent => false;");
+        var initialCode = firstRun.GeneratedTrees.Select(t => t.ToString())
+            .First(s => s.Contains("SampleCommand"));
+        initialCode.ShouldContain("CMD_A.{Value}");
+        initialCode.ShouldContain("IsUrgent => false;");
 
         var tree2 = tree1.WithChangedText(Microsoft.CodeAnalysis.Text.SourceText.From(updated));
         var compilation2 = compilation1.ReplaceSyntaxTree(tree1, tree2);
 
         driver = driver.RunGenerators(compilation2);
         var secondRun = driver.GetRunResult();
-        secondRun.Diagnostics.Should().BeEmpty();
+        secondRun.Diagnostics.ShouldBeEmpty();
         var updatedCode = secondRun.GeneratedTrees.Select(t => t.ToString())
             .First(s => s.Contains("SampleCommand"));
-        updatedCode.Should().Contain("CMD_B.{Value}").And.Contain("IsUrgent => true;");
+        updatedCode.ShouldContain("CMD_B.{Value}");
+        updatedCode.ShouldContain("IsUrgent => true;");
     }
 
     [Fact]
@@ -97,13 +101,13 @@ namespace Beta
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProtocolSourceGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
 
-        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
-        outputCompilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+        outputCompilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
         var runResult = driver.GetRunResult();
-        runResult.GeneratedTrees.Select(t => t.FilePath).Should().Contain(p => p.EndsWith("Alpha.PingCommand.g.cs"));
-        runResult.GeneratedTrees.Select(t => t.FilePath).Should().Contain(p => p.EndsWith("Beta.PingCommand.g.cs"));
-        runResult.GeneratedTrees.Select(t => t.FilePath).Should().Contain(p => p.Contains("Beta.Container_TOuter_.NestedCommand_1.g.cs"));
+        runResult.GeneratedTrees.Select(t => t.FilePath).ShouldContain(p => p.EndsWith("Alpha.PingCommand.g.cs"));
+        runResult.GeneratedTrees.Select(t => t.FilePath).ShouldContain(p => p.EndsWith("Beta.PingCommand.g.cs"));
+        runResult.GeneratedTrees.Select(t => t.FilePath).ShouldContain(p => p.Contains("Beta.Container_TOuter_.NestedCommand_1.g.cs"));
     }
 
     [Fact]
@@ -124,7 +128,7 @@ public sealed class NotPartialCommand;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProtocolSourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
 
-        diagnostics.Should().ContainSingle(d => d.Id == "KABLEGEN001" && d.Severity == DiagnosticSeverity.Error);
+        diagnostics.Where(d => d.Id == "KABLEGEN001" && d.Severity == DiagnosticSeverity.Error).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -161,11 +165,11 @@ namespace RealApp
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ProtocolSourceGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
 
-        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
-        outputCompilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
-        driver.GetRunResult().GeneratedTrees.Should().NotContain(t => t.ToString().Contains("ForeignAttributedType"));
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+        outputCompilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+        driver.GetRunResult().GeneratedTrees.ShouldNotContain(t => t.ToString().Contains("ForeignAttributedType"));
         driver.GetRunResult().GeneratedTrees.Select(t => t.ToString())
             .First(s => s.Contains("EscapedCommand"))
-            .Should().Contain("FormattableString.Invariant");
+            .ShouldContain("FormattableString.Invariant");
     }
 }

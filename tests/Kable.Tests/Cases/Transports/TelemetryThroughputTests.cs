@@ -1,16 +1,17 @@
 namespace Kable.Tests.Cases;
 
 using System.Runtime.ExceptionServices;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Extensions;
 using Kable.Tests.Fixtures.Transports;
 using Kable.Tests.Infrastructure;
+using Shouldly;
 using Xunit;
-using Xunit.Abstractions;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class TelemetryThroughputTests
 {
     private readonly ITestOutputHelper _output;
@@ -51,7 +52,7 @@ public sealed class TelemetryThroughputTests
                 await TestTrafficDiagnostics.WaitForCompletionAsync(server.Sent.Task, server.Completion, deadline.Token);
                 // Deliberate slow-consumer fault injection, not a readiness assumption.
                 await Task.Delay(consumerDelayMs, deadline.Token);
-                Assert.False(server.Completion.IsCompleted, "The server must keep the connection until receive acknowledgement.");
+                server.Completion.IsCompleted.ShouldBeFalse("The server must keep the connection until receive acknowledgement.");
             }
 
             async Task ReceiveAsync()
@@ -61,14 +62,14 @@ public sealed class TelemetryThroughputTests
                     received++;
                     if (received >= packetCount) break;
                 }
-                received.Should().Be(packetCount);
+                received.ShouldBe(packetCount);
             }
 
             receiveTask = ReceiveAsync();
             await TestTrafficDiagnostics.WaitForCompletionAsync(receiveTask, server.Completion, deadline.Token);
             gen2After = GC.CollectionCount(2);
-            received.Should().Be(packetCount);
-            (gen2After - gen2Before).Should().BeLessThanOrEqualTo(1,
+            received.ShouldBe(packetCount);
+            (gen2After - gen2Before).ShouldBeLessThanOrEqualTo(1,
                 "High-throughput streaming should not trigger excessive Gen2 GC collections");
 
             server.ConfirmReceived();

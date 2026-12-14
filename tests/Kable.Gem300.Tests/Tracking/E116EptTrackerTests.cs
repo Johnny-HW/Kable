@@ -3,7 +3,9 @@ namespace Kable.Gem300.Tests.Tracking;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using System.Linq;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem.Models;
@@ -13,6 +15,7 @@ using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E116EptTrackerTests
 {
     private static void BindE116Roles(GemEngine engine)
@@ -69,16 +72,16 @@ public sealed class E116EptTrackerTests
         var tracker = new E116EptTracker(engine, "ChamberA");
         bool changed = await tracker.TransitionAsync(targetState, taskName, taskType, blockedReason);
 
-        changed.Should().BeTrue();
-        tracker.State.Should().Be(targetState);
-        tracker.PreviousState.Should().Be(E116EptState.NoState);
-        tracker.TaskName.Should().Be(taskName ?? string.Empty);
-        tracker.TaskType.Should().Be(taskType);
-        tracker.BlockedReason.Should().Be(blockedReason ?? string.Empty);
+        changed.ShouldBeTrue();
+        tracker.State.ShouldBe(targetState);
+        tracker.PreviousState.ShouldBe(E116EptState.NoState);
+        tracker.TaskName.ShouldBe(taskName ?? string.Empty);
+        tracker.TaskType.ShouldBe(taskType);
+        tracker.BlockedReason.ShouldBe(blockedReason ?? string.Empty);
 
-        engine.Variables.TryGetValue(new GemId(7101), out SecsItem? eptStateVar).Should().BeTrue();
-        eptStateVar!.GetU1().Should().Be((byte)targetState);
-        transport.SentPrimaries.Should().HaveCount(expectedEventCount);
+        engine.Variables.TryGetValue(new GemId(7101), out SecsItem? eptStateVar).ShouldBeTrue();
+        eptStateVar!.GetU1().ShouldBe((byte)targetState);
+        transport.SentPrimaries.Count().ShouldBe(expectedEventCount);
     }
 
     [Theory]
@@ -108,10 +111,10 @@ public sealed class E116EptTrackerTests
             ? await tracker.SetIdleAsync()
             : await tracker.SetBusyAsync("ProcessLot", E116TaskType.Process);
 
-        unblocked.Should().BeTrue();
-        tracker.BlockedReason.Should().BeEmpty();
-        tracker.PreviousState.Should().Be(E116EptState.Blocked);
-        transport.SentPrimaries.Should().HaveCount(expectedTotalEvents);
+        unblocked.ShouldBeTrue();
+        tracker.BlockedReason.ShouldBeEmpty();
+        tracker.PreviousState.ShouldBe(E116EptState.Blocked);
+        transport.SentPrimaries.Count().ShouldBe(expectedTotalEvents);
     }
 
     [Fact]
@@ -121,15 +124,15 @@ public sealed class E116EptTrackerTests
         var tracker = new E116EptTracker(eventPublisher: null, moduleId: "EFEM", timeProvider: timeProvider);
 
         await tracker.SetIdleAsync();
-        (await tracker.SetIdleAsync()).Should().BeFalse();
+        (await tracker.SetIdleAsync()).ShouldBeFalse();
 
         timeProvider.Advance(TimeSpan.FromSeconds(42));
-        tracker.GetTimeInCurrentState().Should().Be(TimeSpan.FromSeconds(42));
+        tracker.GetTimeInCurrentState().ShouldBe(TimeSpan.FromSeconds(42));
 
         await tracker.SetBusyAsync("AlignWafer", E116TaskType.Inspection);
-        tracker.GetTimeInCurrentState().Should().Be(TimeSpan.Zero);
+        tracker.GetTimeInCurrentState().ShouldBe(TimeSpan.Zero);
 
         Func<Task> invalidBlocked = () => tracker.SetBlockedAsync("   ");
-        await invalidBlocked.Should().ThrowAsync<ArgumentException>();
+        await Should.ThrowAsync<ArgumentException>(invalidBlocked);
     }
 }

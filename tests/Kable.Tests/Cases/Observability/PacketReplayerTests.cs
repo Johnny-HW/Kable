@@ -1,19 +1,22 @@
+namespace Kable.Tests.Cases.Observability;
+
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
-namespace Kable.Tests.Cases.Observability;
-
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class PacketReplayerTests
 {
     [Fact]
-    public async Task PacketReplayer_EmitsAllRecordsInOrder()
+    public async Task PacketReplayer_WithZeroSpeed_EmitsAllRecordsInOrder()
     {
-        var now = DateTime.UtcNow;
+        var now = TestClock.Create().GetUtcNow().UtcDateTime;
         var records = new List<PacketTraceRecord>
         {
             new(now, PacketDirection.Tx, TrafficKind.AperiodicCommand, "CMD1", new byte[] { 0x01 }, "CMD1", TimeSpan.Zero),
@@ -30,9 +33,9 @@ public sealed class PacketReplayerTests
             return Task.CompletedTask;
         });
 
-        received.Should().HaveCount(3);
-        received[0].Tag.Should().Be("CMD1");
-        received[1].Tag.Should().Be("RESP1");
-        received[2].Tag.Should().Be("CMD2");
+        received.Count.ShouldBe(3);
+        received[0].Tag.ShouldBe("CMD1");
+        received[1].Tag.ShouldBe("RESP1");
+        received[2].Tag.ShouldBe("CMD2");
     }
 }

@@ -7,8 +7,11 @@ using Kable.Gem.Limits;
 using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemLimitsManagerTests
 {
     [Fact]
@@ -30,33 +33,33 @@ public sealed class GemLimitsManagerTests
                             SecsItem.L(SecsItem.F8(20.0), SecsItem.F8(0.0)))))));
 
         SecsItem reply = manager.HandleS2F45(define);
-        Assert.Equal(2, reply.Count);
-        Assert.Equal((byte)0, reply[0].GetBytes()[0]);
-        Assert.Equal(0, reply[1].Count);
+        reply.Count.ShouldBe(2);
+        reply[0].GetBytes()[0].ShouldBe((byte)0);
+        reply[1].Count.ShouldBe(0);
 
         SecsItem query = manager.HandleS2F47(SecsItem.L(SecsItem.U4(100), SecsItem.U4(999)));
-        Assert.Equal(2, query.Count);
+        query.Count.ShouldBe(2);
 
-        Assert.Equal(100u, query[0][0].GetU4());
+        query[0][0].GetU4().ShouldBe(100u);
         SecsItem vid100Attr = query[0][1];
-        Assert.Equal(4, vid100Attr.Count);
-        Assert.Equal(2, vid100Attr[3].Count);
-        Assert.Equal((byte)1, vid100Attr[3][0][0].GetBytes()[0]);
-        Assert.Equal(10.0, vid100Attr[3][0][1].GetF8());
-        Assert.Equal(1.0, vid100Attr[3][0][2].GetF8());
+        vid100Attr.Count.ShouldBe(4);
+        vid100Attr[3].Count.ShouldBe(2);
+        vid100Attr[3][0][0].GetBytes()[0].ShouldBe((byte)1);
+        vid100Attr[3][0][1].GetF8().ShouldBe(10.0);
+        vid100Attr[3][0][2].GetF8().ShouldBe(1.0);
 
-        Assert.Equal(999u, query[1][0].GetU4());
-        Assert.Equal(0, query[1][1].Count);
+        query[1][0].GetU4().ShouldBe(999u);
+        query[1][1].Count.ShouldBe(0);
 
         SecsItem disableLimit1 = manager.HandleS2F45(SecsItem.L(
             SecsItem.U4(2),
             SecsItem.L(SecsItem.L(SecsItem.U4(100), SecsItem.L(SecsItem.L(SecsItem.B(1), SecsItem.L()))))));
-        Assert.Equal((byte)0, disableLimit1[0].GetBytes()[0]);
-        Assert.Single(manager.GetLimits(100));
+        disableLimit1[0].GetBytes()[0].ShouldBe((byte)0);
+        manager.GetLimits(100).ShouldHaveSingleItem();
 
         SecsItem clearAll = manager.HandleS2F45(SecsItem.L(SecsItem.U4(3), SecsItem.L()));
-        Assert.Equal((byte)0, clearAll[0].GetBytes()[0]);
-        Assert.Empty(manager.GetAllLimits());
+        clearAll[0].GetBytes()[0].ShouldBe((byte)0);
+        manager.GetAllLimits().ShouldBeEmpty();
     }
 
     [Fact]
@@ -79,20 +82,20 @@ public sealed class GemLimitsManagerTests
                     SecsItem.L())));
 
         SecsItem reply = manager.HandleS2F45(badRange);
-        Assert.Equal((byte)1, reply[0].GetBytes()[0]);
-        Assert.Equal(3, reply[1].Count);
+        reply[0].GetBytes()[0].ShouldBe((byte)1);
+        reply[1].Count.ShouldBe(3);
 
-        Assert.Equal(100u, reply[1][0][0].GetU4());
-        Assert.Equal((byte)4, reply[1][0][1].GetBytes()[0]);
-        Assert.Equal((byte)4, reply[1][0][2][0][1].GetBytes()[0]);
+        reply[1][0][0].GetU4().ShouldBe(100u);
+        reply[1][0][1].GetBytes()[0].ShouldBe((byte)4);
+        reply[1][0][2][0][1].GetBytes()[0].ShouldBe((byte)4);
 
-        Assert.Equal(999u, reply[1][1][0].GetU4());
-        Assert.Equal((byte)1, reply[1][1][1].GetBytes()[0]);
+        reply[1][1][0].GetU4().ShouldBe(999u);
+        reply[1][1][1].GetBytes()[0].ShouldBe((byte)1);
 
-        Assert.Equal(100u, reply[1][2][0].GetU4());
-        Assert.Equal((byte)3, reply[1][2][1].GetBytes()[0]);
+        reply[1][2][0].GetU4().ShouldBe(100u);
+        reply[1][2][1].GetBytes()[0].ShouldBe((byte)3);
 
-        Assert.Empty(manager.GetAllLimits());
+        manager.GetAllLimits().ShouldBeEmpty();
     }
 
     [Fact]
@@ -104,36 +107,36 @@ public sealed class GemLimitsManagerTests
         var observed = new List<GemLimitTransition>();
         manager.LimitTransitioned += (_, t) => observed.Add(t);
 
-        var t1 = Assert.Single(manager.Evaluate(100, 5.0));
-        Assert.Equal(GemLimitZone.Undefined, t1.PreviousZone);
-        Assert.Equal(GemLimitZone.InLimits, t1.CurrentZone);
+        var t1 = (manager.Evaluate(100, 5.0)).ShouldHaveSingleItem();
+        t1.PreviousZone.ShouldBe(GemLimitZone.Undefined);
+        t1.CurrentZone.ShouldBe(GemLimitZone.InLimits);
 
-        Assert.Empty(manager.Evaluate(100, 9.9));
+        (manager.Evaluate(100, 9.9)).ShouldBeEmpty();
 
-        var t2 = Assert.Single(manager.Evaluate(100, 10.2));
-        Assert.Equal(GemLimitZone.InLimits, t2.PreviousZone);
-        Assert.Equal(GemLimitZone.AboveUpper, t2.CurrentZone);
-        Assert.Equal(10.2, t2.CurrentValue.GetF8());
+        var t2 = (manager.Evaluate(100, 10.2)).ShouldHaveSingleItem();
+        t2.PreviousZone.ShouldBe(GemLimitZone.InLimits);
+        t2.CurrentZone.ShouldBe(GemLimitZone.AboveUpper);
+        t2.CurrentValue.GetF8().ShouldBe(10.2);
 
         // Within hysteresis deadband (10.0 - 0.5 = 9.5): no chatter
-        Assert.Empty(manager.Evaluate(100, 9.7));
+        (manager.Evaluate(100, 9.7)).ShouldBeEmpty();
 
-        var t3 = Assert.Single(manager.Evaluate(100, 9.5));
-        Assert.Equal(GemLimitZone.AboveUpper, t3.PreviousZone);
-        Assert.Equal(GemLimitZone.InLimits, t3.CurrentZone);
+        var t3 = (manager.Evaluate(100, 9.5)).ShouldHaveSingleItem();
+        t3.PreviousZone.ShouldBe(GemLimitZone.AboveUpper);
+        t3.CurrentZone.ShouldBe(GemLimitZone.InLimits);
 
-        var t4 = Assert.Single(manager.Evaluate(100, 0.8));
-        Assert.Equal(GemLimitZone.InLimits, t4.PreviousZone);
-        Assert.Equal(GemLimitZone.BelowLower, t4.CurrentZone);
+        var t4 = (manager.Evaluate(100, 0.8)).ShouldHaveSingleItem();
+        t4.PreviousZone.ShouldBe(GemLimitZone.InLimits);
+        t4.CurrentZone.ShouldBe(GemLimitZone.BelowLower);
 
         // Within hysteresis deadband (1.0 + 0.5 = 1.5): no chatter
-        Assert.Empty(manager.Evaluate(100, 1.3));
+        (manager.Evaluate(100, 1.3)).ShouldBeEmpty();
 
-        var t5 = Assert.Single(manager.Evaluate(100, 1.5));
-        Assert.Equal(GemLimitZone.BelowLower, t5.PreviousZone);
-        Assert.Equal(GemLimitZone.InLimits, t5.CurrentZone);
+        var t5 = (manager.Evaluate(100, 1.5)).ShouldHaveSingleItem();
+        t5.PreviousZone.ShouldBe(GemLimitZone.BelowLower);
+        t5.CurrentZone.ShouldBe(GemLimitZone.InLimits);
 
-        Assert.Equal(5, observed.Count);
+        observed.Count.ShouldBe(5);
     }
 
     [Fact]
@@ -152,15 +155,15 @@ public sealed class GemLimitsManagerTests
                 SecsItem.L(SecsItem.L(SecsItem.U4(50), SecsItem.L(SecsItem.L(SecsItem.B(1), SecsItem.L(SecsItem.F8(100), SecsItem.F8(0))))))));
 
         SecsItem? s2f46 = await manager.HandleMessageAsync(s2f45);
-        Assert.NotNull(s2f46);
-        Assert.Equal((byte)0, s2f46[0].GetBytes()[0]);
+        s2f46.ShouldNotBeNull();
+        s2f46[0].GetBytes()[0].ShouldBe((byte)0);
 
         var s2f47 = HsmsMessage.CreateData(0, 2, 47, true, 2, SecsItem.L());
         SecsItem? s2f48 = await manager.HandleMessageAsync(s2f47);
-        Assert.NotNull(s2f48);
-        Assert.Single(s2f48.Items);
+        s2f48.ShouldNotBeNull();
+        s2f48.Items.ShouldHaveSingleItem();
 
         var bad = HsmsMessage.CreateData(0, 2, 45, true, 3, SecsItem.A("BAD"));
-        await Assert.ThrowsAsync<FormatException>(() => manager.HandleMessageAsync(bad));
+        await Should.ThrowAsync<FormatException>(() => manager.HandleMessageAsync(bad));
     }
 }

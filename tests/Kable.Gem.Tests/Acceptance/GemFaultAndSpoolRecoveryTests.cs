@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Common.Testing.IO;
 using Kable.Engine;
 using Kable.Gem;
 using Kable.Gem.Host;
@@ -17,17 +18,19 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Kable.Testing.Faults;
 using Microsoft.Extensions.DependencyInjection;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class GemFaultAndSpoolRecoveryTests
 {
     [Fact]
     public async Task SqliteWalPowerLossSpoolRecovery_PersistsAcrossRestartAndTransmitsInOrder()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "kable-gem-e30-spool", Guid.NewGuid().ToString("N"));
-        string dbPath = Path.Combine(tempDir, "gem_spool.db");
+        using var tempScope = new TempDirectoryScope("kable-gem-e30-spool");
+        string dbPath = tempScope.GetPath("gem_spool.db");
 
-        try
         {
             var options = new GemOptions
             {
@@ -45,17 +48,17 @@ public sealed class GemFaultAndSpoolRecoveryTests
                 ConfigureSampleEventsAndAlarms(pair.Engine);
 
                 var cfg = await pair.Host.ConfigureSpoolingAsync([(6, [11]), (5, [1])]);
-                Assert.True(cfg.Accepted);
+                cfg.Accepted.ShouldBeTrue();
 
                 await pair.Host.DisconnectAsync();
                 await GemAcceptancePair.WaitUntilAsync(() => !pair.Engine.State.IsCommunicating);
 
-                Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(1) }));
-                Assert.True(await pair.Engine.SetAlarmAsync(500));
-                Assert.True(await pair.Engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(2) }));
-                Assert.True(await pair.Engine.ClearAlarmAsync(500));
+                (await pair.Engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(1) })).ShouldBeTrue();
+                (await pair.Engine.SetAlarmAsync(500)).ShouldBeTrue();
+                (await pair.Engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(2) })).ShouldBeTrue();
+                (await pair.Engine.ClearAlarmAsync(500)).ShouldBeTrue();
 
-                Assert.Equal(GemSpoolState.Active, pair.Engine.State.SpoolState);
+                pair.Engine.State.SpoolState.ShouldBe(GemSpoolState.Active);
             }
 
             // Simulate process restart with a brand new GemEngine pointing at the same SQLite WAL database
@@ -79,7 +82,7 @@ public sealed class GemFaultAndSpoolRecoveryTests
             ConfigureSampleEventsAndAlarms(engine2);
             await engine2.StartAsync();
 
-            Assert.Equal(GemSpoolState.Active, engine2.State.SpoolState);
+            engine2.State.SpoolState.ShouldBe(GemSpoolState.Active);
 
             var receivedOrder = new List<string>();
             var doneTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -121,27 +124,18 @@ public sealed class GemFaultAndSpoolRecoveryTests
             await GemAcceptancePair.ConnectAndWaitAsync(engine2, host2);
 
             // While spool is active, newly fired events also preserve FIFO order behind persisted rows
-            Assert.Equal((byte)0, await host2.PurgeOrTransmitSpoolAsync(0));
+            (await host2.PurgeOrTransmitSpoolAsync(0)).ShouldBe((byte)0);
             await doneTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
             await engine2.Spooling.WaitForTransmitIdleAsync();
 
-            Assert.Equal(
-                ["S6F11:1000:1", "S5F1:500:SET", "S6F11:1000:2", "S5F1:500:CLR"],
-                receivedOrder);
-            Assert.Equal(GemSpoolState.Inactive, engine2.State.SpoolState);
+            receivedOrder.ShouldBe(["S6F11:1000:1", "S5F1:500:SET", "S6F11:1000:2", "S5F1:500:CLR"]);
+            engine2.State.SpoolState.ShouldBe(GemSpoolState.Inactive);
             string walPath = dbPath + "-wal";
             if (File.Exists(walPath))
             {
-                Assert.Equal(0L, new FileInfo(walPath).Length);
+                (new FileInfo(walPath).Length).ShouldBe(0L);
             }
             _ = port;
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
-            {
-                try { Directory.Delete(tempDir, recursive: true); } catch (IOException) { }
-            }
         }
     }
 
@@ -182,23 +176,23 @@ public sealed class GemFaultAndSpoolRecoveryTests
         await GemAcceptancePair.ConnectAndWaitAsync(engine, host);
 
         var spoolCfg = await host.ConfigureSpoolingAsync([(6, [11]), (5, [1])]);
-        Assert.True(spoolCfg.Accepted);
+        spoolCfg.Accepted.ShouldBeTrue();
         var id = await host.AreYouThereAsync();
-        Assert.Equal("Kable.Gem", id.ModelName);
-        Assert.True(dribble.InboundChunksEmitted > 20);
-        Assert.True(dribble.OutboundChunksEmitted > 20);
+        id.ModelName.ShouldBe("Kable.Gem");
+        (dribble.InboundChunksEmitted > 20).ShouldBeTrue();
+        (dribble.OutboundChunksEmitted > 20).ShouldBeTrue();
 
         // Exceed 256 outbound bytes to trigger TCP RST mid-transfer
-        await Assert.ThrowsAnyAsync<Exception>(() => host.DownloadRecipeAsync("BIG", new byte[512]));
+        await Should.ThrowAsync<Exception>(() => host.DownloadRecipeAsync("BIG", new byte[512]));
         await GemAcceptancePair.WaitUntilAsync(() => !engine.State.IsCommunicating);
-        Assert.True(tcpReset.ResetInjected);
+        tcpReset.ResetInjected.ShouldBeTrue();
 
-        Assert.True(await engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(42) }));
-        Assert.True(await engine.SetAlarmAsync(500));
+        (await engine.TriggerEventAsync(1000, new Dictionary<GemId, SecsItem> { [101] = SecsItem.U4(42) })).ShouldBeTrue();
+        (await engine.SetAlarmAsync(500)).ShouldBeTrue();
 
         var stats = await spoolStore.GetStatsAsync();
-        Assert.Equal(2, stats.Count);
-        Assert.Equal(GemSpoolState.Active, engine.State.SpoolState);
+        stats.Count.ShouldBe(2);
+        engine.State.SpoolState.ShouldBe(GemSpoolState.Active);
     }
 
     [Fact]
@@ -220,12 +214,12 @@ public sealed class GemFaultAndSpoolRecoveryTests
 
         await using ServiceProvider provider = services.BuildServiceProvider();
         IGemEngine engine = provider.GetRequiredService<IGemEngine>();
-        Assert.Same(engine, provider.GetRequiredService<GemEngine>());
+        provider.GetRequiredService<GemEngine>().ShouldBeSameAs(engine);
 
         await engine.StartAsync();
-        Assert.Equal(GemCommState.WaitCrFromHost, engine.State.CommState);
+        engine.State.CommState.ShouldBe(GemCommState.WaitCrFromHost);
         await engine.StopAsync();
-        Assert.Equal(GemCommState.Disabled, engine.State.CommState);
+        engine.State.CommState.ShouldBe(GemCommState.Disabled);
     }
 
     private static void ConfigureSampleEventsAndAlarms(GemEngine engine)

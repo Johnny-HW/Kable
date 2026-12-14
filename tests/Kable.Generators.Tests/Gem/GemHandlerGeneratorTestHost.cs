@@ -8,10 +8,10 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Generators.Gem;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 
 internal static class GemHandlerGeneratorTestHost
 {
@@ -107,7 +107,7 @@ namespace Kable.Gem.Routing
         var emitResult = outputCompilation.Emit(ms);
         if (!allowEmitFailure)
         {
-            emitResult.Success.Should().BeTrue(
+            emitResult.Success.ShouldBeTrue(
                 string.Join(Environment.NewLine, emitResult.Diagnostics.Select(d => d.ToString())));
         }
 
@@ -150,7 +150,7 @@ namespace Kable.Gem.Routing
 
         using var ms = new MemoryStream();
         var emitResult = outputCompilation.Emit(ms);
-        emitResult.Success.Should().BeTrue(
+        emitResult.Success.ShouldBeTrue(
             string.Join(Environment.NewLine, emitResult.Diagnostics.Select(d => d.ToString())));
         return (ms.ToArray(), genDiagnostics.AddRange(emitResult.Diagnostics));
     }

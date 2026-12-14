@@ -5,13 +5,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.IO;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Spooling;
 using Kable.Gem.States;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemSpoolManagerTests
 {
     [Theory]
@@ -39,10 +43,10 @@ public sealed class GemSpoolManagerTests
 
         var s2f44 = manager.HandleS2F43(s2f43);
 
-        Assert.Equal(SecsItemFormat.List, s2f44.Format);
-        Assert.Equal((byte)0, s2f44[0].GetBytes()[0]);
-        Assert.Equal(0, s2f44[1].Count);
-        Assert.Equal(expectedShouldSpool, manager.ShouldSpool(stream, function));
+        s2f44.Format.ShouldBe(SecsItemFormat.List);
+        s2f44[0].GetBytes()[0].ShouldBe((byte)0);
+        s2f44[1].Count.ShouldBe(0);
+        (manager.ShouldSpool(stream, function)).ShouldBe(expectedShouldSpool);
     }
 
     [Fact]
@@ -53,22 +57,22 @@ public sealed class GemSpoolManagerTests
         var manager = new GemSpoolManager(store, sm);
 
         manager.HandleS2F43(SecsItem.L(SecsItem.L(SecsItem.U1(6), SecsItem.L(SecsItem.U1(11)))));
-        Assert.True(manager.ShouldSpool(6, 11));
+        (manager.ShouldSpool(6, 11)).ShouldBeTrue();
 
         var invalid = SecsItem.L(
             SecsItem.L(SecsItem.U1(1), SecsItem.L(SecsItem.U1(1))),
             SecsItem.L(SecsItem.U1(6), SecsItem.L(SecsItem.U1(12))));
 
         var reply = manager.HandleS2F43(invalid);
-        Assert.Equal((byte)1, reply[0].GetBytes()[0]);
-        Assert.Equal(2, reply[1].Count);
-        Assert.Equal((byte)1, reply[1][0][0].GetU1());
-        Assert.Equal((byte)1, reply[1][0][1].GetU1());
-        Assert.Equal((byte)6, reply[1][1][0].GetU1());
-        Assert.Equal((byte)4, reply[1][1][1].GetU1());
-        Assert.Equal((byte)12, reply[1][1][2][0].GetU1());
+        reply[0].GetBytes()[0].ShouldBe((byte)1);
+        reply[1].Count.ShouldBe(2);
+        reply[1][0][0].GetU1().ShouldBe((byte)1);
+        reply[1][0][1].GetU1().ShouldBe((byte)1);
+        reply[1][1][0].GetU1().ShouldBe((byte)6);
+        reply[1][1][1].GetU1().ShouldBe((byte)4);
+        reply[1][1][2][0].GetU1().ShouldBe((byte)12);
 
-        Assert.True(manager.ShouldSpool(6, 11));
+        (manager.ShouldSpool(6, 11)).ShouldBeTrue();
     }
 
     [Fact]
@@ -79,10 +83,10 @@ public sealed class GemSpoolManagerTests
         var manager = new GemSpoolManager(store, sm);
         manager.HandleS2F43(SecsItem.L(SecsItem.L(SecsItem.U1(6), SecsItem.L())));
 
-        Assert.True(await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 1 }));
-        Assert.True(await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 2 }));
-        Assert.True(await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 3 }));
-        Assert.Equal(GemSpoolState.Active, sm.SpoolState);
+        (await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 1 })).ShouldBeTrue();
+        (await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 2 })).ShouldBeTrue();
+        (await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 3 })).ShouldBeTrue();
+        sm.SpoolState.ShouldBe(GemSpoolState.Active);
 
         var sent = new List<byte>();
         int firstPass = await manager.TransmitSpoolAsync((rec, _) =>
@@ -91,9 +95,9 @@ public sealed class GemSpoolManagerTests
             return Task.FromResult(true);
         }, maxTransmit: 2, CancellationToken.None);
 
-        Assert.Equal(2, firstPass);
-        Assert.Equal([1, 2], sent);
-        Assert.Equal(GemSpoolState.Active, sm.SpoolState);
+        firstPass.ShouldBe(2);
+        sent.ShouldBe([1, 2]);
+        sm.SpoolState.ShouldBe(GemSpoolState.Active);
 
         int secondPass = await manager.TransmitSpoolAsync((rec, _) =>
         {
@@ -101,9 +105,9 @@ public sealed class GemSpoolManagerTests
             return Task.FromResult(true);
         }, maxTransmit: 0, CancellationToken.None);
 
-        Assert.Equal(1, secondPass);
-        Assert.Equal([1, 2, 3], sent);
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
+        secondPass.ShouldBe(1);
+        sent.ShouldBe([1, 2, 3]);
+        sm.SpoolState.ShouldBe(GemSpoolState.Inactive);
     }
 
     [Theory]
@@ -124,7 +128,7 @@ public sealed class GemSpoolManagerTests
         {
             await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 10 });
             await manager.EnqueueSpoolMessageAsync(6, 11, new byte[] { 20 });
-            Assert.Equal(GemSpoolState.Active, sm.SpoolState);
+            sm.SpoolState.ShouldBe(GemSpoolState.Active);
         }
 
         var sent = new List<byte>();
@@ -136,19 +140,18 @@ public sealed class GemSpoolManagerTests
                 return Task.FromResult(true);
             });
 
-        Assert.Equal(expectedReplyCode, reply.GetBytes()[0]);
+        reply.GetBytes()[0].ShouldBe(expectedReplyCode);
         await manager.WaitForTransmitIdleAsync();
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
-        Assert.Equal(0, (await store.GetStatsAsync()).Count);
-        Assert.Equal(enqueueMessages && rsdaCode == 0 ? [10, 20] : Array.Empty<byte>(), sent);
+        sm.SpoolState.ShouldBe(GemSpoolState.Inactive);
+        ((await store.GetStatsAsync()).Count).ShouldBe(0);
+        sent.ShouldBe(enqueueMessages && rsdaCode == 0 ? [10, 20] : Array.Empty<byte>());
     }
 
     [Fact]
     public async Task InitializeAsync_DetectsPersistedSqliteSpoolRowsOnStartup()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "kable-gem-mgr-tests", Guid.NewGuid().ToString("N"));
-        string dbPath = Path.Combine(tempDir, "spool.db");
-        try
+        using var tempScope = new TempDirectoryScope("kable-gem-mgr-tests");
+        string dbPath = tempScope.GetPath("spool.db");
         {
             await using (var store1 = new SqliteGemSpoolStore(dbPath))
             {
@@ -160,15 +163,8 @@ public sealed class GemSpoolManagerTests
             var manager = new GemSpoolManager(store2, sm);
 
             var stats = await manager.InitializeAsync();
-            Assert.Equal(1, stats.Count);
-            Assert.Equal(GemSpoolState.Active, sm.SpoolState);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
-            {
-                Directory.Delete(tempDir, recursive: true);
-            }
+            stats.Count.ShouldBe(1);
+            sm.SpoolState.ShouldBe(GemSpoolState.Active);
         }
     }
 
@@ -186,9 +182,9 @@ public sealed class GemSpoolManagerTests
         var manager = new GemSpoolManager(store, sm);
         manager.HandleS2F43(SecsItem.L(SecsItem.L(SecsItem.U1(6), SecsItem.L(SecsItem.U1(11)))));
 
-        Assert.False(await manager.EnqueueSpoolMessageAsync(stream, function, new byte[] { payload }));
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
-        Assert.Equal(0, (await store.GetStatsAsync()).Count);
+        (await manager.EnqueueSpoolMessageAsync(stream, function, new byte[] { payload })).ShouldBeFalse();
+        sm.SpoolState.ShouldBe(GemSpoolState.Inactive);
+        ((await store.GetStatsAsync()).Count).ShouldBe(0);
     }
 
     [Fact]
@@ -210,12 +206,12 @@ public sealed class GemSpoolManagerTests
             return Task.FromResult(attempts == 1);
         });
 
-        Assert.Equal(1, transmitted);
-        Assert.Equal(GemSpoolState.Active, sm.SpoolState);
+        transmitted.ShouldBe(1);
+        sm.SpoolState.ShouldBe(GemSpoolState.Active);
         var remaining = await store.PeekBatchAsync(10);
-        Assert.Equal(2, remaining.Count);
-        Assert.Equal("MSG-2", Secs2Decoder.Decode(remaining[0].Body).GetString());
-        Assert.Equal("MSG-3", Secs2Decoder.Decode(remaining[1].Body).GetString());
+        remaining.Count.ShouldBe(2);
+        Secs2Decoder.Decode(remaining[0].Body).GetString().ShouldBe("MSG-2");
+        Secs2Decoder.Decode(remaining[1].Body).GetString().ShouldBe("MSG-3");
     }
 
     [Theory]
@@ -229,11 +225,11 @@ public sealed class GemSpoolManagerTests
 
         if (isS2F43)
         {
-            Assert.Throws<FormatException>(() => manager.HandleS2F43(SecsItem.A("bad")));
+            Should.Throw<FormatException>(() => manager.HandleS2F43(SecsItem.A("bad")));
         }
         else
         {
-            await Assert.ThrowsAsync<FormatException>(() => manager.HandleS6F23Async(SecsItem.U1(9)));
+            await Should.ThrowAsync<FormatException>(() => manager.HandleS6F23Async(SecsItem.U1(9)));
         }
     }
 
@@ -258,19 +254,19 @@ public sealed class GemSpoolManagerTests
 
         await enteredSend.Task;
         SecsItem busyReply = await manager.HandleS6F23Async(SecsItem.U1(0));
-        Assert.Equal(GemSpoolManager.RsdaBusy, busyReply.GetBytes()[0]);
+        busyReply.GetBytes()[0].ShouldBe(GemSpoolManager.RsdaBusy);
 
         releaseSend.SetResult();
-        Assert.Equal(1, await txTask);
+        (await txTask).ShouldBe(1);
 
         var s2f43Msg = HsmsMessage.CreateData(1, 2, 43, true, 10, SecsItem.L());
         SecsItem? s2f44Reply = await manager.HandleS2F43Async(s2f43Msg);
-        Assert.NotNull(s2f44Reply);
-        Assert.Equal(GemSpoolManager.RspackOk, s2f44Reply![0].GetBytes()[0]);
+        s2f44Reply.ShouldNotBeNull();
+        s2f44Reply![0].GetBytes()[0].ShouldBe(GemSpoolManager.RspackOk);
 
         var s6f23Msg = HsmsMessage.CreateData(1, 6, 23, true, 11, SecsItem.U1(0));
         SecsItem? s6f24Reply = await manager.HandleS6F23Async(s6f23Msg);
-        Assert.NotNull(s6f24Reply);
-        Assert.Equal(GemSpoolManager.RsdaEmpty, s6f24Reply!.GetBytes()[0]);
+        s6f24Reply.ShouldNotBeNull();
+        s6f24Reply!.GetBytes()[0].ShouldBe(GemSpoolManager.RsdaEmpty);
     }
 }

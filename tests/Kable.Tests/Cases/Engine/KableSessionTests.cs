@@ -6,7 +6,7 @@ using System.IO;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -15,8 +15,10 @@ using Kable.Observability;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableSessionTests
 {
     [Theory]
@@ -30,12 +32,12 @@ public sealed class KableSessionTests
         await session.StartAsync();
 
         string request = useCid ? "10:REQ" : "REQ";
-        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+        var ex = await Should.ThrowAsync<ArgumentException>(() =>
             session.RequestAsync<string>(request, TimeSpan.FromSeconds(5)).AsTask());
 
-        ex.Message.Should().Be("bad frame");
+        ex.Message.ShouldBe("bad frame");
         await WaitUntilDisconnectedAsync(session);
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Theory]
@@ -51,11 +53,11 @@ public sealed class KableSessionTests
         await session.StartAsync();
 
         string request = useCid ? "20:REQ" : "REQ";
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() =>
+        await Should.ThrowAsync<DeviceDisconnectedException>(() =>
             session.RequestAsync<string>(request, TimeSpan.FromSeconds(5)).AsTask());
 
         await WaitUntilDisconnectedAsync(session);
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
@@ -68,14 +70,14 @@ public sealed class KableSessionTests
         var first = session.RequestAsync<int>("REQ_1", TimeSpan.FromSeconds(5)).AsTask();
         await ReadTransmittedAsync(factory);
         await factory.Context.WriteAsciiLineAsync("NOT_AN_INT");
-        await Assert.ThrowsAsync<InvalidCastException>(() => first);
-        session.IsConnected.Should().BeTrue();
+        await Should.ThrowAsync<InvalidCastException>(() => first);
+        session.IsConnected.ShouldBeTrue();
 
         var second = session.RequestAsync<string>("REQ_2", TimeSpan.FromSeconds(5)).AsTask();
         await ReadTransmittedAsync(factory);
         await factory.Context.WriteAsciiLineAsync("OK_2");
-        (await second).Should().Be("OK_2");
-        session.IsConnected.Should().BeTrue();
+        (await second).ShouldBe("OK_2");
+        session.IsConnected.ShouldBeTrue();
     }
 
     [Fact]
@@ -100,17 +102,17 @@ public sealed class KableSessionTests
         string[] responses = await Task.WhenAll(tasks);
         for (int i = 0; i < count; i++)
         {
-            responses[i].Should().Be($"{i}:RESP_{i}");
+            responses[i].ShouldBe($"{i}:RESP_{i}");
         }
 
         for (int iter = 0; iter < 50; iter++)
         {
             Task<string> reuseTask = session.RequestAsync<string>($"99:ITER_{iter}", TimeSpan.FromSeconds(5)).AsTask();
             await factory.Context.WriteAsciiLineAsync($"99:ACK_{iter}");
-            (await reuseTask).Should().Be($"99:ACK_{iter}");
+            (await reuseTask).ShouldBe($"99:ACK_{iter}");
         }
 
-        session.IsConnected.Should().BeTrue();
+        session.IsConnected.ShouldBeTrue();
     }
 
     [Theory]
@@ -129,28 +131,29 @@ public sealed class KableSessionTests
         await ReadTransmittedAsync(factory);
         clock.Advance(TimeSpan.FromSeconds(2));
 
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => timedOut.WaitAsync(TimeSpan.FromSeconds(5)));
-        session.IsConnected.Should().BeTrue();
+        await Should.ThrowAsync<DeviceTimeoutException>(() => timedOut.WaitAsync(TimeSpan.FromSeconds(5)));
+        session.IsConnected.ShouldBeTrue();
 
         Task<string> next = session.RequestAsync<string>("1:RECOVERED", TimeSpan.FromSeconds(5)).AsTask();
         await ReadTransmittedAsync(factory);
         await factory.Context.WriteAsciiLineAsync("1:OK");
-        (await next.WaitAsync(TimeSpan.FromSeconds(5))).Should().Be("1:OK");
-        session.IsConnected.Should().BeTrue();
+        (await next.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBe("1:OK");
+        session.IsConnected.ShouldBeTrue();
     }
 
     private static async Task ReadTransmittedAsync(TestMemoryConnectionFactory factory)
     {
         var read = await factory.Context.RemoteRead.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(read.Buffer.IsEmpty);
+        read.Buffer.IsEmpty.ShouldBeFalse();
         factory.Context.RemoteRead.AdvanceTo(read.Buffer.End);
     }
 
     private static async Task WaitUntilDisconnectedAsync(KableSession<string> session)
     {
-        for (int i = 0; i < 50 && session.IsConnected; i++)
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        while (session.IsConnected && !cts.IsCancellationRequested)
         {
-            await Task.Delay(10);
+            await Task.Yield();
         }
     }
 

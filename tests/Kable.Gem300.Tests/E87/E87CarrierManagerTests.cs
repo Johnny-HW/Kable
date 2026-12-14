@@ -3,7 +3,8 @@ namespace Kable.Gem300.Tests.E87;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem.Models;
@@ -15,6 +16,7 @@ using Kable.Hsms.Secs2;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E87CarrierManagerTests
 {
     private static async Task<SecsItem> SendS3F17Async(
@@ -41,7 +43,7 @@ public sealed class E87CarrierManagerTests
         await engine.Router.DispatchAsync(
             transport,
             HsmsMessage.CreateData(1, 3, 17, replyExpected: true, systemBytes: 10, body));
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         return reply.Body!;
     }
 
@@ -62,7 +64,7 @@ public sealed class E87CarrierManagerTests
         await engine.Router.DispatchAsync(
             transport,
             HsmsMessage.CreateData(1, 3, 25, replyExpected: true, systemBytes: 11, body));
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         return reply.Body!;
     }
 
@@ -91,8 +93,8 @@ public sealed class E87CarrierManagerTests
         cms.RegisterLoadPort(1);
 
         E87CarrierStateMachine carrier = await cms.CarrierArrivedAsync(1, "CARR01", [E87SlotState.CorrectlyOccupied, E87SlotState.Empty]);
-        carrier.IdStatus.Should().Be(expectedIdStatus);
-        carrier.SlotMapStatus.Should().Be(expectedSlotMapStatus);
+        carrier.IdStatus.ShouldBe(expectedIdStatus);
+        carrier.SlotMapStatus.ShouldBe(expectedSlotMapStatus);
     }
 
     [Theory]
@@ -114,7 +116,7 @@ public sealed class E87CarrierManagerTests
         cms.RegisterLoadPort(1);
 
         SecsItem ack = await SendS3F17Async(engine, transport, action, carrierId, portId);
-        ((E87Caack)ack[0].GetU1()).Should().Be(expectedCaack);
+        ((E87Caack)ack[0].GetU1()).ShouldBe(expectedCaack);
     }
 
     [Theory]
@@ -141,7 +143,7 @@ public sealed class E87CarrierManagerTests
             ? await SendS3F25Async(engine, transport, action, portId)
             : await SendS3F25Async(engine, transport, action, portId, ("ACCESSMODE", SecsItem.A(modeText)));
 
-        ((E87Caack)ack[0].GetU1()).Should().Be(expectedCaack);
+        ((E87Caack)ack[0].GetU1()).ShouldBe(expectedCaack);
     }
 
     [Fact]
@@ -179,18 +181,18 @@ public sealed class E87CarrierManagerTests
         E87LoadPortStateMachine port = cms.RegisterLoadPort(1);
 
         // Bind -> CancelBind -> Re-Bind -> Arrival -> Proceed -> Release -> Remove
-        (await SendS3F17Async(engine, transport, "Bind", "CARR01", 1))[0].GetU1().Should().Be(0);
-        (await SendS3F17Async(engine, transport, "CancelBind", "CARR01", 1))[0].GetU1().Should().Be(0);
-        (await SendS3F17Async(engine, transport, "Bind", "CARR01", 1))[0].GetU1().Should().Be(0);
+        (await SendS3F17Async(engine, transport, "Bind", "CARR01", 1))[0].GetU1().ShouldBe((byte)0);
+        (await SendS3F17Async(engine, transport, "CancelBind", "CARR01", 1))[0].GetU1().ShouldBe((byte)0);
+        (await SendS3F17Async(engine, transport, "Bind", "CARR01", 1))[0].GetU1().ShouldBe((byte)0);
 
         E87CarrierStateMachine carrier = await cms.CarrierArrivedAsync(1, "CARR01", [E87SlotState.CorrectlyOccupied, E87SlotState.Empty]);
-        port.TransferState.Should().Be(E87TransferState.TransferBlocked);
+        port.TransferState.ShouldBe(E87TransferState.TransferBlocked);
 
         // Host verifies ID & SlotMap via S3F17 ProceedWithCarrier (AutoProceedOnIdVerified = true)
         SecsItem proceedAck = await SendS3F17Async(engine, transport, "ProceedWithCarrier", "CARR01", 1);
-        proceedAck[0].GetU1().Should().Be(0);
-        carrier.IdStatus.Should().Be(E87CarrierIdStatus.IdVerificationOk);
-        carrier.SlotMapStatus.Should().Be(E87SlotMapStatus.SlotMapVerificationOk);
+        proceedAck[0].GetU1().ShouldBe((byte)0);
+        carrier.IdStatus.ShouldBe(E87CarrierIdStatus.IdVerificationOk);
+        carrier.SlotMapStatus.ShouldBe(E87SlotMapStatus.SlotMapVerificationOk);
 
         // Query Carrier via E39 S14F1
         SecsItem s14f1 = SecsItem.L(
@@ -200,23 +202,23 @@ public sealed class E87CarrierManagerTests
             SecsItem.L(),
             SecsItem.L(SecsItem.A("CarrierIDStatus"), SecsItem.A("SlotMapStatus")));
         await engine.Router.DispatchAsync(transport, HsmsMessage.CreateData(1, 14, 1, replyExpected: true, systemBytes: 20, s14f1));
-        transport.Replies.TryDequeue(out var s14f2).Should().BeTrue();
-        s14f2.Body![0][0][1][0][1].GetU1().Should().Be((byte)E87CarrierIdStatus.IdVerificationOk);
-        s14f2.Body![0][0][1][1][1].GetU1().Should().Be((byte)E87SlotMapStatus.SlotMapVerificationOk);
+        transport.Replies.TryDequeue(out var s14f2).ShouldBeTrue();
+        s14f2.Body![0][0][1][0][1].GetU1().ShouldBe((byte)E87CarrierIdStatus.IdVerificationOk);
+        s14f2.Body![0][0][1][1][1].GetU1().ShouldBe((byte)E87SlotMapStatus.SlotMapVerificationOk);
 
         // Start & Complete access, then CarrierRelease -> ReadyToUnload -> CarrierRemoved -> ReadyToLoad
-        carrier.TryStartAccess().Should().BeTrue();
-        (await SendS3F17Async(engine, transport, "CarrierRelease", "CARR01", 1))[0].GetU1().Should().Be((byte)E87Caack.CannotPerformNow);
+        carrier.TryStartAccess().ShouldBeTrue();
+        (await SendS3F17Async(engine, transport, "CarrierRelease", "CARR01", 1))[0].GetU1().ShouldBe((byte)E87Caack.CannotPerformNow);
 
-        carrier.TryCompleteAccess().Should().BeTrue();
-        (await SendS3F17Async(engine, transport, "CarrierRelease", "CARR01", 1))[0].GetU1().Should().Be(0);
-        port.TransferState.Should().Be(E87TransferState.ReadyToUnload);
+        carrier.TryCompleteAccess().ShouldBeTrue();
+        (await SendS3F17Async(engine, transport, "CarrierRelease", "CARR01", 1))[0].GetU1().ShouldBe((byte)0);
+        port.TransferState.ShouldBe(E87TransferState.ReadyToUnload);
 
-        (await cms.CarrierRemovedAsync(1)).Should().BeTrue();
-        port.TransferState.Should().Be(E87TransferState.ReadyToLoad);
-        oss.Store.TryGet("Carrier", "CARR01", out _).Should().BeFalse();
+        (await cms.CarrierRemovedAsync(1)).ShouldBeTrue();
+        port.TransferState.ShouldBe(E87TransferState.ReadyToLoad);
+        oss.Store.TryGet("Carrier", "CARR01", out _).ShouldBeFalse();
 
-        transport.SentPrimaries.Should().Contain(p => p.Stream == 6 && p.Function == 11);
+        transport.SentPrimaries.ShouldContain(p => p.Stream == 6 && p.Function == 11);
     }
 
     [Fact]
@@ -233,11 +235,11 @@ public sealed class E87CarrierManagerTests
         E87CarrierManager cms = sp.GetRequiredService<E87CarrierManager>();
         IGemEngine engine = sp.GetRequiredService<IGemEngine>();
 
-        cms.Options.BypassCarrierIdVerification.Should().BeTrue();
+        cms.Options.BypassCarrierIdVerification.ShouldBeTrue();
         cms.RegisterLoadPort(1);
         await engine.Router.DispatchAsync(transport, HsmsMessage.CreateData(1, 14, 5, replyExpected: true, systemBytes: 30, SecsItem.L()));
-        transport.Replies.TryDequeue(out var f6).Should().BeTrue();
-        f6.Body![0].Items.Should().Contain(x => x.GetString() == "LoadPort");
-        oss.Store.TryGet("LoadPort", "1", out _).Should().BeTrue();
+        transport.Replies.TryDequeue(out var f6).ShouldBeTrue();
+        f6.Body![0].Items.ShouldContain(x => x.GetString() == "LoadPort");
+        oss.Store.TryGet("LoadPort", "1", out _).ShouldBeTrue();
     }
 }

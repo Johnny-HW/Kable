@@ -6,14 +6,16 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Builder;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class KableServerTcpIntegrationTests
 {
     private sealed class EchoAsciiCodec : IProtocolCodec<string>
@@ -69,17 +71,17 @@ public sealed class KableServerTcpIntegrationTests
         await networkStream.FlushAsync();
 
         var (connId, text) = await messageTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        connId.Should().NotBeNullOrEmpty();
-        text.Should().Be("PING_TCP");
+        connId.ShouldNotBeNullOrEmpty();
+        text.ShouldBe("PING_TCP");
 
         await server.SendAsync(connId, "PONG_TCP");
 
         var buffer = new byte[256];
         int readBytes = await networkStream.ReadAsync(buffer);
         var reply = Encoding.UTF8.GetString(buffer, 0, readBytes);
-        reply.Should().Be("PONG_TCP\n");
+        reply.ShouldBe("PONG_TCP\n");
 
         await server.StopAsync(TimeSpan.FromSeconds(1));
-        server.IsRunning.Should().BeFalse();
+        server.IsRunning.ShouldBeFalse();
     }
 }

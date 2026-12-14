@@ -5,8 +5,11 @@ using Kable.Engine;
 using Kable.Observability;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class CidOwnershipTests
 {
     [Theory]
@@ -28,15 +31,15 @@ public sealed class CidOwnershipTests
 
         // The response callback reserves B before A reaches its finally, without sleeps.
         if (invalidResponseType)
-            await Assert.ThrowsAsync<InvalidCastException>(() => first);
+            await Should.ThrowAsync<InvalidCastException>(() => first);
         else
             await first.WaitAsync(TimeSpan.FromSeconds(5));
 
-        var second = Assert.IsAssignableFrom<Task<string>>(observer.Second);
+        var second = observer.Second.ShouldBeAssignableTo<Task<string>>().ShouldNotBeNull();
         await ReadTransmittedAsync(factory);
         await factory.Context.WriteAsciiLineAsync("100:RESP2");
-        Assert.Equal("100:RESP2", await second.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.True(session.IsConnected);
+        (await second.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBe("100:RESP2");
+        session.IsConnected.ShouldBeTrue();
     }
 
     [Fact]
@@ -49,19 +52,19 @@ public sealed class CidOwnershipTests
         var first = session.RequestAsync<string>("100:REQ1", TimeSpan.FromSeconds(5), cancellation.Token).AsTask();
         await ReadTransmittedAsync(factory);
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        await Should.ThrowAsync<OperationCanceledException>(() => first);
 
         var second = session.RequestAsync<string>("100:REQ2", TimeSpan.FromSeconds(5)).AsTask();
         await ReadTransmittedAsync(factory);
         await factory.Context.WriteAsciiLineAsync("100:RESP2");
-        Assert.Equal("100:RESP2", await second.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.True(session.IsConnected);
+        (await second.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBe("100:RESP2");
+        session.IsConnected.ShouldBeTrue();
     }
 
     private static async Task ReadTransmittedAsync(TestMemoryConnectionFactory factory)
     {
         var read = await factory.Context.RemoteRead.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(read.Buffer.IsEmpty);
+        read.Buffer.IsEmpty.ShouldBeFalse();
         factory.Context.RemoteRead.AdvanceTo(read.Buffer.End);
     }
 

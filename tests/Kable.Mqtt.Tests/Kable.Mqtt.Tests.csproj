@@ -2,24 +2,27 @@
 
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="MQTTnet" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="Shouldly" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kable.Core\Kable.Core.csproj" />
     <ProjectReference Include="..\..\src\Kable\Kable.csproj" />
     <ProjectReference Include="..\..\src\Kable.Mqtt\Kable.Mqtt.csproj" />
+    <ProjectReference Include="..\Kable.Testing.Common\Kable.Testing.Common.csproj" />
   </ItemGroup>
 
 </Project>

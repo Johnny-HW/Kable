@@ -1,11 +1,14 @@
 namespace Kable.SharedMemory.Tests.Transports;
 
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class TransportLifecycleTests
 {
     [Fact]
-    public async Task PeerDispose_ClosesInputAndConnectionToken()
+    public async Task PeerDispose_ClosesInput_AndConnectionToken()
     {
         string name = "peer_close_" + Guid.NewGuid().ToString("N");
         await using var server = SharedMemoryTransport.CreateServerEndpoint(name, 256);
@@ -13,15 +16,15 @@ public class TransportLifecycleTests
         Task closed = Task.Delay(Timeout.Infinite, client.ConnectionClosed);
         await server.DisposeAsync();
         var result = await client.Input.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(result.IsCompleted);
+        result.IsCompleted.ShouldBeTrue();
         client.Input.AdvanceTo(result.Buffer.End);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => closed.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Should.ThrowAsync<OperationCanceledException>(() => closed.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AbortOrDispose_UnblocksSaturatedOutputAndAllDisposers(bool abort)
+    public async Task AbortOrDispose_SaturatedOutput_UnblocksOutputAndAllDisposers(bool abort)
     {
         string name = "saturated_" + Guid.NewGuid().ToString("N");
         await using var server = SharedMemoryTransport.CreateServerEndpoint(name, 256);
@@ -29,7 +32,7 @@ public class TransportLifecycleTests
         byte[] payload = TransportTestSupport.Pattern(1048576);
         var send = client.Output.WriteAsync(payload).AsTask();
         var first = await server.Input.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(send.IsCompleted);
+        send.IsCompleted.ShouldBeFalse();
         if (abort) client.Abort("test cancellation under pressure");
         Task[] disposal = Enumerable.Range(0, 8)
             .Select(_ => Task.Run(async () => await client.DisposeAsync())).ToArray();
@@ -39,7 +42,7 @@ public class TransportLifecycleTests
     }
 
     [Fact]
-    public async Task ManyIdleEndpoints_CanAllResumeAndDispose()
+    public async Task ManyIdleEndpoints_ConcurrentTransfers_AllResumeAndDispose()
     {
         var endpoints = new List<SharedMemoryConnectionContext>();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -57,7 +60,7 @@ public class TransportLifecycleTests
                 var client = endpoints[2 * i + 1];
                 Task<byte[]> receive = TransportTestSupport.ReceiveAsync(server.Input, 1, timeout.Token);
                 await client.Output.WriteAsync(new byte[] { (byte)i }, timeout.Token);
-                Assert.Equal(new byte[] { (byte)i }, await receive);
+                (await receive).ShouldBe(new byte[] { (byte)i });
             }).ToArray();
             await Task.WhenAll(transfers);
         }

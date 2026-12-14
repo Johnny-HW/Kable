@@ -5,7 +5,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Models;
 using Kable.Gem.States;
@@ -19,6 +20,7 @@ using Kable.Gem300.Tracking;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class Gem300RealSocketSoakTests
 {
     [Theory]
@@ -66,44 +68,44 @@ public sealed class Gem300RealSocketSoakTests
                     await RealTcpGem300Rig.EnsureHostOnlineWithSpoolingAsync(rig.Gem, host);
 
                     byte rsda = await host.Gem.PurgeOrTransmitSpoolAsync(0);
-                    rsda.Should().Be(0);
+                    rsda.ShouldBe((byte)0);
                     await tracker.WaitForCountsAsync((int)nextSeq, expectedAlarms, TimeSpan.FromSeconds(15));
                     await rig.Gem.Spooling.WaitForTransmitIdleAsync().WaitAsync(TimeSpan.FromSeconds(15));
 
                     GemSpoolStats statsAfterFlush = await rig.SpoolStore.GetStatsAsync();
-                    statsAfterFlush.Count.Should().Be(0);
-                    statsAfterFlush.TotalDropped.Should().Be(0);
-                    rig.Gem.State.SpoolState.Should().Be(GemSpoolState.Inactive);
+                    statsAfterFlush.Count.ShouldBe(0);
+                    statsAfterFlush.TotalDropped.ShouldBe(0);
+                    rig.Gem.State.SpoolState.ShouldBe(GemSpoolState.Inactive);
                 }
             }
 
             await tracker.WaitForCountsAsync((int)nextSeq, expectedAlarms, TimeSpan.FromSeconds(15));
             (List<uint> receivedSeqs, List<bool> receivedAlarms) = tracker.Snapshot();
 
-            receivedSeqs.Count.Should().Be((int)nextSeq);
+            receivedSeqs.Count.ShouldBe((int)nextSeq);
             for (int i = 0; i < receivedSeqs.Count; i++)
             {
-                receivedSeqs[i].Should().Be((uint)(i + 1));
+                receivedSeqs[i].ShouldBe((uint)(i + 1));
             }
 
-            receivedAlarms.Count.Should().Be(expectedAlarms);
+            receivedAlarms.Count.ShouldBe(expectedAlarms);
             for (int i = 0; i < receivedAlarms.Count; i += 2)
             {
-                receivedAlarms[i].Should().BeTrue();
-                receivedAlarms[i + 1].Should().BeFalse();
+                receivedAlarms[i].ShouldBeTrue();
+                receivedAlarms[i + 1].ShouldBeFalse();
             }
 
             GemSpoolStats finalStats = await rig.SpoolStore.GetStatsAsync();
-            finalStats.Count.Should().Be(0);
-            finalStats.TotalEnqueued.Should().BeGreaterThan(0);
-            finalStats.TotalTransmitted.Should().Be(finalStats.TotalEnqueued);
-            finalStats.TotalDropped.Should().Be(0);
+            finalStats.Count.ShouldBe(0);
+            finalStats.TotalEnqueued.ShouldBeGreaterThan(0);
+            finalStats.TotalTransmitted.ShouldBe(finalStats.TotalEnqueued);
+            finalStats.TotalDropped.ShouldBe(0);
 
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
             long heapDelta = GC.GetTotalMemory(forceFullCollection: true) - baselineHeapBytes;
-            heapDelta.Should().BeLessThan(32L * 1024L * 1024L);
+            heapDelta.ShouldBeLessThan(32L * 1024L * 1024L);
         }
         finally
         {
@@ -138,29 +140,29 @@ public sealed class Gem300RealSocketSoakTests
             Materials: [new E40MaterialSpec(carrierId, [1])],
             Recipe: new E40RecipeSpec(E40RecipeMethod.RecipeOnly, "ETCH-300", new Dictionary<string, SecsItem>(StringComparer.Ordinal)),
             ProcessStart: false,
-            PauseEvents: []))).Succeeded.Should().BeTrue();
+            PauseEvents: []))).Succeeded.ShouldBeTrue();
 
         (await host.E40.CreateControlJobAsync(new E94ControlJobCreateRequest(
-            cjId, [carrierId], [pjId], E94StartMethod.HostStart, "DCP-300"))).Status.Succeeded.Should().BeTrue();
-        (await host.E40.SendControlJobCommandAsync((uint)(lotIndex + 1), cjId, E94ControlJobCommand.Start)).Succeeded.Should().BeTrue();
+            cjId, [carrierId], [pjId], E94StartMethod.HostStart, "DCP-300"))).Status.Succeeded.ShouldBeTrue();
+        (await host.E40.SendControlJobCommandAsync((uint)(lotIndex + 1), cjId, E94ControlJobCommand.Start)).Succeeded.ShouldBeTrue();
 
-        (await eq.E116.SetBusyAsync("ETCH-300", E116TaskType.Process)).Should().BeTrue();
+        (await eq.E116.SetBusyAsync("ETCH-300", E116TaskType.Process)).ShouldBeTrue();
         _ = await eq.E90.CreateSubstrateAsync(waferId, "LP1", lotId: lotId, sourceCarrierId: carrierId, sourceSlot: 1, destinationLocationId: "LP1");
-        (await eq.E90.TransferSubstrateAsync(waferId, "Align1")).Should().BeTrue();
-        (await eq.E90.TransferSubstrateAsync(waferId, "PM1")).Should().BeTrue();
+        (await eq.E90.TransferSubstrateAsync(waferId, "Align1")).ShouldBeTrue();
+        (await eq.E90.TransferSubstrateAsync(waferId, "PM1")).ShouldBeTrue();
 
-        (await eq.E157.BeginSetupAsync("ETCH-300")).Should().BeTrue();
-        (await eq.E157.MarkReadyAsync()).Should().BeTrue();
-        (await eq.E157.StartProcessAsync()).Should().BeTrue();
-        (await eq.E157.StartStepAsync(1, "STEP-1", "MainEtch")).Should().BeTrue();
-        (await eq.E90.StartProcessingAsync(waferId, "ETCH-300")).Should().BeTrue();
+        (await eq.E157.BeginSetupAsync("ETCH-300")).ShouldBeTrue();
+        (await eq.E157.MarkReadyAsync()).ShouldBeTrue();
+        (await eq.E157.StartProcessAsync()).ShouldBeTrue();
+        (await eq.E157.StartStepAsync(1, "STEP-1", "MainEtch")).ShouldBeTrue();
+        (await eq.E90.StartProcessingAsync(waferId, "ETCH-300")).ShouldBeTrue();
 
         int halfEvents = soakEventsPerLot / 2;
         for (int i = 0; i < halfEvents; i++)
         {
             nextSeq++;
             var dvid = new Dictionary<GemId, SecsItem> { [RealTcpGem300Rig.SoakSeqDvid] = SecsItem.U4(nextSeq) };
-            (await eq.Gem.TriggerEventAsync(RealTcpGem300Rig.SoakStepCeid, dvid)).Should().BeTrue();
+            (await eq.Gem.TriggerEventAsync(RealTcpGem300Rig.SoakStepCeid, dvid)).ShouldBeTrue();
         }
 
         if (forceDrop)
@@ -175,36 +177,36 @@ public sealed class Gem300RealSocketSoakTests
         {
             nextSeq++;
             var dvid = new Dictionary<GemId, SecsItem> { [RealTcpGem300Rig.SoakSeqDvid] = SecsItem.U4(nextSeq) };
-            (await eq.Gem.TriggerEventAsync(RealTcpGem300Rig.SoakStepCeid, dvid)).Should().BeTrue();
+            (await eq.Gem.TriggerEventAsync(RealTcpGem300Rig.SoakStepCeid, dvid)).ShouldBeTrue();
         }
 
-        (await eq.Gem.SetAlarmAsync(RealTcpGem300Rig.ChamberAlarmId)).Should().BeTrue();
-        (await eq.Gem.ClearAlarmAsync(RealTcpGem300Rig.ChamberAlarmId)).Should().BeTrue();
+        (await eq.Gem.SetAlarmAsync(RealTcpGem300Rig.ChamberAlarmId)).ShouldBeTrue();
+        (await eq.Gem.ClearAlarmAsync(RealTcpGem300Rig.ChamberAlarmId)).ShouldBeTrue();
 
-        (await eq.E157.CompleteStepAsync()).Should().BeTrue();
-        (await eq.E157.CompleteProcessAsync()).Should().BeTrue();
-        (await eq.E90.CompleteProcessingAsync(waferId, E90SubstrateProcessingState.Processed)).Should().BeTrue();
-        (await eq.E90.TransferSubstrateAsync(waferId, "LP1")).Should().BeTrue();
-        (await eq.E116.SetIdleAsync()).Should().BeTrue();
-        (await eq.E40.CompleteProcessAsync(pjId)).Should().BeTrue();
+        (await eq.E157.CompleteStepAsync()).ShouldBeTrue();
+        (await eq.E157.CompleteProcessAsync()).ShouldBeTrue();
+        (await eq.E90.CompleteProcessingAsync(waferId, E90SubstrateProcessingState.Processed)).ShouldBeTrue();
+        (await eq.E90.TransferSubstrateAsync(waferId, "LP1")).ShouldBeTrue();
+        (await eq.E116.SetIdleAsync()).ShouldBeTrue();
+        (await eq.E40.CompleteProcessAsync(pjId)).ShouldBeTrue();
 
         if (forceDrop)
         {
-            eq.Gem.State.SpoolState.Should().Be(GemSpoolState.Active);
-            File.Exists(rig.WalPath).Should().BeTrue();
-            new FileInfo(rig.WalPath).Length.Should().BeGreaterThan(0);
+            eq.Gem.State.SpoolState.ShouldBe(GemSpoolState.Active);
+            File.Exists(rig.WalPath).ShouldBeTrue();
+            new FileInfo(rig.WalPath).Length.ShouldBeGreaterThan(0);
 
             GemSpoolStats stats = await rig.SpoolStore.GetStatsAsync();
-            stats.Count.Should().BeGreaterThanOrEqualTo(soakEventsPerLot - halfEvents + 2);
+            stats.Count.ShouldBeGreaterThanOrEqualTo(soakEventsPerLot - halfEvents + 2);
         }
         else
         {
-            (await host.E87.CarrierReleaseAsync((uint)(lotIndex + 1), carrierId, 1)).Succeeded.Should().BeTrue();
-            (await host.E40.DequeueProcessJobsAsync((uint)(lotIndex + 1), [pjId])).Succeeded.Should().BeTrue();
+            (await host.E87.CarrierReleaseAsync((uint)(lotIndex + 1), carrierId, 1)).Succeeded.ShouldBeTrue();
+            (await host.E40.DequeueProcessJobsAsync((uint)(lotIndex + 1), [pjId])).Succeeded.ShouldBeTrue();
         }
 
-        (await eq.E87.CarrierRemovedAsync(1)).Should().BeTrue();
-        (await eq.E90.RemoveSubstrateAsync(waferId)).Should().BeTrue();
+        (await eq.E87.CarrierRemovedAsync(1)).ShouldBeTrue();
+        (await eq.E90.RemoveSubstrateAsync(waferId)).ShouldBeTrue();
         _ = eq.E94.DeleteControlJob(cjId, out _);
         return nextSeq;
     }

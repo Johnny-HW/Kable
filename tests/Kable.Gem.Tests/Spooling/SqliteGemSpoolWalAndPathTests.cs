@@ -4,32 +4,31 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
+using Common.Testing.IO;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Spooling;
 using Microsoft.Data.Sqlite;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
 {
-    private readonly string _tempDir;
+    private readonly TempDirectoryScope _tempScope = new("kable-gem-wal-tests");
     private readonly string _dbPath;
 
     public SqliteGemSpoolWalAndPathTests()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), "kable-gem-wal-tests", Guid.NewGuid().ToString("N"));
-        _dbPath = Path.Combine(_tempDir, "spool.db");
+        _dbPath = _tempScope.GetPath("spool.db");
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Directory.Exists(_tempDir))
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-
-        return Task.CompletedTask;
+        _tempScope.Dispose();
+        return ValueTask.CompletedTask;
     }
 
     [Theory]
@@ -48,12 +47,12 @@ public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
         for (int i = 0; i < 16; i++)
         {
             payload[0] = (byte)i;
-            Assert.True(await store.EnqueueAsync(6, 11, payload));
+            (await store.EnqueueAsync(6, 11, payload)).ShouldBeTrue();
         }
 
         string walPath = _dbPath + "-wal";
-        Assert.True(File.Exists(walPath));
-        Assert.True(new FileInfo(walPath).Length > 0);
+        File.Exists(walPath).ShouldBeTrue();
+        (new FileInfo(walPath).Length > 0).ShouldBeTrue();
 
         if (usePurge)
         {
@@ -62,12 +61,12 @@ public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
         else
         {
             var batch = await store.PeekBatchAsync(100);
-            Assert.Equal(16, batch.Count);
+            batch.Count.ShouldBe(16);
             await store.DeleteUpToAsync(batch[^1].SequenceId);
         }
 
-        Assert.Equal(0, (await store.GetStatsAsync()).Count);
-        Assert.Equal(0L, new FileInfo(walPath).Length);
+        ((await store.GetStatsAsync()).Count).ShouldBe(0);
+        (new FileInfo(walPath).Length).ShouldBe(0L);
     }
 
     [Theory]
@@ -77,7 +76,7 @@ public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
     public async Task JournalSizeLimit_AppliesConfiguredPragma(long expectedLimit)
     {
         await using var conn = new SqliteConnection(SqliteSpoolSql.BuildConnectionString(_dbPath));
-        Directory.CreateDirectory(_tempDir);
+        Directory.CreateDirectory(_tempScope.DirectoryPath);
         await conn.OpenAsync();
 
         await using (var store = new SqliteGemSpoolStore(
@@ -85,13 +84,13 @@ public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
             ownsConnection: false,
             journalSizeLimitBytes: expectedLimit))
         {
-            Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 1 }));
+            (await store.EnqueueAsync(6, 11, new byte[] { 1 })).ShouldBeTrue();
         }
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "PRAGMA journal_size_limit;";
         object? result = await cmd.ExecuteScalarAsync();
-        Assert.Equal(expectedLimit, Convert.ToInt64(result, CultureInfo.InvariantCulture));
+        (Convert.ToInt64(result, CultureInfo.InvariantCulture)).ShouldBe(expectedLimit);
     }
 
     [Fact]
@@ -103,9 +102,9 @@ public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
             SpoolJournalSizeLimitBytes = -1
         };
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.Validate());
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteGemSpoolStore(options));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteGemSpoolStore(_dbPath, journalSizeLimitBytes: -5));
+        Should.Throw<ArgumentOutOfRangeException>(() => options.Validate());
+        Should.Throw<ArgumentOutOfRangeException>(() => new SqliteGemSpoolStore(options));
+        Should.Throw<ArgumentOutOfRangeException>(() => new SqliteGemSpoolStore(_dbPath, journalSizeLimitBytes: -5));
     }
 
     [Theory]
@@ -127,14 +126,14 @@ public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
             return;
         }
 
-        ArgumentException ex = Assert.ThrowsAny<ArgumentException>(() => GemSpoolPathValidator.ValidateLocalPath(path));
+        ArgumentException ex = Should.Throw<ArgumentException>(() => GemSpoolPathValidator.ValidateLocalPath(path));
         if (!string.IsNullOrWhiteSpace(path))
         {
-            Assert.Contains("local filesystem path", ex.Message, StringComparison.OrdinalIgnoreCase);
-            Assert.ThrowsAny<ArgumentException>(() => new SqliteGemSpoolStore(path));
+            ex.Message.ShouldContain("local filesystem path", Case.Insensitive);
+            Should.Throw<ArgumentException>(() => new SqliteGemSpoolStore(path));
 
             var options = new GemOptions { SpoolDatabasePath = path };
-            Assert.ThrowsAny<ArgumentException>(() => options.Validate());
+            Should.Throw<ArgumentException>(() => options.Validate());
         }
     }
 
@@ -144,16 +143,16 @@ public sealed class SqliteGemSpoolWalAndPathTests : IAsyncLifetime
     [InlineData(DriveType.Network, false)]
     public void PathValidator_RejectsMappedNetworkDrives(DriveType driveType, bool expectedValid)
     {
-        string samplePath = Path.Combine(_tempDir, "mapped.db");
+        string samplePath = _tempScope.GetPath("mapped.db");
         if (expectedValid)
         {
             GemSpoolPathValidator.ValidateLocalPath(samplePath, _ => driveType);
         }
         else
         {
-            ArgumentException ex = Assert.Throws<ArgumentException>(
+            ArgumentException ex = Should.Throw<ArgumentException>(
                 () => GemSpoolPathValidator.ValidateLocalPath(samplePath, _ => driveType));
-            Assert.Contains("local filesystem path", ex.Message, StringComparison.OrdinalIgnoreCase);
+            ex.Message.ShouldContain("local filesystem path", Case.Insensitive);
         }
     }
 }

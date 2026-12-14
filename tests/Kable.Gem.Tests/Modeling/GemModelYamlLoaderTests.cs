@@ -4,11 +4,15 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using Common.Testing.IO;
 using Kable.Gem.Dialects;
 using Kable.Gem.Modeling;
 using Kable.Gem.Models;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemModelYamlLoaderTests
 {
     public static TheoryData<string, GemModelProfile, GemIdFormat, GemClockFormat, bool, bool, bool, bool> ProfileAndDialectMatrix()
@@ -78,17 +82,17 @@ public sealed class GemModelYamlLoaderTests
         GemModelDocument doc = GemModelYamlLoader.Load(yaml);
         GemDialectOptions dialect = doc.ResolveDialect();
 
-        Assert.Equal(expectedProfile, doc.Profile);
-        Assert.Equal(expectedIdFormat, dialect.IdFormat);
-        Assert.Equal(expectedClockFormat, dialect.ClockFormat);
-        Assert.Equal(expectedEnhancedCmd, dialect.EnableEnhancedRemoteCommands);
-        Assert.Equal(expectedFormattedRecipes, dialect.EnableFormattedRecipes);
-        Assert.Equal(expectedS6F11Reply, dialect.S6F11RequireReply);
-        Assert.Equal(expectedStrictDeviceId, dialect.StrictDeviceIdValidation);
+        doc.Profile.ShouldBe(expectedProfile);
+        dialect.IdFormat.ShouldBe(expectedIdFormat);
+        dialect.ClockFormat.ShouldBe(expectedClockFormat);
+        dialect.EnableEnhancedRemoteCommands.ShouldBe(expectedEnhancedCmd);
+        dialect.EnableFormattedRecipes.ShouldBe(expectedFormattedRecipes);
+        dialect.S6F11RequireReply.ShouldBe(expectedS6F11Reply);
+        dialect.StrictDeviceIdValidation.ShouldBe(expectedStrictDeviceId);
 
         GemModelValidationResult validation = GemModelValidator.Validate(doc);
-        Assert.True(validation.IsValid);
-        Assert.Empty(validation.Diagnostics);
+        validation.IsValid.ShouldBeTrue();
+        validation.Diagnostics.ShouldBeEmpty();
     }
 
     [Fact]
@@ -155,32 +159,25 @@ public sealed class GemModelYamlLoaderTests
 
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(yaml));
         GemModelDocument fromStream = GemModelYamlLoader.Load(stream);
-        Assert.True(stream.CanRead);
+        stream.CanRead.ShouldBeTrue();
 
-        string tempPath = Path.Combine(Path.GetTempPath(), $"kable-gem-model-{Guid.NewGuid():N}.yaml");
-        try
+        using var tempScope = new TempDirectoryScope("kable-gem-model");
+        string tempPath = tempScope.GetPath("model.yaml");
         {
             await File.WriteAllTextAsync(tempPath, yaml);
             GemModelDocument fromFile = GemModelYamlLoader.LoadFromFile(tempPath);
             GemModelDocument fromFileAsync = await GemModelYamlLoader.LoadFromFileAsync(tempPath);
 
-            Assert.Equal(GemReportDefinitionPolicy.Merge, fromReader.ResolveDialect().ReportDefinitionPolicy);
-            Assert.Single(fromStream.Reports);
-            Assert.Equal<GemId>([70001u, 70002u], fromStream.Reports[0].VariableIds);
-            Assert.Single(fromFile.EventLinks);
-            Assert.Equal(new GemId(71001), fromFile.Roles[GemSemanticRoles.E87.CarrierArrived]);
-            Assert.NotNull(fromFileAsync.Gem300);
-            Assert.Single(fromFileAsync.Gem300!.ObjectTypes);
-            Assert.Single(fromFileAsync.Gem300.LoadPorts);
-            Assert.Single(fromFileAsync.Gem300.ProcessModules);
-            Assert.True(GemModelValidator.Validate(fromFileAsync).IsValid);
-        }
-        finally
-        {
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
+            fromReader.ResolveDialect().ReportDefinitionPolicy.ShouldBe(GemReportDefinitionPolicy.Merge);
+            fromStream.Reports.ShouldHaveSingleItem();
+            fromStream.Reports[0].VariableIds.ShouldBe(new GemId[] { 70001u, 70002u });
+            fromFile.EventLinks.ShouldHaveSingleItem();
+            fromFile.Roles[GemSemanticRoles.E87.CarrierArrived].ShouldBe(new GemId(71001));
+            fromFileAsync.Gem300.ShouldNotBeNull();
+            fromFileAsync.Gem300!.ObjectTypes.ShouldHaveSingleItem();
+            fromFileAsync.Gem300.LoadPorts.ShouldHaveSingleItem();
+            fromFileAsync.Gem300.ProcessModules.ShouldHaveSingleItem();
+            GemModelValidator.Validate(fromFileAsync).IsValid.ShouldBeTrue();
         }
     }
 
@@ -194,6 +191,6 @@ public sealed class GemModelYamlLoaderTests
     [InlineData("ecids:\n  - id: 1\n    name: BadVal\n    format: U2\n    default: 70000")]
     public void Load_ThrowsFormatExceptionOnInvalidYamlOrSchema(string invalidYaml)
     {
-        Assert.Throws<FormatException>(() => GemModelYamlLoader.Load(invalidYaml));
+        Should.Throw<FormatException>(() => GemModelYamlLoader.Load(invalidYaml));
     }
 }

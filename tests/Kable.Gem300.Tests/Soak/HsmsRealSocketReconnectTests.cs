@@ -4,7 +4,8 @@ using System;
 using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Engine;
 using Kable.Gem300.Tests.Acceptance;
 using Kable.Hsms;
@@ -14,6 +15,7 @@ using Kable.Hsms.Secs2;
 using Kable.Transports;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HsmsRealSocketReconnectTests
 {
     [Theory]
@@ -83,15 +85,15 @@ public sealed class HsmsRealSocketReconnectTests
             client.ProtocolError += (_, e) => clientErrors.Enqueue(e);
 
             await client.ConnectAsync();
-            client.IsSelected.Should().BeTrue();
+            client.IsSelected.ShouldBeTrue();
 
             await client.LinktestAsync();
 
             HsmsMessage? s1f2 = await client.SendPrimaryAsync(1, 1, body: null, replyExpected: true);
-            s1f2.Should().NotBeNull();
+            s1f2.ShouldNotBeNull();
             SecsItem? body = s1f2!.DecodeBody();
-            body.Should().NotBeNull();
-            body![0].GetString().Should().Be("SOAK-HSMS");
+            body.ShouldNotBeNull();
+            body![0].GetString().ShouldBe("SOAK-HSMS");
 
             if (i % 3 == 0)
             {
@@ -109,13 +111,13 @@ public sealed class HsmsRealSocketReconnectTests
             }
 
             await Gem300AcceptancePair.WaitUntilAsync(() => server.ActiveSessionCount == 0, TimeSpan.FromSeconds(5));
-            clientErrors.Should().BeEmpty();
+            clientErrors.ShouldBeEmpty();
         }
 
-        Volatile.Read(ref selectedCount).Should().Be(cycles);
-        Volatile.Read(ref disconnectedCount).Should().Be(cycles);
-        server.ActiveSessionCount.Should().Be(0);
-        serverErrors.Should().BeEmpty();
+        Volatile.Read(ref selectedCount).ShouldBe(cycles);
+        Volatile.Read(ref disconnectedCount).ShouldBe(cycles);
+        server.ActiveSessionCount.ShouldBe(0);
+        serverErrors.ShouldBeEmpty();
 
         await server.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
     }

@@ -7,11 +7,14 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Observability;
 using Kable.S7.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class S7CpuAndConcurrencyTests
 {
     [Theory]
@@ -21,7 +24,7 @@ public sealed class S7CpuAndConcurrencyTests
     [InlineData(S7CpuType.S7_1500, 0, 1, S7ConnectionType.Pg, null, null, (ushort)0x0100, (ushort)0x0101, (ushort)960)]
     [InlineData(S7CpuType.S7_200Smart, 0, 0, S7ConnectionType.Basic, (ushort)0x1000, (ushort)0x1001, (ushort)0x1000, (ushort)0x1001, (ushort)240)]
     [InlineData(S7CpuType.Logo8, 0, 0, S7ConnectionType.Basic, (ushort)0x0200, (ushort)0x0200, (ushort)0x0200, (ushort)0x0200, (ushort)240)]
-    public async Task ForCpu_ConfiguresExpectedRackSlotTsapAndConnects(
+    public async Task ForCpu_AllCpuFamilies_ConfiguresExpectedRackSlotTsapAndConnects(
         S7CpuType cpu,
         int expectedRack,
         int expectedSlot,
@@ -35,48 +38,48 @@ public sealed class S7CpuAndConcurrencyTests
         await using var server = new MockS7Server { ServerMaxPduSize = 1024 };
         var options = S7Options.ForCpu(cpu, "127.0.0.1", port: server.Port);
 
-        Assert.Equal("127.0.0.1", options.Host);
-        Assert.Equal(server.Port, options.Port);
-        Assert.Equal(expectedRack, options.Rack);
-        Assert.Equal(expectedSlot, options.Slot);
-        Assert.Equal(expectedConnType, options.ConnectionType);
-        Assert.Equal(expectedLocalTsapOption, options.LocalTsap);
-        Assert.Equal(expectedRemoteTsapOption, options.RemoteTsap);
-        Assert.Equal(expectedPduSize, options.PduSize);
+        options.Host.ShouldBe("127.0.0.1");
+        options.Port.ShouldBe(server.Port);
+        options.Rack.ShouldBe(expectedRack);
+        options.Slot.ShouldBe(expectedSlot);
+        options.ConnectionType.ShouldBe(expectedConnType);
+        options.LocalTsap.ShouldBe(expectedLocalTsapOption);
+        options.RemoteTsap.ShouldBe(expectedRemoteTsapOption);
+        options.PduSize.ShouldBe(expectedPduSize);
 
         await using var client = new S7Client(options);
         await client.ConnectAsync();
 
-        Assert.Equal(expectedWireLocalTsap, server.LastLocalTsap);
-        Assert.Equal(expectedWireRemoteTsap, server.LastRemoteTsap);
-        Assert.Equal(expectedPduSize, client.NegotiatedPduSize);
+        server.LastLocalTsap.ShouldBe(expectedWireLocalTsap);
+        server.LastRemoteTsap.ShouldBe(expectedWireRemoteTsap);
+        client.NegotiatedPduSize.ShouldBe(expectedPduSize);
     }
 
     [Fact]
     public void ForCpu_InvalidArguments_ThrowExpectedExceptions()
     {
-        Assert.Throws<ArgumentException>(() => S7Options.ForCpu(S7CpuType.S7_1500, " "));
-        Assert.Throws<ArgumentOutOfRangeException>(() => S7Options.ForCpu((S7CpuType)999, "127.0.0.1"));
+        Should.Throw<ArgumentException>(() => S7Options.ForCpu(S7CpuType.S7_1500, " "));
+        Should.Throw<ArgumentOutOfRangeException>(() => S7Options.ForCpu((S7CpuType)999, "127.0.0.1"));
     }
 
     [Fact]
-    public async Task MaxAmqCalling_EnforcesSemaphoreConcurrencyGateAcrossRequests()
+    public async Task MaxAmqCalling_ConcurrentRequests_EnforcesSemaphoreConcurrencyGate()
     {
         var session = new ConcurrentTrackingS7Session(negotiatedMaxAmqCalling: 2);
         await using var client = new S7Client(session, new S7Options { MaxAmqCalling = 8 });
         await client.ConnectAsync();
 
-        Assert.Equal((ushort)2, client.NegotiatedMaxAmqCalling);
+        client.NegotiatedMaxAmqCalling.ShouldBe((ushort)2);
 
         Task<byte[]>[] tasks = Enumerable.Range(0, 8)
             .Select(i => client.ReadBytesAsync(S7Area.DataBlock, 1, i * 2, 2))
             .ToArray();
 
         byte[][] results = await Task.WhenAll(tasks);
-        Assert.Equal(8, results.Length);
-        Assert.Equal(8, session.TotalReadRequests);
-        Assert.InRange(session.MaxObservedConcurrentReads, 1, 2);
-        Assert.Equal(2, session.MaxObservedConcurrentReads);
+        results.Length.ShouldBe(8);
+        session.TotalReadRequests.ShouldBe(8);
+        session.MaxObservedConcurrentReads.ShouldBeInRange(1, 2);
+        session.MaxObservedConcurrentReads.ShouldBe(2);
     }
 
     [Fact]
@@ -86,14 +89,14 @@ public sealed class S7CpuAndConcurrencyTests
         await using var client = new S7Client(session, new S7Options { MaxAmqCalling = 4 });
         await client.ConnectAsync();
 
-        Assert.Equal((ushort)1, client.NegotiatedMaxAmqCalling);
+        client.NegotiatedMaxAmqCalling.ShouldBe((ushort)1);
 
         Task<byte[]>[] tasks = Enumerable.Range(0, 4)
             .Select(i => client.ReadBytesAsync(S7Area.DataBlock, 1, i, 1))
             .ToArray();
 
         await Task.WhenAll(tasks);
-        Assert.Equal(1, session.MaxObservedConcurrentReads);
+        session.MaxObservedConcurrentReads.ShouldBe(1);
     }
 
     private sealed class ConcurrentTrackingS7Session : IDeviceSession<S7Frame>

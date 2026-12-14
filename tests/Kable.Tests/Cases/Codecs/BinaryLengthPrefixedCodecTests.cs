@@ -3,11 +3,13 @@ namespace Kable.Tests.Cases.Codecs;
 using System;
 using System.Buffers;
 using System.Text;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Exceptions;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class BinaryLengthPrefixedCodecTests
 {
     [Fact]
@@ -19,9 +21,9 @@ public sealed class BinaryLengthPrefixedCodecTests
 
         bool result = codec.TryDecode(ref seq, out var msg);
 
-        result.Should().BeFalse();
-        msg.Length.Should().Be(0);
-        seq.Length.Should().Be(2);
+        result.ShouldBeFalse();
+        msg.Length.ShouldBe(0);
+        seq.Length.ShouldBe(2);
     }
 
     [Fact]
@@ -35,9 +37,9 @@ public sealed class BinaryLengthPrefixedCodecTests
 
         bool result = codec.TryDecode(ref seq, out var msg);
 
-        result.Should().BeFalse();
-        msg.Length.Should().Be(0);
-        seq.Length.Should().Be(8);
+        result.ShouldBeFalse();
+        msg.Length.ShouldBe(0);
+        seq.Length.ShouldBe(8);
     }
 
     [Fact]
@@ -53,9 +55,9 @@ public sealed class BinaryLengthPrefixedCodecTests
 
         bool result = codec.TryDecode(ref seq, out var msg);
 
-        result.Should().BeTrue();
-        Encoding.UTF8.GetString(msg.Span).Should().Be("MODBUS_PACKET_DATA");
-        seq.Length.Should().Be(0);
+        result.ShouldBeTrue();
+        Encoding.UTF8.GetString(msg.Span).ShouldBe("MODBUS_PACKET_DATA");
+        seq.Length.ShouldBe(0);
     }
 
     [Fact]
@@ -73,9 +75,9 @@ public sealed class BinaryLengthPrefixedCodecTests
 
         bool result = codec.TryDecode(ref seq, out var msg);
 
-        result.Should().BeTrue();
-        Encoding.UTF8.GetString(msg.Span).Should().Be("SENSOR_PAYLOAD");
-        seq.Length.Should().Be(0);
+        result.ShouldBeTrue();
+        Encoding.UTF8.GetString(msg.Span).ShouldBe("SENSOR_PAYLOAD");
+        seq.Length.ShouldBe(0);
     }
 
     [Fact]
@@ -88,8 +90,8 @@ public sealed class BinaryLengthPrefixedCodecTests
 
         Action act = () => codec.TryDecode(ref seq, out _);
 
-        act.Should().Throw<ProtocolViolationException>()
-           .WithMessage("*Frame size limit exceeded*");
+        var ex = Should.Throw<ProtocolViolationException>(act);
+        ex.Message.ShouldContain("Frame size limit exceeded");
     }
 
     [Fact]
@@ -102,9 +104,9 @@ public sealed class BinaryLengthPrefixedCodecTests
         codec.Encode(payload.AsMemory(), bufferWriter);
 
         byte[] written = bufferWriter.WrittenSpan.ToArray();
-        written.Length.Should().Be(4 + payload.Length);
+        written.Length.ShouldBe(4 + payload.Length);
         int decodedLength = BitConverter.ToInt32(written, 0);
-        decodedLength.Should().Be(payload.Length);
-        Encoding.ASCII.GetString(written, 4, payload.Length).Should().Be("COMMAND_DATA");
+        decodedLength.ShouldBe(payload.Length);
+        Encoding.ASCII.GetString(written, 4, payload.Length).ShouldBe("COMMAND_DATA");
     }
 }

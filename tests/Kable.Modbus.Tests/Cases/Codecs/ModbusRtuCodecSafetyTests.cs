@@ -2,11 +2,13 @@ namespace Kable.Tests.Cases.Codecs;
 
 using System;
 using System.Buffers;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core.Checksums;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ModbusRtuCodecSafetyTests
 {
     [Fact]
@@ -25,9 +27,9 @@ public class ModbusRtuCodecSafetyTests
         bool success = codec.TryDecode(ref seq, out var message);
 
         // Expected behavior: Must reject, not crash or stackalloc unbounded memory
-        success.Should().BeFalse();
-        message.IsEmpty.Should().BeTrue();
-        seq.Length.Should().Be(259); // Drops 1 byte to attempt resynchronization
+        success.ShouldBeFalse();
+        message.IsEmpty.ShouldBeTrue();
+        seq.Length.ShouldBe(259); // Drops 1 byte to attempt resynchronization
     }
 
     [Fact]
@@ -47,8 +49,8 @@ public class ModbusRtuCodecSafetyTests
         var seq = new ReadOnlySequence<byte>(raw);
         bool success = codec.TryDecode(ref seq, out var message);
 
-        success.Should().BeTrue();
-        message.Length.Should().Be(300);
-        seq.Length.Should().Be(0);
+        success.ShouldBeTrue();
+        message.Length.ShouldBe(300);
+        seq.Length.ShouldBe(0);
     }
 }

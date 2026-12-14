@@ -5,15 +5,18 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HsmsTimersAndRejectTests
 {
     [Fact]
-    public async Task T5ConnectSeparation_EnforcesMinimumDelayBetweenReconnects()
+    public async Task T5ConnectSeparation_RapidReconnect_EnforcesMinimumDelayBetweenReconnects()
     {
         var clock = new FakeTimeProvider();
         await using var server = new MockHsmsEndpoint();
@@ -31,16 +34,16 @@ public sealed class HsmsTimersAndRejectTests
 
         var reconnectTask = client.ConnectAsync();
         await Task.Delay(50);
-        Assert.False(reconnectTask.IsCompleted);
+        reconnectTask.IsCompleted.ShouldBeFalse();
 
         clock.Advance(TimeSpan.FromSeconds(9));
         await Task.Delay(50);
-        Assert.False(reconnectTask.IsCompleted);
+        reconnectTask.IsCompleted.ShouldBeFalse();
 
         clock.Advance(TimeSpan.FromSeconds(1));
         await reconnectTask;
-        Assert.True(client.IsConnected);
-        Assert.True(client.IsSelected);
+        client.IsConnected.ShouldBeTrue();
+        client.IsSelected.ShouldBeTrue();
     }
 
     [Fact]
@@ -62,17 +65,18 @@ public sealed class HsmsTimersAndRejectTests
         client.ProtocolError += (_, e) => errors.Enqueue(e);
 
         await client.ConnectAsync();
-        Assert.True(client.IsConnected);
-        Assert.False(client.IsSelected);
+        await Task.Delay(50);
+        client.IsConnected.ShouldBeTrue();
+        client.IsSelected.ShouldBeFalse();
 
         clock.Advance(TimeSpan.FromSeconds(9));
         await Task.Delay(50);
-        Assert.True(client.IsConnected);
+        client.IsConnected.ShouldBeTrue();
 
         clock.Advance(TimeSpan.FromSeconds(1));
         await WaitUntilAsync(() => !client.IsConnected);
-        Assert.False(client.IsConnected);
-        Assert.Contains(errors, e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7);
+        client.IsConnected.ShouldBeFalse();
+        errors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7);
     }
 
     [Fact]
@@ -95,12 +99,12 @@ public sealed class HsmsTimersAndRejectTests
         await WaitUntilAsync(() => server.SelectCount >= 1);
 
         clock.Advance(TimeSpan.FromSeconds(10));
-        await Assert.ThrowsAsync<HsmsException>(() => connectTask);
-        Assert.False(client.IsConnected);
+        await Should.ThrowAsync<HsmsException>(() => connectTask);
+        client.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task ActiveLinktestLoop_SendsPeriodicLinktestAndDisconnectsOnT6Timeout()
+    public async Task ActiveLinktestLoop_PeriodicRequests_SendsLinktestAndDisconnectsOnT6Timeout()
     {
         var clock = new FakeTimeProvider();
         await using var server = new MockHsmsEndpoint();
@@ -118,10 +122,11 @@ public sealed class HsmsTimersAndRejectTests
         client.ProtocolError += (_, e) => errors.Enqueue(e);
 
         await client.ConnectAsync();
+        await Task.Delay(50);
         clock.Advance(TimeSpan.FromSeconds(30));
         await WaitUntilAsync(() => server.ReceivedMessages.Any(m => m.Header.SType == HsmsSType.LinktestReq));
         await Task.Delay(50);
-        Assert.True(client.IsConnected);
+        client.IsConnected.ShouldBeTrue();
 
         server.SuppressLinktestResponse = true;
         clock.Advance(TimeSpan.FromSeconds(30));
@@ -129,8 +134,8 @@ public sealed class HsmsTimersAndRejectTests
 
         clock.Advance(TimeSpan.FromSeconds(5));
         await WaitUntilAsync(() => !client.IsConnected);
-        Assert.False(client.IsConnected);
-        Assert.Contains(errors, e => e.Kind == HsmsProtocolErrorKind.LinktestTimeout);
+        client.IsConnected.ShouldBeFalse();
+        errors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.LinktestTimeout);
     }
 
     [Fact]
@@ -151,6 +156,7 @@ public sealed class HsmsTimersAndRejectTests
         client.OnProtocolError = e => errors.Enqueue(e);
 
         await client.ConnectAsync();
+        await WaitUntilAsync(() => server.HasActiveClient);
 
         // DataMessage while not selected -> Reject.req reason 4
         await server.SendAsync(HsmsMessage.CreateData(5, 1, 1, true, 0x0000_00A1, SecsItem.A("HI")));
@@ -164,9 +170,9 @@ public sealed class HsmsTimersAndRejectTests
         await WaitUntilAsync(() => server.ReceivedMessages.Count(m => m.Header.SType == HsmsSType.RejectReq) >= 3);
 
         var rejects = server.ReceivedMessages.Where(m => m.Header.SType == HsmsSType.RejectReq).ToList();
-        Assert.Contains(rejects, r => r.Header.SystemBytes == 0xA1u && r.Header.RejectReason == 4);
-        Assert.Contains(rejects, r => r.Header.SystemBytes == 0xA2u && r.Header.RejectReason == 1);
-        Assert.Contains(rejects, r => r.Header.SystemBytes == 0xA3u && r.Header.RejectReason == 2);
+        rejects.ShouldContain(r => r.Header.SystemBytes == 0xA1u && r.Header.RejectReason == 4);
+        rejects.ShouldContain(r => r.Header.SystemBytes == 0xA2u && r.Header.RejectReason == 1);
+        rejects.ShouldContain(r => r.Header.SystemBytes == 0xA3u && r.Header.RejectReason == 2);
 
         // Select via incoming SelectReq and verify S9F3 helper
         await server.SendAsync(HsmsMessage.CreateSelectRequest(0x0000_00A4, 5));
@@ -178,10 +184,10 @@ public sealed class HsmsTimersAndRejectTests
             m.Header.SType == HsmsSType.DataMessage && m.Header.Stream == 9 && m.Header.Function == 3));
 
         var s9 = server.ReceivedMessages.Last(m => m.Header.Stream == 9 && m.Header.Function == 3);
-        Assert.Equal(HsmsHeader.HeaderSize, s9.DecodeBody()!.GetBytes().Length);
-        Assert.Contains(errors, e => e.Kind == HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected);
-        Assert.Contains(errors, e => e.Kind == HsmsProtocolErrorKind.UnknownSType);
-        Assert.Contains(errors, e => e.Kind == HsmsProtocolErrorKind.UnsupportedPType);
+        s9.DecodeBody()!.GetBytes().Length.ShouldBe(HsmsHeader.HeaderSize);
+        errors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected);
+        errors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.UnknownSType);
+        errors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.UnsupportedPType);
     }
 
     private static async Task WaitUntilAsync(Func<bool> predicate)

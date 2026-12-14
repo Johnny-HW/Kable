@@ -1,18 +1,23 @@
 using System;
 using System.Linq;
 using System.Text;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Observability;
 using Kable.UI.Avalonia.ViewModels;
+using Shouldly;
 using Xunit;
 
 namespace Kable.UI.Avalonia.Tests;
 
+[Trait(TestCategories.Category, TestCategories.UI)]
 public sealed class AvaloniaViewModelTests
 {
     [Fact]
     public void CommTerminal_RoutesAllTrafficKinds_AndLogsRawOnce()
     {
+        var clock = TestClock.Create();
         using var terminal = new CommTerminalViewModel();
         string? capturedTag = null;
         string? capturedVal = null;
@@ -25,30 +30,30 @@ public sealed class AvaloniaViewModelTests
         };
 
         terminal.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
+            clock.GetUtcNow().UtcDateTime, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
             "Chamber Temperature", Encoding.UTF8.GetBytes("Chamber Temperature: 24.8 °C"),
             "24.8", TimeSpan.FromMilliseconds(2), LogLevel.Information, "DEV1"));
 
         terminal.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Tx, TrafficKind.AperiodicCommand,
+            clock.AdvanceAndGetUtcNow(TimeSpan.FromMilliseconds(10)).UtcDateTime, PacketDirection.Tx, TrafficKind.AperiodicCommand,
             "SET_TEMP", Encoding.UTF8.GetBytes("TEMP=25.0"),
             "TEMP=25.0", TimeSpan.FromMilliseconds(1), LogLevel.Information, "DEV1"));
 
         terminal.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
+            clock.AdvanceAndGetUtcNow(TimeSpan.FromMilliseconds(10)).UtcDateTime, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
             "ALM_OVERTEMP", Encoding.UTF8.GetBytes("Overtemp"),
             "Overtemp", TimeSpan.Zero, LogLevel.Critical, "DEV1"));
 
         terminal.TelemetryStream.RawLogStream.FlushPending();
 
-        Assert.Equal(3, terminal.TelemetryStream.RawLogStream.Packets.Count);
-        Assert.Single(terminal.TelemetryStream.TelemetryItems);
-        Assert.Single(terminal.CommandConsole.Packets);
-        Assert.Single(terminal.AlarmList.Alarms);
-        Assert.Equal("°C", terminal.TelemetryStream.TelemetryItems[0].Unit);
-        Assert.Equal("Chamber Temperature", capturedTag);
-        Assert.Equal("24.8", capturedVal);
-        Assert.Equal("°C", capturedUnit);
+        terminal.TelemetryStream.RawLogStream.Packets.Count.ShouldBe(3);
+        terminal.TelemetryStream.TelemetryItems.ShouldHaveSingleItem();
+        terminal.CommandConsole.Packets.ShouldHaveSingleItem();
+        terminal.AlarmList.Alarms.ShouldHaveSingleItem();
+        terminal.TelemetryStream.TelemetryItems[0].Unit.ShouldBe("°C");
+        capturedTag.ShouldBe("Chamber Temperature");
+        capturedVal.ShouldBe("24.8");
+        capturedUnit.ShouldBe("°C");
     }
 
     [Theory]
@@ -58,33 +63,34 @@ public sealed class AvaloniaViewModelTests
     [InlineData("NONEXISTENT", 0, null)]
     public void TelemetryStream_FilterTextFiltersItems_AndClearResets(string filterText, int expectedCount, string? expectedFirstParam)
     {
+        var clock = TestClock.Create();
         using var vm = new TelemetryStreamViewModel();
         vm.RegisterUnit("Line Pressure", "kPa");
 
         vm.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
+            clock.GetUtcNow().UtcDateTime, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
             "Chamber Temperature", Encoding.UTF8.GetBytes("Chamber Temperature: 24.8 °C"), "24.8", TimeSpan.Zero, LogLevel.Information, "DEV1"));
         vm.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
+            clock.AdvanceAndGetUtcNow(TimeSpan.FromMilliseconds(10)).UtcDateTime, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
             "Line Pressure", Encoding.UTF8.GetBytes("Line Pressure: 101.3"), "101.3", TimeSpan.Zero, LogLevel.Information, "DEV1"));
 
         vm.FilterText = filterText;
-        Assert.Equal(expectedCount, vm.FilteredTelemetryItems.Count);
+        vm.FilteredTelemetryItems.Count.ShouldBe(expectedCount);
         if (expectedFirstParam is not null)
         {
-            Assert.Equal(expectedFirstParam, vm.FilteredTelemetryItems[0].ParameterName);
+            vm.FilteredTelemetryItems[0].ParameterName.ShouldBe(expectedFirstParam);
         }
 
         vm.TogglePause();
-        Assert.True(vm.IsPaused);
+        vm.IsPaused.ShouldBeTrue();
         vm.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
+            clock.AdvanceAndGetUtcNow(TimeSpan.FromMilliseconds(10)).UtcDateTime, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
             "Flow", Encoding.UTF8.GetBytes("10.0"), "10.0", TimeSpan.Zero, LogLevel.Information, "DEV1"));
-        Assert.Equal(2, vm.TelemetryItems.Count);
+        vm.TelemetryItems.Count.ShouldBe(2);
 
         vm.ClearTelemetry();
-        Assert.Empty(vm.TelemetryItems);
-        Assert.Empty(vm.FilteredTelemetryItems);
+        vm.TelemetryItems.ShouldBeEmpty();
+        vm.FilteredTelemetryItems.ShouldBeEmpty();
     }
 
     [Theory]
@@ -94,29 +100,31 @@ public sealed class AvaloniaViewModelTests
     [InlineData("", 2, null)]
     public void AlarmList_FilterTextFiltersAlarms_AndClearRemovesItems(string filterText, int expectedCount, string? expectedFirstCode)
     {
+        var clock = TestClock.Create();
         var vm = new AlarmListViewModel();
         vm.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
+            clock.GetUtcNow().UtcDateTime, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
             "ALM_TEMP", Encoding.UTF8.GetBytes("High temp"), "High temp", TimeSpan.Zero, LogLevel.Critical, "DEV1"));
         vm.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
+            clock.AdvanceAndGetUtcNow(TimeSpan.FromMilliseconds(10)).UtcDateTime, PacketDirection.Rx, TrafficKind.SpontaneousAlarm,
             "ALM_FLOW", Encoding.UTF8.GetBytes("Low flow"), "Low flow", TimeSpan.Zero, LogLevel.Warning, "DEV2"));
 
         vm.FilterText = filterText;
-        Assert.Equal(expectedCount, vm.FilteredAlarms.Count);
+        vm.FilteredAlarms.Count.ShouldBe(expectedCount);
         if (expectedFirstCode is not null)
         {
-            Assert.Equal(expectedFirstCode, vm.FilteredAlarms[0].AlarmCode);
+            vm.FilteredAlarms[0].AlarmCode.ShouldBe(expectedFirstCode);
         }
 
         vm.ClearAlarms();
-        Assert.Empty(vm.Alarms);
-        Assert.Empty(vm.FilteredAlarms);
+        vm.Alarms.ShouldBeEmpty();
+        vm.FilteredAlarms.ShouldBeEmpty();
     }
 
     [Fact]
     public void RawPacketLogStream_BatchesFlush_CapsAtMax_AndUpdatesHealthMetrics()
     {
+        var clock = TestClock.Create();
         using var vm = new RawPacketLogStreamViewModel(maxLogCount: 5);
         vm.FilterText = "MATCH";
 
@@ -124,16 +132,16 @@ public sealed class AvaloniaViewModelTests
         {
             string payload = i % 2 == 0 ? $"MATCH_{i}" : $"SKIP_{i}";
             vm.OnPacketTrace(new PacketTraceRecord(
-                DateTime.UtcNow, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
+                clock.AdvanceAndGetUtcNow(TimeSpan.FromMilliseconds(1)).UtcDateTime, PacketDirection.Rx, TrafficKind.PeriodicTelemetry,
                 "TAG", Encoding.UTF8.GetBytes(payload), payload, TimeSpan.FromMilliseconds(1), LogLevel.Information, "DEV1"));
         }
 
-        Assert.Empty(vm.Packets);
+        vm.Packets.ShouldBeEmpty();
 
         vm.FlushPending();
-        Assert.Equal(5, vm.Packets.Count);
-        Assert.All(vm.Packets, p => Assert.Contains("MATCH_", p.AsciiPreview, StringComparison.Ordinal));
-        Assert.Equal("MATCH_8", vm.Packets[0].AsciiPreview);
+        vm.Packets.Count.ShouldBe(5);
+        vm.Packets.ShouldAllBe(p => p.AsciiPreview.Contains("MATCH_", StringComparison.Ordinal));
+        vm.Packets[0].AsciiPreview.ShouldBe("MATCH_8");
 
         vm.UpdateHealthMetrics(new CommHealthMetrics(
             DeviceConnectionState.Connected,
@@ -143,12 +151,12 @@ public sealed class AvaloniaViewModelTests
             100,
             98,
             2,
-            DateTime.UtcNow));
-        Assert.Equal(DeviceConnectionState.Connected, vm.ConnectionState);
-        Assert.Equal("#34C759", vm.StateBadgeColor);
-        Assert.Contains("1.5 ms", vm.RttText, StringComparison.Ordinal);
+            clock.GetUtcNow().UtcDateTime));
+        vm.ConnectionState.ShouldBe(DeviceConnectionState.Connected);
+        vm.StateBadgeColor.ShouldBe("#34C759");
+        vm.RttText.ShouldContain("1.5 ms");
 
         vm.ClearLogs();
-        Assert.Empty(vm.Packets);
+        vm.Packets.ShouldBeEmpty();
     }
 }

@@ -3,12 +3,14 @@ namespace Kable.Tests.Cases.Engine.Server;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableServerSafetyTests
 {
     [Fact]
@@ -18,8 +20,8 @@ public sealed class KableServerSafetyTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         Func<Task> start = () => server.StartAsync(cts.Token);
-        await start.Should().ThrowAsync<OperationCanceledException>();
-        server.IsRunning.Should().BeFalse();
+        await Should.ThrowAsync<OperationCanceledException>(start);
+        server.IsRunning.ShouldBeFalse();
     }
 
     [Fact]
@@ -29,7 +31,7 @@ public sealed class KableServerSafetyTests
         await server.StartAsync();
         await server.StopAsync();
         Func<Task> start = () => server.StartAsync();
-        await start.Should().ThrowAsync<InvalidOperationException>();
+        await Should.ThrowAsync<InvalidOperationException>(start);
     }
 
     [Fact]
@@ -38,7 +40,7 @@ public sealed class KableServerSafetyTests
         var server = Create(new TestMemoryConnectionListener());
         await server.DisposeAsync();
         Func<Task> start = () => server.StartAsync();
-        await start.Should().ThrowAsync<ObjectDisposedException>();
+        await Should.ThrowAsync<ObjectDisposedException>(start);
     }
 
     [Fact]
@@ -59,8 +61,8 @@ public sealed class KableServerSafetyTests
         using var registration = excess.ConnectionClosed.Register(() => rejected.TrySetResult(true));
         listener.EnqueueConnection(excess);
         await rejected.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        server.ActiveSessionCount.Should().Be(1);
-        server.TryGetSession(excess.ConnectionId, out _).Should().BeFalse();
+        server.ActiveSessionCount.ShouldBe(1);
+        server.TryGetSession(excess.ConnectionId, out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -80,8 +82,8 @@ public sealed class KableServerSafetyTests
         listener.EnqueueConnection(failed);
         listener.EnqueueConnection(next);
         await connected.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        failed.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
-        server.ActiveSessionCount.Should().Be(1);
+        failed.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
+        server.ActiveSessionCount.ShouldBe(1);
     }
 
     [Theory]
@@ -93,7 +95,7 @@ public sealed class KableServerSafetyTests
         {
             MaxConnections = connections, SessionQueueCapacity = queue
         });
-        create.Should().Throw<ArgumentOutOfRangeException>();
+        Should.Throw<ArgumentOutOfRangeException>(create);
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public sealed class KableServerSafetyTests
     {
         await using var server = Create(new TestMemoryConnectionListener());
         Func<Task> broadcast = async () => await server.BroadcastAsync("hello");
-        await broadcast.Should().ThrowAsync<InvalidOperationException>();
+        await Should.ThrowAsync<InvalidOperationException>(broadcast);
     }
 
     private static KableServer<string> Create(TestMemoryConnectionListener listener, KableServerOptions? options = null)

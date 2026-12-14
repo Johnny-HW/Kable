@@ -7,6 +7,7 @@
     <PackageId>Kable.Gem</PackageId>
     <Description>Asynchronous SEMI E30 GEM equipment model, state machines, spooling, and services for Kable.</Description>
     <PackageTags>industrial;semiconductor;semi;e30;gem;hsms;secs;spooling;zerogc</PackageTags>
+    <DefineConstants>$(DefineConstants);KABLE_EXCLUDE_GENERATOR_ATTRIBUTES</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

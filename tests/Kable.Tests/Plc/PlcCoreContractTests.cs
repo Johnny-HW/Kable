@@ -6,17 +6,20 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Kable.Core.Plc;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class PlcCoreContractTests
 {
     [Fact]
     public void PlcDataOrder_HasExpectedEnumValues()
     {
-        Assert.Equal(0, (int)PlcDataOrder.BigEndian);
-        Assert.Equal(1, (int)PlcDataOrder.ByteSwap);
-        Assert.Equal(2, (int)PlcDataOrder.WordSwap);
-        Assert.Equal(3, (int)PlcDataOrder.LittleEndian);
+        ((int)PlcDataOrder.BigEndian).ShouldBe(0);
+        ((int)PlcDataOrder.ByteSwap).ShouldBe(1);
+        ((int)PlcDataOrder.WordSwap).ShouldBe(2);
+        ((int)PlcDataOrder.LittleEndian).ShouldBe(3);
     }
 
     [Theory]
@@ -27,10 +30,10 @@ public sealed class PlcCoreContractTests
     public void UInt32_UsesExpectedLayoutAcrossAllOrders(PlcDataOrder order, ushort first, ushort second)
     {
         ushort[] registers = [first, second];
-        Assert.Equal(0x12345678u, PlcRegisterConverter.ReadUInt32(registers, order));
+        PlcRegisterConverter.ReadUInt32(registers, order).ShouldBe(0x12345678u);
         ushort[] written = new ushort[2];
         PlcRegisterConverter.WriteUInt32(0x12345678u, written, order);
-        Assert.Equal(registers, written);
+        written.ShouldBe(registers);
     }
 
     [Theory]
@@ -42,36 +45,36 @@ public sealed class PlcCoreContractTests
     {
         ushort[] registers = new ushort[4];
         PlcRegisterConverter.WriteInt32(-1234567, registers, order);
-        Assert.Equal(-1234567, PlcRegisterConverter.ReadInt32(registers, order));
+        PlcRegisterConverter.ReadInt32(registers, order).ShouldBe(-1234567);
         PlcRegisterConverter.WriteSingle(-12.5f, registers, order);
-        Assert.Equal(-12.5f, PlcRegisterConverter.ReadSingle(registers, order));
+        PlcRegisterConverter.ReadSingle(registers, order).ShouldBe(-12.5f);
         PlcRegisterConverter.WriteDouble(-12345.125, registers, order);
-        Assert.Equal(-12345.125, PlcRegisterConverter.ReadDouble(registers, order));
+        PlcRegisterConverter.ReadDouble(registers, order).ShouldBe(-12345.125);
     }
 
     [Fact]
     public void FloatingPoint_PreservesIeee754AndNaNBits()
     {
-        Assert.Equal(1.0f, PlcRegisterConverter.ReadSingle([0x3F80, 0]));
-        Assert.Equal(1.0, PlcRegisterConverter.ReadDouble([0x3FF0, 0, 0, 0]));
+        PlcRegisterConverter.ReadSingle([0x3F80, 0]).ShouldBe(1.0f);
+        PlcRegisterConverter.ReadDouble([0x3FF0, 0, 0, 0]).ShouldBe(1.0);
         ushort[] nanRegisters = [0x7FC0, 0x1234];
         float nanValue = PlcRegisterConverter.ReadSingle(nanRegisters);
-        Assert.True(float.IsNaN(nanValue));
+        float.IsNaN(nanValue).ShouldBeTrue();
         ushort[] written = new ushort[2];
         PlcRegisterConverter.WriteSingle(nanValue, written);
-        Assert.Equal(nanRegisters, written);
+        written.ShouldBe(nanRegisters);
         ushort[] piBigEndian = [0x4009, 0x21FB, 0x5444, 0x2D18];
         ushort[] piWordSwap = [0x2D18, 0x5444, 0x21FB, 0x4009];
-        Assert.Equal(Math.PI, PlcRegisterConverter.ReadDouble(piBigEndian, PlcDataOrder.BigEndian));
-        Assert.Equal(Math.PI, PlcRegisterConverter.ReadDouble(piWordSwap, PlcDataOrder.WordSwap));
+        PlcRegisterConverter.ReadDouble(piBigEndian, PlcDataOrder.BigEndian).ShouldBe(Math.PI);
+        PlcRegisterConverter.ReadDouble(piWordSwap, PlcDataOrder.WordSwap).ShouldBe(Math.PI);
     }
 
     [Fact]
     public void NumericConverter_RejectsInvalidBuffersAndOrders()
     {
-        Assert.Throws<ArgumentException>(() => PlcRegisterConverter.ReadUInt32(new ushort[1]));
-        Assert.Throws<ArgumentException>(() => PlcRegisterConverter.WriteDouble(1.0, new ushort[3]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PlcRegisterConverter.ReadUInt32(new ushort[2], (PlcDataOrder)99));
+        Should.Throw<ArgumentException>(() => PlcRegisterConverter.ReadUInt32(new ushort[1]));
+        Should.Throw<ArgumentException>(() => PlcRegisterConverter.WriteDouble(1.0, new ushort[3]));
+        Should.Throw<ArgumentOutOfRangeException>(() => PlcRegisterConverter.ReadUInt32(new ushort[2], (PlcDataOrder)99));
     }
 
     [Fact]
@@ -95,8 +98,8 @@ public sealed class PlcCoreContractTests
         }
 
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(249500.0, sum);
-        Assert.Equal(0, allocated);
+        sum.ShouldBe(249500.0);
+        allocated.ShouldBe(0);
     }
 
     [Theory]
@@ -107,11 +110,11 @@ public sealed class PlcCoreContractTests
     public void StringConversion_HonorsAllDataOrders(PlcDataOrder order, ushort first, ushort second)
     {
         ushort[] data = [first, second];
-        Assert.Equal("ABCD", PlcRegisterConverter.ReadString(data, order));
+        PlcRegisterConverter.ReadString(data, order).ShouldBe("ABCD");
 
         ushort[] written = new ushort[2];
         PlcRegisterConverter.WriteString("ABCD", written, order);
-        Assert.Equal(data, written);
+        written.ShouldBe(data);
     }
 
     [Fact]
@@ -119,41 +122,41 @@ public sealed class PlcCoreContractTests
     {
         ushort[] target = [0xFFFF, 0xFFFF, 0xFFFF];
         PlcRegisterConverter.WriteString("ABC", target);
-        Assert.Equal(new ushort[] { 0x4142, 0x4300, 0 }, target);
-        Assert.Equal("ABC", PlcRegisterConverter.ReadString(target));
-        Assert.Equal("ABC\0\0\0", PlcRegisterConverter.ReadString(target, trimNullPadding: false));
-        Assert.Equal(string.Empty, PlcRegisterConverter.ReadString([]));
+        target.ShouldBe(new ushort[] { 0x4142, 0x4300, 0 });
+        PlcRegisterConverter.ReadString(target).ShouldBe("ABC");
+        PlcRegisterConverter.ReadString(target, trimNullPadding: false).ShouldBe("ABC\0\0\0");
+        PlcRegisterConverter.ReadString([]).ShouldBe(string.Empty);
 
         string longText = new string('K', 300);
         ushort[] longRegisters = new ushort[160];
         PlcRegisterConverter.WriteString(longText, longRegisters, PlcDataOrder.LittleEndian);
-        Assert.Equal(longText, PlcRegisterConverter.ReadString(longRegisters, PlcDataOrder.LittleEndian));
+        PlcRegisterConverter.ReadString(longRegisters, PlcDataOrder.LittleEndian).ShouldBe(longText);
 
         ushort[] untouched = [0x1234];
-        Assert.Throws<ArgumentException>(() => PlcRegisterConverter.WriteString("ABC", untouched));
-        Assert.Throws<ArgumentException>(() => PlcRegisterConverter.WriteString("한", untouched));
-        Assert.Equal((ushort)0x1234, untouched[0]);
-        Assert.Throws<ArgumentException>(() => PlcRegisterConverter.ReadString([0x80FF]));
+        Should.Throw<ArgumentException>(() => PlcRegisterConverter.WriteString("ABC", untouched));
+        Should.Throw<ArgumentException>(() => PlcRegisterConverter.WriteString("한", untouched));
+        untouched[0].ShouldBe((ushort)0x1234);
+        Should.Throw<ArgumentException>(() => PlcRegisterConverter.ReadString([0x80FF]));
     }
 
     [Fact]
     public void PlcReadResult_OkAndFailFactories_SetExpectedState()
     {
         var ok = PlcReadResult<int>.Ok(42);
-        Assert.True(ok.IsSuccess);
-        Assert.Equal(42, ok.Value);
-        Assert.Null(ok.ErrorCode);
-        Assert.Null(ok.ErrorMessage);
-        Assert.Null(ok.Exception);
+        ok.IsSuccess.ShouldBeTrue();
+        ok.Value.ShouldBe(42);
+        ok.ErrorCode.ShouldBeNull();
+        ok.ErrorMessage.ShouldBeNull();
+        ok.Exception.ShouldBeNull();
 
         var ex = new TimeoutException("PLC timeout");
         var fail = PlcReadResult<int>.Fail("PLC_TIMEOUT", "Read timed out", ex);
-        Assert.False(fail.IsSuccess);
-        Assert.Equal(0, fail.Value);
-        Assert.Equal("PLC_TIMEOUT", fail.ErrorCode);
-        Assert.Equal("Read timed out", fail.ErrorMessage);
-        Assert.Same(ex, fail.Exception);
-        Assert.Equal(PlcReadResult<int>.Ok(42), ok);
+        fail.IsSuccess.ShouldBeFalse();
+        fail.Value.ShouldBe(0);
+        fail.ErrorCode.ShouldBe("PLC_TIMEOUT");
+        fail.ErrorMessage.ShouldBe("Read timed out");
+        fail.Exception.ShouldBeSameAs(ex);
+        ok.ShouldBe(PlcReadResult<int>.Ok(42));
     }
 
     [Fact]
@@ -161,35 +164,35 @@ public sealed class PlcCoreContractTests
     {
         IPlcTagAccessor accessor = new StubPlcTagAccessor();
         PlcReadResult<bool> writeResult = await accessor.TryWriteAsync("D100", 123, CancellationToken.None);
-        Assert.True(writeResult.IsSuccess);
-        Assert.True(writeResult.Value);
+        writeResult.IsSuccess.ShouldBeTrue();
+        writeResult.Value.ShouldBeTrue();
         PlcReadResult<int> readResult = await accessor.TryReadAsync<int>("D100", CancellationToken.None);
-        Assert.True(readResult.IsSuccess);
-        Assert.Equal(123, readResult.Value);
+        readResult.IsSuccess.ShouldBeTrue();
+        readResult.Value.ShouldBe(123);
         PlcReadResult<byte[]> bytesResult = await accessor.TryReadBytesAsync("DB1.DBB0", 4, CancellationToken.None);
-        Assert.True(bytesResult.IsSuccess);
-        Assert.Equal(new byte[] { 1, 2, 3, 4 }, bytesResult.Value);
+        bytesResult.IsSuccess.ShouldBeTrue();
+        bytesResult.Value.ShouldBe(new byte[] { 1, 2, 3, 4 });
         PlcReadResult<int> missing = await accessor.TryReadAsync<int>("MISSING", CancellationToken.None);
-        Assert.False(missing.IsSuccess);
-        Assert.Equal("TAG_NOT_FOUND", missing.ErrorCode);
+        missing.IsSuccess.ShouldBeFalse();
+        missing.ErrorCode.ShouldBe("TAG_NOT_FOUND");
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         PlcReadResult<int> canceled = await accessor.TryReadAsync<int>("D100", cts.Token);
-        Assert.False(canceled.IsSuccess);
-        Assert.Equal("CANCELED", canceled.ErrorCode);
+        canceled.IsSuccess.ShouldBeFalse();
+        canceled.ErrorCode.ShouldBe("CANCELED");
     }
 
     [Fact]
     public void IS7StructCodec_ContractRoundTripsSpanWithoutAllocation()
     {
         IS7StructCodec<SampleS7Status> codec = new SampleS7StatusCodec();
-        Assert.Equal((ushort)10, codec.DbNumber);
-        Assert.Equal(6, codec.ByteLength);
+        codec.DbNumber.ShouldBe((ushort)10);
+        codec.ByteLength.ShouldBe(6);
         Span<byte> wire = stackalloc byte[6];
         var input = new SampleS7Status(4096, -25);
         codec.WriteTo(input, wire);
         SampleS7Status decoded = codec.ReadFrom(wire);
-        Assert.Equal(input, decoded);
+        decoded.ShouldBe(input);
     }
 
     private sealed class StubPlcTagAccessor : IPlcTagAccessor

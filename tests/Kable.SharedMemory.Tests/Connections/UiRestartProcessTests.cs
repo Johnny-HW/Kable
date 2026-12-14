@@ -2,15 +2,18 @@ namespace Kable.SharedMemory.Tests.Connections;
 
 using System.Diagnostics;
 using System.Text;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Connections;
 using Kable.SharedMemory.Memory;
 using Kable.SharedMemory.Tests.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class UiRestartProcessTests
 {
     [Fact]
-    public async Task UiKilledAndRestarted_DeviceSessionAndInFlightCommandSurvive()
+    public async Task UiKilledAndRestarted_DeviceSessionAndInFlightCommand_SurviveRestart()
     {
         await using var device = await DeviceSessionFixture.CreateAsync();
         string channel = "ui_restart_" + Guid.NewGuid().ToString("N");
@@ -20,33 +23,33 @@ public class UiRestartProcessTests
         using var firstUi = StartPeer("managed-hold", channel, 0);
         try
         {
-            Assert.Equal("READY", await firstUi.StandardOutput.ReadLineAsync(timeout.Token));
+            (await firstUi.StandardOutput.ReadLineAsync(timeout.Token)).ShouldBe("READY");
             var firstServer = (SharedMemoryConnectionContext)await firstAccept;
             using var retainedOldMapping = SharedMemoryRingBuffer.Open(
                 SharedMemoryHandshake.SessionName(channel, firstServer.SessionGeneration!.Value) + "_s2c");
-            Assert.Equal(Encoding.ASCII.GetBytes("EXEC\n"),
-                await TransportTestSupport.ReceiveAsync(firstServer.Input, 5, timeout.Token));
+            (await TransportTestSupport.ReceiveAsync(firstServer.Input, 5, timeout.Token))
+                .ShouldBe(Encoding.ASCII.GetBytes("EXEC\n"));
             Task<string> deviceCommand = device.Session.RequestAsync<string>("EXEC", TimeSpan.FromSeconds(30)).AsTask();
             await device.CommandStarted.Task.WaitAsync(timeout.Token);
 
             firstUi.Kill(entireProcessTree: true);
             await firstUi.WaitForExitAsync(timeout.Token);
             await ManagedConnectionTests.WaitClosedAsync(firstServer.ConnectionClosed);
-            Assert.True(device.Session.IsConnected);
-            Assert.False(deviceCommand.IsCompleted);
+            device.Session.IsConnected.ShouldBeTrue();
+            deviceCommand.IsCompleted.ShouldBeFalse();
 
             var secondAccept = listener.AcceptAsync(timeout.Token).AsTask();
             using var secondUi = StartPeer("managed-echo", channel, 32);
             try
             {
-                Assert.Equal("READY", await secondUi.StandardOutput.ReadLineAsync(timeout.Token));
+                (await secondUi.StandardOutput.ReadLineAsync(timeout.Token)).ShouldBe("READY");
                 var secondServer = (SharedMemoryConnectionContext)await secondAccept;
-                Assert.NotEqual(firstServer.SessionGeneration, secondServer.SessionGeneration);
-                Assert.True(retainedOldMapping.IsClosed);
+                secondServer.SessionGeneration.ShouldNotBe(firstServer.SessionGeneration);
+                retainedOldMapping.IsClosed.ShouldBeTrue();
                 device.CompleteCommand.SetResult();
-                Assert.Equal("DONE", await deviceCommand.WaitAsync(timeout.Token));
-                Assert.Equal(1, device.Executions);
-                Assert.Equal(1, device.ConnectCount);
+                (await deviceCommand.WaitAsync(timeout.Token)).ShouldBe("DONE");
+                device.Executions.ShouldBe(1);
+                device.ConnectCount.ShouldBe(1);
 
                 // A late result stays bound to the old IPC; it must never be sent through a global current-UI slot.
                 try { await firstServer.Output.WriteAsync(Encoding.ASCII.GetBytes("OLD_RESULT"), timeout.Token); }
@@ -54,14 +57,14 @@ public class UiRestartProcessTests
                 catch (IOException) { }
                 byte[] currentSnapshot = TransportTestSupport.Pattern(32, 91);
                 await secondServer.Output.WriteAsync(currentSnapshot, timeout.Token);
-                Assert.Equal(currentSnapshot,
-                    await TransportTestSupport.ReceiveAsync(secondServer.Input, 32, timeout.Token));
-                Assert.Equal("READY", await device.Session.RequestAsync<string>("STATUS", TimeSpan.FromSeconds(5)));
-                Assert.Equal(1, device.ConnectCount);
+                (await TransportTestSupport.ReceiveAsync(secondServer.Input, 32, timeout.Token))
+                    .ShouldBe(currentSnapshot);
+                (await device.Session.RequestAsync<string>("STATUS", TimeSpan.FromSeconds(5))).ShouldBe("READY");
+                device.ConnectCount.ShouldBe(1);
                 await secondUi.StandardInput.WriteLineAsync("STOP");
                 await secondUi.WaitForExitAsync(timeout.Token);
-                Assert.Equal(0, secondUi.ExitCode);
-                Assert.Equal(string.Empty, await secondUi.StandardError.ReadToEndAsync(timeout.Token));
+                secondUi.ExitCode.ShouldBe(0);
+                (await secondUi.StandardError.ReadToEndAsync(timeout.Token)).ShouldBe(string.Empty);
             }
             finally { if (!secondUi.HasExited) secondUi.Kill(entireProcessTree: true); }
         }

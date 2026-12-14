@@ -9,8 +9,11 @@ using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Observability;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class AuditSessionRegressionTests
 {
     [Fact]
@@ -21,9 +24,9 @@ public sealed class AuditSessionRegressionTests
         await using var session = new KableSession<string>(new Factory(connection), new AsciiLineCodec());
         await session.StartAsync();
         connection.Abort("test");
-        Assert.False(session.IsConnected);
-        Assert.NotEqual(SessionLifecycleState.Running, session.State);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => session.StartAsync().AsTask());
+        session.IsConnected.ShouldBeFalse();
+        session.State.ShouldNotBe(SessionLifecycleState.Running);
+        await Should.ThrowAsync<InvalidOperationException>(() => session.StartAsync().AsTask());
     }
 
     [Fact]
@@ -35,7 +38,7 @@ public sealed class AuditSessionRegressionTests
         await using var session = new KableSession<string>(new Factory(connection), new AsciiLineCodec(), observer, deviceId: "PLC-A");
         await session.StartAsync();
         await session.SendAsync("PING");
-        Assert.Contains(observer.Records, r => r.Tag == "SEND" && r.DeviceId == "PLC-A");
+        observer.Records.ShouldContain(r => r.Tag == "SEND" && r.DeviceId == "PLC-A");
     }
 
     [Fact]
@@ -46,8 +49,8 @@ public sealed class AuditSessionRegressionTests
         var observer = new Capture { ThrowTimeout = true };
         await using var session = new KableSession<string>(new Factory(connection), new CidCodec(), observer);
         await session.StartAsync();
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => session.RequestAsync<string>("1:QUERY", TimeSpan.FromMilliseconds(100)).AsTask());
-        Assert.True(session.IsConnected);
+        await Should.ThrowAsync<DeviceTimeoutException>(() => session.RequestAsync<string>("1:QUERY", TimeSpan.FromMilliseconds(100)).AsTask());
+        session.IsConnected.ShouldBeTrue();
     }
 
     private sealed class Capture : ICommObserver

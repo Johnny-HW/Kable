@@ -3,7 +3,9 @@ namespace Kable.Gem300.Tests.Tracking;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using System.Linq;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem.Models;
@@ -12,6 +14,7 @@ using Kable.Gem300.Tracking;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E157MptTrackerTests
 {
     private static void BindE157Roles(GemEngine engine)
@@ -67,31 +70,31 @@ public sealed class E157MptTrackerTests
         switch (fromState)
         {
             case E157ModuleProcessState.Setup:
-                (await tracker.BeginSetupAsync("RCP_A")).Should().BeTrue();
+                (await tracker.BeginSetupAsync("RCP_A")).ShouldBeTrue();
                 break;
             case E157ModuleProcessState.Ready:
-                (await tracker.BeginSetupAsync("RCP_A")).Should().BeTrue();
-                (await tracker.MarkReadyAsync()).Should().BeTrue();
+                (await tracker.BeginSetupAsync("RCP_A")).ShouldBeTrue();
+                (await tracker.MarkReadyAsync()).ShouldBeTrue();
                 break;
             case E157ModuleProcessState.Executing:
-                (await tracker.BeginSetupAsync("RCP_A")).Should().BeTrue();
-                (await tracker.MarkReadyAsync()).Should().BeTrue();
-                (await tracker.StartProcessAsync()).Should().BeTrue();
+                (await tracker.BeginSetupAsync("RCP_A")).ShouldBeTrue();
+                (await tracker.MarkReadyAsync()).ShouldBeTrue();
+                (await tracker.StartProcessAsync()).ShouldBeTrue();
                 break;
             case E157ModuleProcessState.Pause:
-                (await tracker.BeginSetupAsync("RCP_A")).Should().BeTrue();
-                (await tracker.MarkReadyAsync()).Should().BeTrue();
-                (await tracker.StartProcessAsync()).Should().BeTrue();
-                (await tracker.PauseAsync()).Should().BeTrue();
+                (await tracker.BeginSetupAsync("RCP_A")).ShouldBeTrue();
+                (await tracker.MarkReadyAsync()).ShouldBeTrue();
+                (await tracker.StartProcessAsync()).ShouldBeTrue();
+                (await tracker.PauseAsync()).ShouldBeTrue();
                 break;
             case E157ModuleProcessState.Aborted:
-                (await tracker.BeginSetupAsync("RCP_A")).Should().BeTrue();
-                (await tracker.AbortAsync()).Should().BeTrue();
+                (await tracker.BeginSetupAsync("RCP_A")).ShouldBeTrue();
+                (await tracker.AbortAsync()).ShouldBeTrue();
                 break;
         }
 
-        (await tracker.TryTransitionAsync(toState)).Should().Be(expectedResult);
-        tracker.State.Should().Be(expectedResult ? toState : fromState);
+        (await tracker.TryTransitionAsync(toState)).ShouldBe(expectedResult);
+        tracker.State.ShouldBe(expectedResult ? toState : fromState);
     }
 
     [Theory]
@@ -125,8 +128,8 @@ public sealed class E157MptTrackerTests
             await tracker.PauseAsync();
         }
 
-        (await tracker.StartStepAsync(1, "S1", "Stabilize")).Should().Be(expectedResult);
-        tracker.IsStepActive.Should().Be(expectedResult);
+        (await tracker.StartStepAsync(1, "S1", "Stabilize")).ShouldBe(expectedResult);
+        tracker.IsStepActive.ShouldBe(expectedResult);
     }
 
     [Fact]
@@ -143,44 +146,44 @@ public sealed class E157MptTrackerTests
         var observedStates = new List<E157ModuleProcessState>();
         tracker.StateChanged += (_, args) => observedStates.Add(args.Snapshot.State);
 
-        (await tracker.BeginSetupAsync("CVD_MAIN")).Should().BeTrue();
-        (await tracker.MarkReadyAsync()).Should().BeTrue();
-        (await tracker.StartProcessAsync()).Should().BeTrue();
+        (await tracker.BeginSetupAsync("CVD_MAIN")).ShouldBeTrue();
+        (await tracker.MarkReadyAsync()).ShouldBeTrue();
+        (await tracker.StartProcessAsync()).ShouldBeTrue();
 
-        (await tracker.StartStepAsync(1, "STEP_PURGE", "N2 Purge")).Should().BeTrue();
-        engine.Variables.TryGetValue(new GemId(8102), out SecsItem? stepIdVar).Should().BeTrue();
-        stepIdVar!.GetString().Should().Be("STEP_PURGE");
-        (await tracker.CompleteStepAsync()).Should().BeTrue();
+        (await tracker.StartStepAsync(1, "STEP_PURGE", "N2 Purge")).ShouldBeTrue();
+        engine.Variables.TryGetValue(new GemId(8102), out SecsItem? stepIdVar).ShouldBeTrue();
+        stepIdVar!.GetString().ShouldBe("STEP_PURGE");
+        (await tracker.CompleteStepAsync()).ShouldBeTrue();
 
         // Pause -> Resume -> Step 2 left active -> CompleteProcessAsync auto-completes Step 2
-        (await tracker.PauseAsync()).Should().BeTrue();
-        (await tracker.ResumeAsync()).Should().BeTrue();
-        (await tracker.StartStepAsync(2, "STEP_DEP", "Deposition")).Should().BeTrue();
-        (await tracker.CompleteProcessAsync()).Should().BeTrue();
+        (await tracker.PauseAsync()).ShouldBeTrue();
+        (await tracker.ResumeAsync()).ShouldBeTrue();
+        (await tracker.StartStepAsync(2, "STEP_DEP", "Deposition")).ShouldBeTrue();
+        (await tracker.CompleteProcessAsync()).ShouldBeTrue();
 
-        tracker.State.Should().Be(E157ModuleProcessState.Idle);
-        tracker.IsStepActive.Should().BeFalse();
-        observedStates.Should().Equal(
+        tracker.State.ShouldBe(E157ModuleProcessState.Idle);
+        tracker.IsStepActive.ShouldBeFalse();
+        observedStates.ShouldBe([
             E157ModuleProcessState.Setup,
             E157ModuleProcessState.Ready,
             E157ModuleProcessState.Executing,
             E157ModuleProcessState.Pause,
             E157ModuleProcessState.Executing,
-            E157ModuleProcessState.Idle);
+            E157ModuleProcessState.Idle]);
 
         // Events: ModuleProcessStarted, Step1Started, Step1Completed, Step2Started, Step2Completed, ModuleProcessCompleted
-        transport.SentPrimaries.Should().HaveCount(6);
-        transport.SentPrimaries.Should().OnlyContain(p => p.Stream == 6 && p.Function == 11);
+        transport.SentPrimaries.Count().ShouldBe(6);
+        transport.SentPrimaries.ShouldAllBe(p => p.Stream == 6 && p.Function == 11);
 
         // Verify Abort clears active step and ResetToIdle restores Idle
-        (await tracker.BeginSetupAsync("CVD_RETRY")).Should().BeTrue();
-        (await tracker.MarkReadyAsync()).Should().BeTrue();
-        (await tracker.StartProcessAsync()).Should().BeTrue();
-        (await tracker.StartStepAsync(1, "STEP_RAMP", "Temp Ramp")).Should().BeTrue();
-        (await tracker.AbortAsync()).Should().BeTrue();
-        tracker.State.Should().Be(E157ModuleProcessState.Aborted);
-        tracker.IsStepActive.Should().BeFalse();
-        (await tracker.ResetToIdleAsync()).Should().BeTrue();
-        tracker.State.Should().Be(E157ModuleProcessState.Idle);
+        (await tracker.BeginSetupAsync("CVD_RETRY")).ShouldBeTrue();
+        (await tracker.MarkReadyAsync()).ShouldBeTrue();
+        (await tracker.StartProcessAsync()).ShouldBeTrue();
+        (await tracker.StartStepAsync(1, "STEP_RAMP", "Temp Ramp")).ShouldBeTrue();
+        (await tracker.AbortAsync()).ShouldBeTrue();
+        tracker.State.ShouldBe(E157ModuleProcessState.Aborted);
+        tracker.IsStepActive.ShouldBeFalse();
+        (await tracker.ResetToIdleAsync()).ShouldBeTrue();
+        tracker.State.ShouldBe(E157ModuleProcessState.Idle);
     }
 }

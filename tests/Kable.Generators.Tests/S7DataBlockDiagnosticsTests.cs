@@ -2,15 +2,17 @@ namespace Kable.Generators.Tests;
 
 using System;
 using System.Collections.Immutable;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class S7DataBlockDiagnosticsTests
 {
     [Fact]
-    public void NonPartialType_ReportsKABLES7001()
+    public void NonPartialType_S7DataBlock_ReportsKABLES7001()
     {
         string src = """
 namespace TestErrors;
@@ -22,11 +24,11 @@ public struct NonPartialBlock
     [S7Field(0)] public int Value { get; set; }
 }
 """;
-        RunGeneratorOnly(src).Should().Contain(d => d.Id == "KABLES7001");
+        RunGeneratorOnly(src).ShouldContain(d => d.Id == "KABLES7001");
     }
 
     [Fact]
-    public void OverlappingOrInvalidOffsets_ReportKABLES7002()
+    public void OverlappingOrInvalidOffsets_S7DataBlock_ReportKABLES7002()
     {
         string overlapSrc = """
 namespace TestErrors;
@@ -39,7 +41,7 @@ public partial struct OverlappingBlock
     [S7Field(1)] public byte Second { get; set; }
 }
 """;
-        RunGeneratorOnly(overlapSrc).Should().Contain(d => d.Id == "KABLES7002");
+        RunGeneratorOnly(overlapSrc).ShouldContain(d => d.Id == "KABLES7002");
 
         string sameBitSrc = """
 namespace TestErrors;
@@ -52,7 +54,7 @@ public partial struct SameBitBlock
     [S7Field(0, 2)] public bool FlagB { get; set; }
 }
 """;
-        RunGeneratorOnly(sameBitSrc).Should().Contain(d => d.Id == "KABLES7002");
+        RunGeneratorOnly(sameBitSrc).ShouldContain(d => d.Id == "KABLES7002");
 
         string missingMaxLenSrc = """
 namespace TestErrors;
@@ -64,7 +66,7 @@ public partial struct MissingLenBlock
     [S7Field(0)] public string Name { get; set; }
 }
 """;
-        RunGeneratorOnly(missingMaxLenSrc).Should().Contain(d => d.Id == "KABLES7002");
+        RunGeneratorOnly(missingMaxLenSrc).ShouldContain(d => d.Id == "KABLES7002");
 
         string exceedByteLengthSrc = """
 namespace TestErrors;
@@ -76,11 +78,11 @@ public partial struct ExceedByteLengthBlock
     [S7Field(0)] public int Value { get; set; }
 }
 """;
-        RunGeneratorOnly(exceedByteLengthSrc).Should().Contain(d => d.Id == "KABLES7002");
+        RunGeneratorOnly(exceedByteLengthSrc).ShouldContain(d => d.Id == "KABLES7002");
     }
 
     [Fact]
-    public void UnsupportedFieldType_ReportsKABLES7003()
+    public void UnsupportedFieldType_S7DataBlock_ReportsKABLES7003()
     {
         string src = """
 namespace TestErrors;
@@ -92,7 +94,7 @@ public partial struct UnsupportedFieldBlock
     [S7Field(0)] public decimal Price { get; set; }
 }
 """;
-        RunGeneratorOnly(src).Should().Contain(d => d.Id == "KABLES7003");
+        RunGeneratorOnly(src).ShouldContain(d => d.Id == "KABLES7003");
     }
 
     private static ImmutableArray<Diagnostic> RunGeneratorOnly(string userSource)

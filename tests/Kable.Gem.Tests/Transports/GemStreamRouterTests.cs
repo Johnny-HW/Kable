@@ -9,8 +9,11 @@ using Kable.Gem.Routing;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemStreamRouterTests
 {
     [Theory]
@@ -32,18 +35,18 @@ public sealed class GemStreamRouterTests
         var primary = HsmsMessage.CreateData(10, stream, function, replyExpected: replyExpected, systemBytes: 1);
         await router.DispatchAsync(transport, primary);
 
-        Assert.True(invoked);
-        Assert.Empty(transport.S9Errors);
+        invoked.ShouldBeTrue();
+        transport.S9Errors.ShouldBeEmpty();
         if (replyExpected)
         {
-            var reply = Assert.Single(transport.Replies);
-            Assert.Same(primary, reply.Primary);
-            Assert.NotNull(reply.Body);
-            Assert.Equal("MODEL", reply.Body![0].GetString());
+            var reply = transport.Replies.ShouldHaveSingleItem();
+            reply.Primary.ShouldBeSameAs(primary);
+            reply.Body.ShouldNotBeNull();
+            reply.Body![0].GetString().ShouldBe("MODEL");
         }
         else
         {
-            Assert.Empty(transport.Replies);
+            transport.Replies.ShouldBeEmpty();
         }
     }
 
@@ -68,17 +71,17 @@ public sealed class GemStreamRouterTests
 
         if (validateDeviceId)
         {
-            Assert.False(invoked);
-            var s9 = Assert.Single(transport.S9Errors);
-            Assert.Equal((byte)1, s9.Function);
-            Assert.Same(primary, s9.Offending);
-            Assert.Empty(transport.Replies);
+            invoked.ShouldBeFalse();
+            var s9 = transport.S9Errors.ShouldHaveSingleItem();
+            s9.Function.ShouldBe((byte)1);
+            s9.Offending.ShouldBeSameAs(primary);
+            transport.Replies.ShouldBeEmpty();
         }
         else
         {
-            Assert.True(invoked);
-            Assert.Single(transport.Replies);
-            Assert.Empty(transport.S9Errors);
+            invoked.ShouldBeTrue();
+            transport.Replies.ShouldHaveSingleItem();
+            transport.S9Errors.ShouldBeEmpty();
         }
     }
 
@@ -124,13 +127,13 @@ public sealed class GemStreamRouterTests
 
         if (malformedBody)
         {
-            Assert.False(invoked);
+            invoked.ShouldBeFalse();
         }
 
-        var s9 = Assert.Single(transport.S9Errors);
-        Assert.Equal(expectedS9Function, s9.Function);
-        Assert.Same(primary, s9.Offending);
-        Assert.Empty(transport.Replies);
+        var s9 = transport.S9Errors.ShouldHaveSingleItem();
+        s9.Function.ShouldBe(expectedS9Function);
+        s9.Offending.ShouldBeSameAs(primary);
+        transport.Replies.ShouldBeEmpty();
     }
 
     [Fact]
@@ -147,7 +150,9 @@ public sealed class GemStreamRouterTests
         router.Register(1, 3, async (_, ct) =>
         {
             started.TrySetResult();
-            await Task.Delay(TimeSpan.FromSeconds(30), clock, ct);
+            var waitUntilCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = ct.Register(() => waitUntilCancelled.TrySetCanceled(ct));
+            await waitUntilCancelled.Task;
             return SecsItem.L();
         });
 
@@ -158,10 +163,10 @@ public sealed class GemStreamRouterTests
         clock.Advance(TimeSpan.FromSeconds(5));
         await dispatchTask.WaitAsync(TimeSpan.FromSeconds(5));
 
-        var s9 = Assert.Single(transport.S9Errors);
-        Assert.Equal((byte)9, s9.Function);
-        Assert.Same(primary, s9.Offending);
-        Assert.Empty(transport.Replies);
+        var s9 = transport.S9Errors.ShouldHaveSingleItem();
+        s9.Function.ShouldBe((byte)9);
+        s9.Offending.ShouldBeSameAs(primary);
+        transport.Replies.ShouldBeEmpty();
     }
 
     [Fact]
@@ -173,8 +178,8 @@ public sealed class GemStreamRouterTests
         var incomingS9 = HsmsMessage.CreateS9Error(sessionId: 99, s9Function: 5, HsmsHeader.CreateData(1, 1, 1, true, 1), systemBytes: 10);
         await router.DispatchAsync(transport, incomingS9);
 
-        Assert.Empty(transport.S9Errors);
-        Assert.Empty(transport.Replies);
+        transport.S9Errors.ShouldBeEmpty();
+        transport.Replies.ShouldBeEmpty();
     }
 
     [Fact]
@@ -191,8 +196,8 @@ public sealed class GemStreamRouterTests
         transport.RaisePrimaryMessage(HsmsMessage.CreateData(5, 1, 1, replyExpected: true, systemBytes: 11));
 
         var replyBody = await replied.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.NotNull(replyBody);
-        Assert.Equal("EQ", replyBody![0].GetString());
+        replyBody.ShouldNotBeNull();
+        replyBody![0].GetString().ShouldBe("EQ");
     }
 
     [Fact]
@@ -203,17 +208,17 @@ public sealed class GemStreamRouterTests
         router.Register(1, 1, _ => SecsItem.L());
         router.Register(1, 3, _ => SecsItem.L());
 
-        Assert.True(router.Unregister(1, 3));
-        Assert.False(router.Unregister(1, 3));
+        (router.Unregister(1, 3)).ShouldBeTrue();
+        (router.Unregister(1, 3)).ShouldBeFalse();
 
         await router.DispatchAsync(transport, HsmsMessage.CreateData(1, 1, 3, true, 20));
-        Assert.True(router.Unregister(1, 1));
+        (router.Unregister(1, 1)).ShouldBeTrue();
         await router.DispatchAsync(transport, HsmsMessage.CreateData(1, 1, 1, true, 21));
 
         var errors = transport.S9Errors.ToArray();
-        Assert.Equal(2, errors.Length);
-        Assert.Equal((byte)5, errors[0].Function);
-        Assert.Equal((byte)3, errors[1].Function);
+        errors.Length.ShouldBe(2);
+        errors[0].Function.ShouldBe((byte)5);
+        errors[1].Function.ShouldBe((byte)3);
     }
 
     private sealed class FakeGemTransport : IGemTransport

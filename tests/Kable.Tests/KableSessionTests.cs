@@ -4,12 +4,14 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class KableSessionTests
 {
     [Theory]
@@ -30,7 +32,7 @@ public class KableSessionTests
         var actualResponse = await requestTask;
 
 
-        actualResponse.Should().Be(responseText);
+        actualResponse.ShouldBe(responseText);
     }
 
     [Theory]
@@ -78,7 +80,7 @@ public class KableSessionTests
 
         var results = await Task.WhenAll(tasks);
         await serverEchoTask;
-        results.Length.Should().Be(callerCount);
-        results.Should().OnlyHaveUniqueItems();
+        results.Length.ShouldBe(callerCount);
+        results.ShouldBeUnique();
     }
 }

@@ -1,12 +1,14 @@
 namespace Kable.Security.Tests.Guards;
 
 using System;
-using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Core.Security;
 using Kable.Security.Guards;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ConcurrencyGuardTests
 {
     [Fact]
@@ -18,14 +20,14 @@ public sealed class ConcurrencyGuardTests
         });
 
         const string deviceKey = "PLC_DEV_01";
-        Assert.False(guard.IsBusy(deviceKey));
+        guard.IsBusy(deviceKey).ShouldBeFalse();
 
         var handle = await guard.TryAcquireAsync(deviceKey);
-        Assert.NotNull(handle);
-        Assert.True(guard.IsBusy(deviceKey));
+        handle.ShouldNotBeNull();
+        guard.IsBusy(deviceKey).ShouldBeTrue();
 
-        await handle!.DisposeAsync();
-        Assert.False(guard.IsBusy(deviceKey));
+        await handle.DisposeAsync();
+        guard.IsBusy(deviceKey).ShouldBeFalse();
     }
 
     [Fact]
@@ -39,17 +41,17 @@ public sealed class ConcurrencyGuardTests
         const string deviceKey = "PLC_DEV_02";
 
         var firstHandle = await guard.TryAcquireAsync(deviceKey);
-        Assert.NotNull(firstHandle);
+        firstHandle.ShouldNotBeNull();
 
         // 두 번째 요청은 즉시 거부(null)되어야 함
         var secondHandle = await guard.TryAcquireAsync(deviceKey);
-        Assert.Null(secondHandle);
+        secondHandle.ShouldBeNull();
 
         // 첫 번째 작업 해제 후에는 재획득 가능
-        await firstHandle!.DisposeAsync();
+        await firstHandle.DisposeAsync();
         var thirdHandle = await guard.TryAcquireAsync(deviceKey);
-        Assert.NotNull(thirdHandle);
-        await thirdHandle!.DisposeAsync();
+        thirdHandle.ShouldNotBeNull();
+        await thirdHandle.DisposeAsync();
     }
 
     [Fact]
@@ -63,14 +65,14 @@ public sealed class ConcurrencyGuardTests
         const string deviceKey = "PLC_DEV_03";
 
         var handle = await guard.AcquireAsync(deviceKey);
-        Assert.NotNull(handle);
+        handle.ShouldNotBeNull();
 
-        var ex = await Assert.ThrowsAsync<DeviceBusyException>(async () =>
+        var ex = await Should.ThrowAsync<DeviceBusyException>(async () =>
         {
             await guard.AcquireAsync(deviceKey);
         });
 
-        Assert.Equal(deviceKey, ex.ResourceKey);
+        ex.ResourceKey.ShouldBe(deviceKey);
         await handle.DisposeAsync();
     }
 
@@ -87,25 +89,17 @@ public sealed class ConcurrencyGuardTests
         const string deviceKey = "ROBOT_ARM_01";
         var firstHandle = await guard.AcquireAsync(deviceKey);
 
-        var secondEntered = false;
-        var secondTask = Task.Run(async () =>
-        {
-            var handle = await guard.AcquireAsync(deviceKey);
-            secondEntered = true;
-            await handle.DisposeAsync();
-        });
-
-        // 100ms 대기 후에도 두 번째 작업은 대기 상태여야 함
-        await Task.Delay(100);
-        Assert.False(secondEntered);
+        var secondTask = guard.AcquireAsync(deviceKey).AsTask();
+        secondTask.IsCompleted.ShouldBeFalse();
 
         // 첫 번째 핸들 해제
         await firstHandle.DisposeAsync();
 
         // 두 번째 작업이 진입 완료되는지 확인
-        await secondTask;
-        Assert.True(secondEntered);
-        Assert.False(guard.IsBusy(deviceKey));
+        var secondHandle = await secondTask;
+        secondHandle.ShouldNotBeNull();
+        await secondHandle.DisposeAsync();
+        guard.IsBusy(deviceKey).ShouldBeFalse();
     }
 
     [Fact]
@@ -121,25 +115,20 @@ public sealed class ConcurrencyGuardTests
         const string deviceKey = "ROBOT_ARM_02";
         var first = await guard.AcquireAsync(deviceKey);
 
-        var waitTask = Task.Run(async () =>
-        {
-            var h = await guard.AcquireAsync(deviceKey);
-            await h.DisposeAsync();
-        });
-
-        // 큐에 1명이 들어갈 때까지 약간 대기
-        await Task.Delay(50);
+        var waitTask = guard.AcquireAsync(deviceKey).AsTask();
+        waitTask.IsCompleted.ShouldBeFalse();
 
         // 대기열 용량(1) 초과 시도시 즉시 null 거부
         var third = await guard.TryAcquireAsync(deviceKey);
-        Assert.Null(third);
+        third.ShouldBeNull();
 
         await first.DisposeAsync();
-        await waitTask;
+        var second = await waitTask;
+        await second.DisposeAsync();
     }
 
     [Fact]
-    public async Task ConcurrencyDisabled_AllowsConcurrentPassThrough()
+    public async Task ConcurrencyGuard_WhenDisabled_AllowsConcurrentPassThrough()
     {
         await using var guard = new SingleFlightConcurrencyGuard(new ConcurrencyOptions
         {
@@ -150,15 +139,15 @@ public sealed class ConcurrencyGuardTests
         var handle1 = await guard.TryAcquireAsync(deviceKey);
         var handle2 = await guard.TryAcquireAsync(deviceKey);
 
-        Assert.NotNull(handle1);
-        Assert.NotNull(handle2);
+        handle1.ShouldNotBeNull();
+        handle2.ShouldNotBeNull();
 
-        await handle1!.DisposeAsync();
-        await handle2!.DisposeAsync();
+        await handle1.DisposeAsync();
+        await handle2.DisposeAsync();
     }
 
     [Fact]
-    public async Task DisposeWhileLockHeld_ReleaserDoesNotThrow()
+    public async Task DisposeAsync_WhileLockHeld_ReleaserDoesNotThrow()
     {
         var guard = new SingleFlightConcurrencyGuard(new ConcurrencyOptions
         {
@@ -169,6 +158,6 @@ public sealed class ConcurrencyGuardTests
         await guard.DisposeAsync();
 
         // Releasing after guard disposal must cleanly dispose the deferred semaphore without throwing.
-        await lease.DisposeAsync();
+        await Should.NotThrowAsync(async () => await lease.DisposeAsync());
     }
 }

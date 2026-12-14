@@ -5,13 +5,15 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ThreadingPipelineAndLifecycleTests
 {
     [Fact]
@@ -23,7 +25,7 @@ public sealed class ThreadingPipelineAndLifecycleTests
         var session = new KableSession<string>(factory, codec);
 
         await session.StartAsync();
-        session.IsConnected.Should().BeTrue();
+        session.IsConnected.ShouldBeTrue();
 
         // Act
         var sw = Stopwatch.StartNew();
@@ -31,8 +33,8 @@ public sealed class ThreadingPipelineAndLifecycleTests
         sw.Stop();
 
         // Assert
-        session.IsConnected.Should().BeFalse();
-        sw.ElapsedMilliseconds.Should().BeLessThan(2500, "StopAsync should gracefully join within timeout limit");
+        session.IsConnected.ShouldBeFalse();
+        sw.ElapsedMilliseconds.ShouldBeLessThan(2500, "StopAsync should gracefully join within timeout limit");
     }
 
     [Fact]
@@ -63,14 +65,14 @@ public sealed class ThreadingPipelineAndLifecycleTests
             await factory.Context.WriteAsciiLineAsync($"$MSG_{i:D4}", 0x0A);
         }
 
-        await Task.WhenAny(consumerTask, Task.Delay(4000, cts.Token));
+        await consumerTask.WaitAsync(TimeSpan.FromSeconds(4), cts.Token);
 
         // Assert
-        received.Count.Should().Be(totalMessages, "All messages through producer-consumer pipeline must be received");
+        received.Count.ShouldBe(totalMessages, "All messages through producer-consumer pipeline must be received");
         var receivedList = received.ToArray();
         for (int i = 0; i < totalMessages; i++)
         {
-            receivedList[i].Should().Be($"$MSG_{i:D4}");
+            receivedList[i].ShouldBe($"$MSG_{i:D4}");
         }
     }
 
@@ -102,7 +104,7 @@ public sealed class ThreadingPipelineAndLifecycleTests
         }
 
         await writeTask;
-        receivedCount.Should().Be(totalCount);
+        receivedCount.ShouldBe(totalCount);
     }
 
     [Fact]
@@ -118,16 +120,16 @@ public sealed class ThreadingPipelineAndLifecycleTests
 
         // Calling operations on disposed session should fail immediately without deadlocking
         Func<Task> actSend = async () => await session.SendAsync("TEST_SEND");
-        await actSend.Should().ThrowAsync<Exception>()
-            .Where(e => e is ObjectDisposedException || e is DeviceDisconnectedException);
+        var exSend = await Should.ThrowAsync<Exception>(actSend);
+        (exSend is ObjectDisposedException || exSend is DeviceDisconnectedException).ShouldBeTrue();
 
         Func<Task> actReq = async () => await session.RequestAsync<string>("TEST_REQ", TimeSpan.FromSeconds(2));
-        await actReq.Should().ThrowAsync<Exception>()
-            .Where(e => e is ObjectDisposedException || e is DeviceDisconnectedException);
+        var exReq = await Should.ThrowAsync<Exception>(actReq);
+        (exReq is ObjectDisposedException || exReq is DeviceDisconnectedException).ShouldBeTrue();
 
         Func<Task> actUrgent = async () => await session.SendUrgentAsync("TEST_URGENT");
-        await actUrgent.Should().ThrowAsync<Exception>()
-            .Where(e => e is ObjectDisposedException || e is DeviceDisconnectedException);
+        var exUrgent = await Should.ThrowAsync<Exception>(actUrgent);
+        (exUrgent is ObjectDisposedException || exUrgent is DeviceDisconnectedException).ShouldBeTrue();
     }
 }
 

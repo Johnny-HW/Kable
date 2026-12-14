@@ -77,8 +77,8 @@ public static class TestDuplexPipePair
             if (Interlocked.Exchange(ref _isDisposed, 1) == 0)
             {
                 _cts.Cancel();
-                await Input.CompleteAsync().ConfigureAwait(false);
-                await Output.CompleteAsync().ConfigureAwait(false);
+                await Input.CompleteAsync();
+                await Output.CompleteAsync();
             }
         }
     }
@@ -108,9 +108,9 @@ public static class TestDuplexPipePair
         public async Task WriteAsciiLineAsync(string text, byte delimiter = 0x0A)
         {
             var bytes = Encoding.UTF8.GetBytes(text);
-            await Output.WriteAsync(new ReadOnlyMemory<byte>(bytes)).ConfigureAwait(false);
-            await Output.WriteAsync(new ReadOnlyMemory<byte>(new[] { delimiter })).ConfigureAwait(false);
-            await Output.FlushAsync().ConfigureAwait(false);
+            await Output.WriteAsync(new ReadOnlyMemory<byte>(bytes));
+            await Output.WriteAsync(new ReadOnlyMemory<byte>(new[] { delimiter }));
+            await Output.FlushAsync();
         }
 
         public async ValueTask DisposeAsync()
@@ -118,8 +118,8 @@ public static class TestDuplexPipePair
             if (Interlocked.Exchange(ref _isDisposed, 1) == 0)
             {
                 _cts.Cancel();
-                await Output.CompleteAsync().ConfigureAwait(false);
-                await Input.CompleteAsync().ConfigureAwait(false);
+                await Output.CompleteAsync();
+                await Input.CompleteAsync();
             }
         }
     }

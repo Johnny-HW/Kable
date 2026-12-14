@@ -4,12 +4,14 @@ using System;
 using System.Buffers;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ByteFragmentationTests
 {
     private sealed class CustomBufferSegment : ReadOnlySequenceSegment<byte>
@@ -46,7 +48,7 @@ public class ByteFragmentationTests
         await factory.Context.WriteFragmentedBytesAsync(payloadWithDelim, chunkSize, TimeSpan.FromMilliseconds(5));
 
         var actualResponse = await requestTask;
-        actualResponse.Should().Be(expectedResponse);
+        actualResponse.ShouldBe(expectedResponse);
     }
 
     [Theory]
@@ -71,18 +73,18 @@ public class ByteFragmentationTests
         await factory.Context.RemoteWrite.FlushAsync();
 
         var firstResp = await requestTask;
-        firstResp.Should().Be("BATCH_FRAME_0");
+        firstResp.ShouldBe("BATCH_FRAME_0");
 
         using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
         var streamReader = session.GetStreamAsync(cts.Token);
         int frameIndex = 1;
         await foreach (var item in streamReader)
         {
-            item.Should().Be("BATCH_FRAME_" + frameIndex);
+            item.ShouldBe("BATCH_FRAME_" + frameIndex);
             frameIndex++;
             if (frameIndex >= totalFrames) break;
         }
-        frameIndex.Should().Be(totalFrames);
+        frameIndex.ShouldBe(totalFrames);
     }
 
     [Fact]
@@ -98,9 +100,9 @@ public class ByteFragmentationTests
 
         bool decoded = codec.TryDecode(ref sequence, out var msg);
 
-        decoded.Should().BeTrue();
-        msg.Should().Be("PAYLOAD_TEST");
-        sequence.Length.Should().Be(Encoding.ASCII.GetBytes("REMAINING").Length);
+        decoded.ShouldBeTrue();
+        msg.ShouldBe("PAYLOAD_TEST");
+        sequence.Length.ShouldBe(Encoding.ASCII.GetBytes("REMAINING").Length);
     }
 
     [Fact]
@@ -113,9 +115,9 @@ public class ByteFragmentationTests
 
         bool decoded = codec.TryDecode(ref sequence, out var msg);
 
-        decoded.Should().BeFalse();
-        msg.Should().BeEmpty();
-        sequence.Length.Should().Be(initialLen, "Cursor should not advance when frame is incomplete");
+        decoded.ShouldBeFalse();
+        msg.ShouldBeEmpty();
+        sequence.Length.ShouldBe(initialLen, "Cursor should not advance when frame is incomplete");
     }
 
     [Fact]
@@ -128,10 +130,10 @@ public class ByteFragmentationTests
 
         bool decoded = codec.TryDecode(ref sequence, out var msg);
 
-        decoded.Should().BeTrue();
-        msg.Length.Should().Be(20); // 20 chars without delimiter
-        msg.Should().Be("HEADER\0PAYLOAD\0EXTRA");
-        sequence.Length.Should().Be(0);
+        decoded.ShouldBeTrue();
+        msg.Length.ShouldBe(20); // 20 chars without delimiter
+        msg.ShouldBe("HEADER\0PAYLOAD\0EXTRA");
+        sequence.Length.ShouldBe(0);
     }
 
     [Fact]
@@ -147,16 +149,16 @@ public class ByteFragmentationTests
 
         // 1. First decode attempt should throw ProtocolViolationException and advance past the corrupted frame
         Action act = () => codec.TryDecode(ref sequence, out _);
-        act.Should().Throw<Kable.Exceptions.ProtocolViolationException>();
+        Should.Throw<Kable.Exceptions.ProtocolViolationException>(act);
 
         // 2. Buffer must have advanced past the corrupted frame delimiter, remaining only validPayload
-        sequence.Length.Should().Be(Encoding.ASCII.GetBytes(validPayload).Length);
+        sequence.Length.ShouldBe(Encoding.ASCII.GetBytes(validPayload).Length);
 
         // 3. Next decode attempt succeeds with "OK"
         bool secondDecoded = codec.TryDecode(ref sequence, out var validMsg);
-        secondDecoded.Should().BeTrue();
-        validMsg.Should().Be("OK");
-        sequence.Length.Should().Be(0);
+        secondDecoded.ShouldBeTrue();
+        validMsg.ShouldBe("OK");
+        sequence.Length.ShouldBe(0);
     }
 
     [Theory]
@@ -175,8 +177,8 @@ public class ByteFragmentationTests
 
         bool decoded = codec.TryDecode(ref sequence, out var msg);
 
-        decoded.Should().BeTrue();
-        msg.Should().Be(payload);
-        sequence.Length.Should().Be(0);
+        decoded.ShouldBeTrue();
+        msg.ShouldBe(payload);
+        sequence.Length.ShouldBe(0);
     }
 }

@@ -4,8 +4,11 @@ using System.Buffers;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class CidTimeoutValidationTests
 {
     [Theory]
@@ -18,16 +21,16 @@ public sealed class CidTimeoutValidationTests
         await using var session = new KableSession<string>(factory, new FixedCidCodec());
         await session.StartAsync();
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(async () =>
             await session.RequestAsync<string>("REQUEST", TimeSpan.FromMilliseconds(milliseconds)));
-        Assert.True(session.IsConnected);
-        Assert.False(factory.Context.RemoteRead.TryRead(out _));
+        session.IsConnected.ShouldBeTrue();
+        factory.Context.RemoteRead.TryRead(out _).ShouldBeFalse();
 
         var request = session.RequestAsync<string>("REQUEST", TimeSpan.FromSeconds(5)).AsTask();
         var transmitted = await factory.Context.RemoteRead.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         factory.Context.RemoteRead.AdvanceTo(transmitted.Buffer.End);
         await factory.Context.WriteAsciiLineAsync("RESPONSE");
-        Assert.Equal("RESPONSE", await request.WaitAsync(TimeSpan.FromSeconds(5)));
+        (await request.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBe("RESPONSE");
     }
 
     [Fact]
@@ -40,10 +43,10 @@ public sealed class CidTimeoutValidationTests
         var transmitted = await factory.Context.RemoteRead.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         factory.Context.RemoteRead.AdvanceTo(transmitted.Buffer.End);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Should.ThrowAsync<InvalidOperationException>(async () =>
             await session.RequestAsync<string>("DUPLICATE", TimeSpan.FromSeconds(5)));
         await factory.Context.WriteAsciiLineAsync("RESPONSE");
-        Assert.Equal("RESPONSE", await request.WaitAsync(TimeSpan.FromSeconds(5)));
+        (await request.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBe("RESPONSE");
     }
 
     private sealed class FixedCidCodec : IProtocolCodec<string>

@@ -1,7 +1,9 @@
 namespace Kable.Gem300.Tests.E87;
 
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using System.Linq;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem300.E39;
@@ -12,6 +14,7 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E87ChangeAccessTests
 {
     [Theory]
@@ -43,7 +46,7 @@ public sealed class E87ChangeAccessTests
         E87LoadPortStateMachine lp2 = cms.RegisterLoadPort(2);
         if (port2OutOfService)
         {
-            lp2.TrySetOutOfService().Should().BeTrue();
+            lp2.TrySetOutOfService().ShouldBeTrue();
         }
 
         var portItems = new SecsItem[requestedPorts.Length];
@@ -57,15 +60,15 @@ public sealed class E87ChangeAccessTests
             transport,
             HsmsMessage.CreateData(1, 3, 27, replyExpected: true, systemBytes: 77, body));
 
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
-        reply.Primary.Header.Stream.Should().Be(3);
-        reply.Primary.Header.Function.Should().Be(27);
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
+        reply.Primary.Header.Stream.ShouldBe((byte)3);
+        reply.Primary.Header.Function.ShouldBe((byte)27);
 
         E87ChangeAccessResult decoded = E87SecsCodec.DecodeS3F28(reply.Body, "S3F28");
-        decoded.Caack.Should().Be(expectedCaack);
-        decoded.Errors.Should().HaveCount(expectedErrorCount);
-        lp1.AccessMode.Should().Be(expectedPort1Mode);
-        lp2.AccessMode.Should().Be(expectedPort2Mode);
+        decoded.Caack.ShouldBe(expectedCaack);
+        decoded.Errors.Count().ShouldBe(expectedErrorCount);
+        lp1.AccessMode.ShouldBe(expectedPort1Mode);
+        lp2.AccessMode.ShouldBe(expectedPort2Mode);
     }
 
     [Fact]
@@ -82,10 +85,10 @@ public sealed class E87ChangeAccessTests
             transport,
             HsmsMessage.CreateData(1, 3, 27, replyExpected: true, systemBytes: 88, body));
 
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         E87ChangeAccessResult decoded = E87SecsCodec.DecodeS3F28(reply.Body, "S3F28");
-        decoded.Caack.Should().Be(E87Caack.CannotPerformNow);
-        decoded.Errors.Should().ContainSingle(e => e.PortId == 0);
+        decoded.Caack.ShouldBe(E87Caack.CannotPerformNow);
+        decoded.Errors.Where(e => e.PortId == 0).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -93,17 +96,17 @@ public sealed class E87ChangeAccessTests
     {
         await using var pair = await Gem300AcceptancePair.CreateAsync();
         await pair.Host.Gem.EstablishCommAsync();
-        (await pair.Host.Gem.RequestOfflineAsync()).Should().Be(0);
-        (await pair.Host.Gem.RequestOnlineAsync()).Should().Be(0);
+        (await pair.Host.Gem.RequestOfflineAsync()).ShouldBe((byte)0);
+        (await pair.Host.Gem.RequestOnlineAsync()).ShouldBe((byte)0);
 
         E87ChangeAccessResult toManual = await pair.Host.E87.ChangeAccessS3F27Async(E87AccessMode.Manual);
-        toManual.Succeeded.Should().BeTrue();
-        pair.Equipment.E87.TryGetLoadPort(1, out E87LoadPortStateMachine? lp1).Should().BeTrue();
-        lp1!.AccessMode.Should().Be(E87AccessMode.Manual);
+        toManual.Succeeded.ShouldBeTrue();
+        pair.Equipment.E87.TryGetLoadPort(1, out E87LoadPortStateMachine? lp1).ShouldBeTrue();
+        lp1!.AccessMode.ShouldBe(E87AccessMode.Manual);
 
         E87ChangeAccessResult partial = await pair.Host.E87.ChangeAccessS3F27Async(E87AccessMode.Auto, [1, 77]);
-        partial.Caack.Should().Be(E87Caack.PerformedWithErrors);
-        partial.Errors.Should().ContainSingle(e => e.PortId == 77);
-        lp1.AccessMode.Should().Be(E87AccessMode.Auto);
+        partial.Caack.ShouldBe(E87Caack.PerformedWithErrors);
+        partial.Errors.Where(e => e.PortId == 77).ShouldHaveSingleItem();
+        lp1.AccessMode.ShouldBe(E87AccessMode.Auto);
     }
 }

@@ -1,17 +1,20 @@
 namespace Kable.Modbus.Tests.Codecs;
 
 using System.Buffers;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Modbus.Codecs;
 using Kable.Modbus.Messages;
 using Kable.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusTcpDecoderProgressTests
 {
     [Fact]
-    public async Task GarbageAndCompleteReplyInSameReadNeedsNoAdditionalBytes()
+    public async Task TryDecode_GarbageAndCompleteReplyInSameRead_NeedsNoAdditionalBytes()
     {
         var link = new PairLink();
         var codec = new ModbusTcpCodec();
@@ -22,14 +25,15 @@ public sealed class ModbusTcpDecoderProgressTests
         var pending = master.ReadHoldingRegistersAsync(0, 1, ct: deadline.Token);
         var read = await link.Peer.Input.ReadAsync(deadline.Token);
         var input = read.Buffer;
-        Assert.True(codec.TryDecode(ref input, out var request));
+        codec.TryDecode(ref input, out var request).ShouldBeTrue();
+        request.ShouldNotBeNull();
         link.Peer.Input.AdvanceTo(read.Buffer.End);
         var output = new ArrayBufferWriter<byte>();
         codec.Encode(new(request.TransactionId, request.UnitId, 3, new byte[] { 2, 0, 7 }), output);
         byte[] combined = new byte[6 + output.WrittenCount];
         output.WrittenSpan.CopyTo(combined.AsSpan(6));
         await link.Peer.Output.WriteAsync(combined, deadline.Token);
-        Assert.Equal(new ushort[] { 7 }, await pending);
+        (await pending).ShouldBe(new ushort[] { 7 });
     }
 
     private sealed class PairLink : IConnectionFactory

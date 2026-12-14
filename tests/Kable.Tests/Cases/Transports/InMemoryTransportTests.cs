@@ -2,16 +2,18 @@ using System;
 using System.Buffers;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Extensions;
 using Kable.Transports;
 using Kable.Transports.Simulators;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Transports;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class InMemoryTransportTests
 {
     [Fact]
@@ -39,7 +41,7 @@ public sealed class InMemoryTransportTests
         string clientReceived = Encoding.ASCII.GetString(BuffersExtensions.ToArray(clientRead.Buffer));
         clientContext.Input.AdvanceTo(clientRead.Buffer.End);
 
-        clientReceived.Should().Contain("REPLY:HELLO");
+        clientReceived.ShouldContain("REPLY:HELLO");
 
         await clientContext.DisposeAsync();
         await serverContext.DisposeAsync();
@@ -60,9 +62,9 @@ public sealed class InMemoryTransportTests
         await session.StartAsync();
 
         string status = await session.RequestAsync<string>("STATUS", TimeSpan.FromSeconds(2));
-        status.Should().Be("STATUS:READY");
+        status.ShouldBe("STATUS:READY");
 
         string temp = await session.RequestAsync<string>("GET_TEMP", TimeSpan.FromSeconds(2));
-        temp.Should().Be("TEMP:24.5");
+        temp.ShouldBe("TEMP:24.5");
     }
 }

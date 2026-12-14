@@ -1,17 +1,20 @@
 namespace Kable.Modbus.Tests.Data;
 
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Core.Plc;
 using Kable.Exceptions;
 using Kable.Modbus.Messages;
 using Kable.Modbus.Tests.Coils;
+using Shouldly;
 using Xunit;
 using ModbusOrder = Kable.Modbus.Data.PlcDataOrder;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusPlcTagAccessorTests
 {
     [Fact]
-    public async Task TryReadAndWrite_SupportsHoldingInputCoilAndDiscreteAddresses()
+    public async Task TryReadAndWrite_AllAreas_SupportsHoldingInputCoilAndDiscrete()
     {
         var holding = new ushort[200];
         var input = new ushort[200];
@@ -25,30 +28,30 @@ public sealed class ModbusPlcTagAccessorTests
         IPlcTagAccessor accessor = new ModbusPlcTagAccessor(master);
 
         var writeHr = await accessor.TryWriteAsync("HR:100", 0x01020304);
-        Assert.True(writeHr.IsSuccess);
-        Assert.True(writeHr.Value);
+        writeHr.IsSuccess.ShouldBeTrue();
+        writeHr.Value.ShouldBeTrue();
 
         var readHr = await accessor.TryReadAsync<int>("HR:100");
-        Assert.True(readHr.IsSuccess);
-        Assert.Equal(0x01020304, readHr.Value);
+        readHr.IsSuccess.ShouldBeTrue();
+        readHr.Value.ShouldBe(0x01020304);
 
         var readIr = await accessor.TryReadAsync<ushort>("ir:10");
-        Assert.True(readIr.IsSuccess);
-        Assert.Equal((ushort)0x1234, readIr.Value);
+        readIr.IsSuccess.ShouldBeTrue();
+        readIr.Value.ShouldBe((ushort)0x1234);
 
         var writeCoil = await accessor.TryWriteAsync("C:0", true);
-        Assert.True(writeCoil.IsSuccess);
+        writeCoil.IsSuccess.ShouldBeTrue();
         var readCoil = await accessor.TryReadAsync<bool>("C:0");
-        Assert.True(readCoil.IsSuccess);
-        Assert.True(readCoil.Value);
+        readCoil.IsSuccess.ShouldBeTrue();
+        readCoil.Value.ShouldBeTrue();
 
         var readDi = await accessor.TryReadAsync<bool>("DI:0");
-        Assert.True(readDi.IsSuccess);
-        Assert.True(readDi.Value);
+        readDi.IsSuccess.ShouldBeTrue();
+        readDi.Value.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task TryReadBytes_ReadsRegisterBytesAndCoilsWithoutThrowing()
+    public async Task TryReadBytes_ValidAddress_ReadsRegisterBytesWithoutThrowing()
     {
         var holding = new ushort[200];
         holding[100] = 0x1234;
@@ -59,16 +62,16 @@ public sealed class ModbusPlcTagAccessorTests
         var accessor = new ModbusPlcTagAccessor(master, defaultOrder: ModbusOrder.BigEndian);
 
         var bytes3 = await accessor.TryReadBytesAsync("HR:100", 3);
-        Assert.True(bytes3.IsSuccess);
-        Assert.Equal(new byte[] { 0x12, 0x34, 0x56 }, bytes3.Value);
+        bytes3.IsSuccess.ShouldBeTrue();
+        bytes3.Value.ShouldBe(new byte[] { 0x12, 0x34, 0x56 });
 
         var empty = await accessor.TryReadBytesAsync("HR:100", 0);
-        Assert.True(empty.IsSuccess);
-        Assert.Empty(empty.Value);
+        empty.IsSuccess.ShouldBeTrue();
+        empty.Value.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Failures_AreReturnedAsNonThrowingPlcReadResult()
+    public async Task TryReadAndWrite_Failures_ReturnPlcReadResultErrorCodes()
     {
         var session = new ReplySession(req =>
             req.FunctionCode == 3
@@ -79,30 +82,30 @@ public sealed class ModbusPlcTagAccessorTests
         var accessor = new ModbusPlcTagAccessor(master);
 
         var badAddr = await accessor.TryReadAsync<ushort>("BAD:0");
-        Assert.False(badAddr.IsSuccess);
-        Assert.Equal("INVALID_ADDRESS", badAddr.ErrorCode);
+        badAddr.IsSuccess.ShouldBeFalse();
+        badAddr.ErrorCode.ShouldBe("INVALID_ADDRESS");
 
         var readOnlyWrite = await accessor.TryWriteAsync("IR:10", (ushort)5);
-        Assert.False(readOnlyWrite.IsSuccess);
-        Assert.Equal("READ_ONLY", readOnlyWrite.ErrorCode);
+        readOnlyWrite.IsSuccess.ShouldBeFalse();
+        readOnlyWrite.ErrorCode.ShouldBe("READ_ONLY");
 
         var readOnlyDi = await accessor.TryWriteAsync("DI:0", true);
-        Assert.False(readOnlyDi.IsSuccess);
-        Assert.Equal("READ_ONLY", readOnlyDi.ErrorCode);
+        readOnlyDi.IsSuccess.ShouldBeFalse();
+        readOnlyDi.ErrorCode.ShouldBe("READ_ONLY");
 
         var modbusErr = await accessor.TryReadAsync<ushort>("HR:1");
-        Assert.False(modbusErr.IsSuccess);
-        Assert.Equal("MODBUS_0x02", modbusErr.ErrorCode);
+        modbusErr.IsSuccess.ShouldBeFalse();
+        modbusErr.ErrorCode.ShouldBe("MODBUS_0x02");
 
         var timeoutErr = await accessor.TryReadAsync<ushort>("IR:1");
-        Assert.False(timeoutErr.IsSuccess);
-        Assert.Equal("TIMEOUT", timeoutErr.ErrorCode);
+        timeoutErr.IsSuccess.ShouldBeFalse();
+        timeoutErr.ErrorCode.ShouldBe("TIMEOUT");
 
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var canceled = await accessor.TryReadAsync<ushort>("HR:1", cts.Token);
-        Assert.False(canceled.IsSuccess);
-        Assert.Equal("CANCELED", canceled.ErrorCode);
+        canceled.IsSuccess.ShouldBeFalse();
+        canceled.ErrorCode.ShouldBe("CANCELED");
     }
 
     private static ModbusTcpMessage Handle(

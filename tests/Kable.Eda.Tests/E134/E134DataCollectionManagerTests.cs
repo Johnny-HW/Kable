@@ -5,11 +5,15 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Eda.E132;
 using Kable.Eda.E134;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E134DataCollectionManagerTests
 {
     [Theory]
@@ -20,7 +24,7 @@ public sealed class E134DataCollectionManagerTests
         string sessionKind,
         E134StatusCode expectedStatus)
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         (E132SessionManager sessions, E134DataCollectionManager dcp) = CreateManagers(time);
         await using (dcp)
         {
@@ -43,16 +47,16 @@ public sealed class E134DataCollectionManagerTests
             E134PlanResult deact = await dcp.DeactivatePlanAsync(sessionId, "DCP-1");
             E134PlanResult del = await dcp.DeletePlanAsync(sessionId, "DCP-1");
 
-            Assert.False(def.Succeeded);
-            Assert.Equal(expectedStatus, def.StatusCode);
-            Assert.Equal(expectedStatus, act.StatusCode);
-            Assert.Equal(expectedStatus, deact.StatusCode);
-            Assert.Equal(expectedStatus, del.StatusCode);
+            def.Succeeded.ShouldBeFalse();
+            def.StatusCode.ShouldBe(expectedStatus);
+            act.StatusCode.ShouldBe(expectedStatus);
+            deact.StatusCode.ShouldBe(expectedStatus);
+            del.StatusCode.ShouldBe(expectedStatus);
 
             if (sessionKind != "readonly-session")
             {
-                _ = Assert.Throws<E134UnauthorizedException>(() => dcp.GetPlans(sessionId));
-                _ = Assert.Throws<E134UnauthorizedException>(() => dcp.SubscribeReportsAsync(sessionId));
+                _ = Should.Throw<E134UnauthorizedException>(() => dcp.GetPlans(sessionId));
+                _ = Should.Throw<E134UnauthorizedException>(() => dcp.SubscribeReportsAsync(sessionId));
             }
         }
     }
@@ -67,7 +71,7 @@ public sealed class E134DataCollectionManagerTests
         int ticksToAdvance,
         int expectedReports)
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         int counter = 0;
         (E132SessionManager sessions, E134DataCollectionManager dcp) = CreateManagers(
             time,
@@ -83,8 +87,8 @@ public sealed class E134DataCollectionManagerTests
                 "ChamberTrace",
                 TraceRequests: [new E134TraceRequest("TR-1", ["3101"], TimeSpan.FromSeconds(1), reportGroupSize, totalSamples)]);
 
-            Assert.True(dcp.DefinePlan(dcId, plan).Succeeded);
-            Assert.True((await dcp.ActivatePlanAsync(dcId, "TRACE-1")).Succeeded);
+            dcp.DefinePlan(dcId, plan).Succeeded.ShouldBeTrue();
+            (await dcp.ActivatePlanAsync(dcId, "TRACE-1")).Succeeded.ShouldBeTrue();
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             List<E134DataCollectionReport> received = [];
@@ -104,37 +108,37 @@ public sealed class E134DataCollectionManagerTests
 
                 for (int r = 0; r < expectedReports; r++)
                 {
-                    Assert.True(await reader.MoveNextAsync());
+                    (await reader.MoveNextAsync()).ShouldBeTrue();
                     received.Add(reader.Current);
                 }
 
                 // Deactivate and ensure no stray timer fires afterwards
-                Assert.True((await dcp.DeactivatePlanAsync(dcId, "TRACE-1")).Succeeded);
+                (await dcp.DeactivatePlanAsync(dcId, "TRACE-1")).Succeeded.ShouldBeTrue();
                 int countBefore = counter;
                 time.Advance(TimeSpan.FromSeconds(5));
-                Assert.Equal(countBefore, counter);
+                counter.ShouldBe(countBefore);
             }
             finally
             {
                 await reader.DisposeAsync();
             }
 
-            Assert.Equal(expectedReports, received.Count);
-            Assert.All(received, r => Assert.Equal(E134ReportKind.Trace, r.Kind));
+            received.Count.ShouldBe(expectedReports);
+            received.ShouldAllBe(r => r.Kind == E134ReportKind.Trace);
             int totalCollected = 0;
             for (int i = 0; i < received.Count; i++)
             {
                 totalCollected += received[i].TraceSamples!.Count;
             }
 
-            Assert.Equal(ticksToAdvance, totalCollected);
+            totalCollected.ShouldBe(ticksToAdvance);
         }
     }
 
     [Fact]
     public async Task EventAndExceptionRequests_LifecycleAndStreaming_DeliversFilteredReports()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         (E132SessionManager sessions, E134DataCollectionManager dcp) = CreateManagers(
             time,
             id => new E134ParameterSample(id, $"val-{id}", "Ascii"));
@@ -148,9 +152,9 @@ public sealed class E134DataCollectionManagerTests
                 EventRequests: [new E134EventRequest("5101", ["3101"])],
                 ExceptionRequests: [new E134ExceptionRequest("9001", IncludeCleared: false)]);
 
-            Assert.True(dcp.DefinePlan(dcId, plan).Succeeded);
-            Assert.True((await dcp.ActivatePlanAsync(dcId, "EV-EX-1")).Succeeded);
-            Assert.NotNull(dcp.GetPlan(dcId, "EV-EX-1"));
+            dcp.DefinePlan(dcId, plan).Succeeded.ShouldBeTrue();
+            (await dcp.ActivatePlanAsync(dcId, "EV-EX-1")).Succeeded.ShouldBeTrue();
+            dcp.GetPlan(dcId, "EV-EX-1").ShouldNotBeNull();
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await using IAsyncEnumerator<E134DataCollectionReport> reader = dcp.SubscribeReportsAsync(dcId, ct: cts.Token).GetAsyncEnumerator(cts.Token);
@@ -160,18 +164,18 @@ public sealed class E134DataCollectionManagerTests
             await dcp.PublishExceptionAsync("9001", "VacuumFault", 2, isActive: true, cts.Token);
             await dcp.PublishExceptionAsync("9001", "VacuumFault", 2, isActive: false, cts.Token); // IncludeCleared=false
 
-            Assert.True(await reader.MoveNextAsync());
-            Assert.Equal(E134ReportKind.Event, reader.Current.Kind);
-            Assert.Equal("5101", reader.Current.SourceId);
-            Assert.Equal("val-3101", reader.Current.EventParameters![0].Value);
+            (await reader.MoveNextAsync()).ShouldBeTrue();
+            reader.Current.Kind.ShouldBe(E134ReportKind.Event);
+            reader.Current.SourceId.ShouldBe("5101");
+            reader.Current.EventParameters![0].Value.ShouldBe("val-3101");
 
-            Assert.True(await reader.MoveNextAsync());
-            Assert.Equal(E134ReportKind.Exception, reader.Current.Kind);
-            Assert.Equal("9001", reader.Current.SourceId);
-            Assert.True(reader.Current.IsExceptionActive);
+            (await reader.MoveNextAsync()).ShouldBeTrue();
+            reader.Current.Kind.ShouldBe(E134ReportKind.Exception);
+            reader.Current.SourceId.ShouldBe("9001");
+            reader.Current.IsExceptionActive.ShouldBe(true);
 
-            Assert.True((await dcp.DeletePlanAsync(dcId, "EV-EX-1")).Succeeded);
-            Assert.Empty(dcp.GetPlans(dcId));
+            (await dcp.DeletePlanAsync(dcId, "EV-EX-1")).Succeeded.ShouldBeTrue();
+            dcp.GetPlans(dcId).ShouldBeEmpty();
         }
     }
 

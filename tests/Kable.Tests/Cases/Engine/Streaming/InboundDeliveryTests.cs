@@ -1,13 +1,16 @@
 namespace Kable.Tests.Cases.Engine.Streaming;
 
 using System.Threading.Channels;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Engine.Streaming;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class InboundDeliveryTests
 {
     [Theory]
@@ -18,9 +21,9 @@ public sealed class InboundDeliveryTests
     {
         var delivery = new InboundDelivery<int>(2, 1, mode, _ => { });
         delivery.Publish(1); delivery.Publish(2); delivery.Publish(3);
-        Assert.Equal(1, delivery.DroppedCount);
-        Assert.True(delivery.Stream.Reader.TryRead(out int a)); Assert.Equal(first, a);
-        Assert.True(delivery.Stream.Reader.TryRead(out int b)); Assert.Equal(second, b);
+        delivery.DroppedCount.ShouldBe(1);
+        delivery.Stream.Reader.TryRead(out int a).ShouldBeTrue(); a.ShouldBe(first);
+        delivery.Stream.Reader.TryRead(out int b).ShouldBeTrue(); b.ShouldBe(second);
     }
 
     [Fact]
@@ -30,10 +33,10 @@ public sealed class InboundDeliveryTests
         delivery.Publish(1); delivery.Publish(2); delivery.Publish(3);
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         var worker = delivery.RunAsync(stop.Token);
-        for (int i = 1; i <= 3; i++) Assert.Equal(i, await delivery.Stream.Reader.ReadAsync(stop.Token));
+        for (int i = 1; i <= 3; i++) (await delivery.Stream.Reader.ReadAsync(stop.Token)).ShouldBe(i);
         delivery.Complete(null); stop.Cancel();
         await worker.WaitAsync(TimeSpan.FromSeconds(1));
-        Assert.Equal(0, delivery.DroppedCount);
+        delivery.DroppedCount.ShouldBe(0);
     }
 
     [Fact]
@@ -45,8 +48,12 @@ public sealed class InboundDeliveryTests
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         await session.StartAsync(stop.Token);
         await link.SendAsync("$D1\n$D2\n$D3\n$D4\n$D5\n", stop.Token);
-        while (session.IsConnected) await Task.Delay(5, stop.Token);
+        while (session.IsConnected)
+        {
+            stop.Token.ThrowIfCancellationRequested();
+            await Task.Yield();
+        }
         await using var reader = session.Stream.GetAsyncEnumerator(stop.Token);
-        await Assert.ThrowsAsync<TelemetryBufferOverflowException>(() => reader.MoveNextAsync().AsTask());
+        await Should.ThrowAsync<TelemetryBufferOverflowException>(() => reader.MoveNextAsync().AsTask());
     }
 }

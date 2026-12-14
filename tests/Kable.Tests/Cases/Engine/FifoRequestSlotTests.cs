@@ -4,13 +4,15 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Engine.Messaging;
 using Kable.Engine.Outbound;
 using Kable.Exceptions;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class FifoRequestSlotTests
 {
     private static FifoRequestSlot<string> CreateSlot(out FakeTimeProvider clock)
@@ -29,10 +31,10 @@ public sealed class FifoRequestSlotTests
             try
             {
                 ValueTask<int> wait = (i & 1) == 0 ? default : slot.WaitAsync();
-                slot.TrySetResult(i).Should().BeTrue();
-                (await ((i & 1) == 0 ? slot.WaitAsync() : wait)).Should().Be(i);
+                slot.TrySetResult(i).ShouldBeTrue();
+                (await ((i & 1) == 0 ? slot.WaitAsync() : wait)).ShouldBe(i);
             }
-            finally { slot.End().Should().Be(FifoSlotOutcome.Completed); }
+            finally { slot.End().ShouldBe(FifoSlotOutcome.Completed); }
         }
     }
 
@@ -43,15 +45,15 @@ public sealed class FifoRequestSlotTests
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
         Task<string> waitTask = slot.WaitAsync().AsTask();
         clock.Advance(TimeSpan.FromSeconds(4));
-        waitTask.IsCompleted.Should().BeFalse();
-        slot.IsTimedOut.Should().BeFalse();
-        slot.Outcome.Should().Be(FifoSlotOutcome.Pending);
+        waitTask.IsCompleted.ShouldBeFalse();
+        slot.IsTimedOut.ShouldBeFalse();
+        slot.Outcome.ShouldBe(FifoSlotOutcome.Pending);
         clock.Advance(TimeSpan.FromSeconds(1));
-        await Assert.ThrowsAsync<TimeoutException>(() => waitTask);
-        slot.IsTimedOut.Should().BeTrue();
-        slot.IsCanceled.Should().BeFalse();
-        slot.TrySetResult("late").Should().BeFalse();
-        slot.End().Should().Be(FifoSlotOutcome.TimedOut);
+        await Should.ThrowAsync<TimeoutException>(() => waitTask);
+        slot.IsTimedOut.ShouldBeTrue();
+        slot.IsCanceled.ShouldBeFalse();
+        slot.TrySetResult("late").ShouldBeFalse();
+        slot.End().ShouldBe(FifoSlotOutcome.TimedOut);
     }
 
     [Fact]
@@ -60,20 +62,20 @@ public sealed class FifoRequestSlotTests
         var provider = new CapturingTimeProvider(new FakeTimeProvider());
         using var slot = new FifoRequestSlot<string>(provider);
         slot.Begin(TimeSpan.FromMilliseconds(100), CancellationToken.None);
-        var timer = provider.Timers.Should().ContainSingle().Subject;
-        slot.TrySetResult("gen1").Should().BeTrue();
-        (await slot.WaitAsync()).Should().Be("gen1");
-        slot.End().Should().Be(FifoSlotOutcome.Completed);
+        var timer = provider.Timers.ShouldHaveSingleItem();
+        slot.TrySetResult("gen1").ShouldBeTrue();
+        (await slot.WaitAsync()).ShouldBe("gen1");
+        slot.End().ShouldBe(FifoSlotOutcome.Completed);
         timer.InvokeCapturedCallback();
-        slot.Outcome.Should().Be(FifoSlotOutcome.Completed);
+        slot.Outcome.ShouldBe(FifoSlotOutcome.Completed);
         slot.Begin(TimeSpan.FromMilliseconds(500), CancellationToken.None);
         ValueTask<string> gen2Wait = slot.WaitAsync();
         timer.InvokeCapturedCallback();
-        slot.IsTimedOut.Should().BeFalse();
-        slot.Outcome.Should().Be(FifoSlotOutcome.Pending);
-        slot.TrySetResult("gen2").Should().BeTrue();
-        (await gen2Wait).Should().Be("gen2");
-        slot.End().Should().Be(FifoSlotOutcome.Completed);
+        slot.IsTimedOut.ShouldBeFalse();
+        slot.Outcome.ShouldBe(FifoSlotOutcome.Pending);
+        slot.TrySetResult("gen2").ShouldBeTrue();
+        (await gen2Wait).ShouldBe("gen2");
+        slot.End().ShouldBe(FifoSlotOutcome.Completed);
     }
 
     [Theory]
@@ -88,19 +90,19 @@ public sealed class FifoRequestSlotTests
         Task<string> waitTask = slot.WaitAsync().AsTask();
         if (!cancelBeforeBegin) cts.Cancel();
 
-        var ex = await Assert.ThrowsAsync<OperationCanceledException>(() => waitTask);
-        ex.CancellationToken.Should().Be(cts.Token);
-        slot.IsCanceled.Should().BeTrue();
-        slot.IsTimedOut.Should().BeFalse();
-        slot.Outcome.Should().Be(FifoSlotOutcome.CallerCanceled);
-        slot.TrySetResult("late").Should().BeFalse();
+        var ex = await Should.ThrowAsync<OperationCanceledException>(() => waitTask);
+        ex.CancellationToken.ShouldBe(cts.Token);
+        slot.IsCanceled.ShouldBeTrue();
+        slot.IsTimedOut.ShouldBeFalse();
+        slot.Outcome.ShouldBe(FifoSlotOutcome.CallerCanceled);
+        slot.TrySetResult("late").ShouldBeFalse();
         clock.Advance(TimeSpan.FromSeconds(20));
-        slot.End().Should().Be(FifoSlotOutcome.CallerCanceled);
+        slot.End().ShouldBe(FifoSlotOutcome.CallerCanceled);
 
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
-        slot.TrySetResult("after-cancel").Should().BeTrue();
-        (await slot.WaitAsync()).Should().Be("after-cancel");
-        slot.End().Should().Be(FifoSlotOutcome.Completed);
+        slot.TrySetResult("after-cancel").ShouldBeTrue();
+        (await slot.WaitAsync()).ShouldBe("after-cancel");
+        slot.End().ShouldBe(FifoSlotOutcome.Completed);
     }
 
     [Fact]
@@ -110,15 +112,15 @@ public sealed class FifoRequestSlotTests
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
         Task<string> waitTask = slot.WaitAsync().AsTask();
         var disconnectEx = new DeviceDisconnectedException("transport lost");
-        slot.TryFail(disconnectEx).Should().BeTrue();
-        slot.TrySetResult("too-late").Should().BeFalse();
-        (await Assert.ThrowsAsync<DeviceDisconnectedException>(() => waitTask)).Should().BeSameAs(disconnectEx);
-        slot.End().Should().Be(FifoSlotOutcome.Faulted);
+        slot.TryFail(disconnectEx).ShouldBeTrue();
+        slot.TrySetResult("too-late").ShouldBeFalse();
+        (await Should.ThrowAsync<DeviceDisconnectedException>(() => waitTask)).ShouldBeSameAs(disconnectEx);
+        slot.End().ShouldBe(FifoSlotOutcome.Faulted);
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
         var secondEx = new InvalidOperationException("broken");
-        slot.TryFail(secondEx).Should().BeTrue();
-        (await Assert.ThrowsAsync<InvalidOperationException>(() => slot.WaitAsync().AsTask())).Should().BeSameAs(secondEx);
-        slot.End().Should().Be(FifoSlotOutcome.Faulted);
+        slot.TryFail(secondEx).ShouldBeTrue();
+        (await Should.ThrowAsync<InvalidOperationException>(() => slot.WaitAsync().AsTask())).ShouldBeSameAs(secondEx);
+        slot.End().ShouldBe(FifoSlotOutcome.Faulted);
     }
 
     [Fact]
@@ -126,14 +128,14 @@ public sealed class FifoRequestSlotTests
     {
         using var slot = CreateSlot(out _);
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
-        slot.End().Should().Be(FifoSlotOutcome.Pending);
+        slot.End().ShouldBe(FifoSlotOutcome.Pending);
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
-        slot.TrySetResult("unused").Should().BeTrue();
-        slot.End().Should().Be(FifoSlotOutcome.Completed);
+        slot.TrySetResult("unused").ShouldBeTrue();
+        slot.End().ShouldBe(FifoSlotOutcome.Completed);
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
-        slot.TrySetResult("recovered").Should().BeTrue();
-        (await slot.WaitAsync()).Should().Be("recovered");
-        slot.End().Should().Be(FifoSlotOutcome.Completed);
+        slot.TrySetResult("recovered").ShouldBeTrue();
+        (await slot.WaitAsync()).ShouldBe("recovered");
+        slot.End().ShouldBe(FifoSlotOutcome.Completed);
     }
 
     [Fact]
@@ -143,11 +145,11 @@ public sealed class FifoRequestSlotTests
         slot.Begin(Timeout.InfiniteTimeSpan, CancellationToken.None);
         ValueTask<string> wait = slot.WaitAsync();
         clock.Advance(TimeSpan.FromDays(100));
-        slot.Outcome.Should().Be(FifoSlotOutcome.Pending);
-        slot.IsTimedOut.Should().BeFalse();
-        slot.TrySetResult("ok").Should().BeTrue();
-        (await wait).Should().Be("ok");
-        slot.End().Should().Be(FifoSlotOutcome.Completed);
+        slot.Outcome.ShouldBe(FifoSlotOutcome.Pending);
+        slot.IsTimedOut.ShouldBeFalse();
+        slot.TrySetResult("ok").ShouldBeTrue();
+        (await wait).ShouldBe("ok");
+        slot.End().ShouldBe(FifoSlotOutcome.Completed);
     }
 
     public static TheoryData<TimeSpan> InvalidTimeoutCases() => new()
@@ -165,8 +167,8 @@ public sealed class FifoRequestSlotTests
     public void ValidateTimeout_And_Begin_WithInvalidTimeouts_ThrowArgumentOutOfRange(TimeSpan invalid)
     {
         using var slot = CreateSlot(out _);
-        Assert.Throws<ArgumentOutOfRangeException>(() => FifoRequestSlot<string>.ValidateTimeout(invalid));
-        Assert.Throws<ArgumentOutOfRangeException>(() => slot.Begin(invalid));
+        Should.Throw<ArgumentOutOfRangeException>(() => FifoRequestSlot<string>.ValidateTimeout(invalid));
+        Should.Throw<ArgumentOutOfRangeException>(() => slot.Begin(invalid));
     }
 
     public static TheoryData<TimeSpan> ValidTimeoutCases() => new()
@@ -189,9 +191,9 @@ public sealed class FifoRequestSlotTests
         Task<string> waitTask = slot.WaitAsync().AsTask();
         slot.Dispose();
         slot.Dispose();
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => waitTask);
-        slot.End().Should().Be(FifoSlotOutcome.Faulted);
-        Assert.Throws<ObjectDisposedException>(() => slot.Begin(TimeSpan.FromSeconds(1)));
+        await Should.ThrowAsync<ObjectDisposedException>(() => waitTask);
+        slot.End().ShouldBe(FifoSlotOutcome.Faulted);
+        Should.Throw<ObjectDisposedException>(() => slot.Begin(TimeSpan.FromSeconds(1)));
     }
 
     [Theory]
@@ -212,17 +214,17 @@ public sealed class FifoRequestSlotTests
         Volatile.Write(ref insideCancel, 1);
         cts.Cancel();
         Volatile.Write(ref insideCancel, 0);
-        await Assert.ThrowsAsync<OperationCanceledException>(() => wait);
-        slot.End().Should().Be(FifoSlotOutcome.CallerCanceled);
+        await Should.ThrowAsync<OperationCanceledException>(() => wait);
+        slot.End().ShouldBe(FifoSlotOutcome.CallerCanceled);
         if (abortAsync)
         {
-            (await abortTcs.Task.WaitAsync(TimeSpan.FromSeconds(2))).Should().BeTrue();
-            invokedSync.Should().BeFalse();
+            (await abortTcs.Task.WaitAsync(TimeSpan.FromSeconds(2))).ShouldBeTrue();
+            invokedSync.ShouldBe(false);
         }
         else
         {
-            await Task.Delay(30);
-            invokedSync.Should().BeNull();
+            await Task.Yield();
+            invokedSync.ShouldBeNull();
         }
     }
 
@@ -231,11 +233,11 @@ public sealed class FifoRequestSlotTests
     {
         using var slot = CreateSlot(out _);
         slot.Begin(TimeSpan.FromSeconds(5), CancellationToken.None);
-        slot.IsSent.Should().BeFalse();
+        slot.IsSent.ShouldBeFalse();
         slot.MarkSent();
-        slot.IsSent.Should().BeTrue();
-        slot.End().Should().Be(FifoSlotOutcome.Pending);
-        slot.IsSent.Should().BeFalse();
+        slot.IsSent.ShouldBeTrue();
+        slot.End().ShouldBe(FifoSlotOutcome.Pending);
+        slot.IsSent.ShouldBeFalse();
     }
 
     [Fact]
@@ -250,12 +252,12 @@ public sealed class FifoRequestSlotTests
         {
             var cmd = OutboundCommand<FireAndForgetToken>.RentFireAndForget(default, isUrgent: false, failureSink: sink);
             first ??= cmd;
-            cmd.Should().BeSameAs(first);
-            if (step == 0) { cmd.NotifySent(); sink.SentCount.Should().Be(1); cmd.TrySetResult(true).Should().BeTrue(); }
-            else if (step == 1) { cmd.TrySetException(boom).Should().BeTrue(); sink.Failures.Should().ContainSingle().Which.Should().BeSameAs(boom); }
-            else if (step == 2) { cmd.TrySetCanceled(cts.Token).Should().BeTrue(); sink.Failures.Should().HaveCount(2); sink.Failures[1].Should().BeOfType<OperationCanceledException>(); }
+            cmd.ShouldBeSameAs(first);
+            if (step == 0) { cmd.NotifySent(); sink.SentCount.ShouldBe(1); cmd.TrySetResult(true).ShouldBeTrue(); }
+            else if (step == 1) { cmd.TrySetException(boom).ShouldBeTrue(); sink.Failures.ShouldHaveSingleItem().ShouldBeSameAs(boom); }
+            else if (step == 2) { cmd.TrySetCanceled(cts.Token).ShouldBeTrue(); sink.Failures.Count().ShouldBe(2); sink.Failures[1].ShouldBeOfType<OperationCanceledException>(); }
             else cmd.ReleaseUnqueued();
-            OutboundCommand<FireAndForgetToken>.PoolCount.Should().Be(1);
+            OutboundCommand<FireAndForgetToken>.PoolCount.ShouldBe(1);
         }
     }
 

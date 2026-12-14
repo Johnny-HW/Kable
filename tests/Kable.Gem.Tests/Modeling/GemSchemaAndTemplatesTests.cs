@@ -11,8 +11,11 @@ using Kable.Gem.Modeling;
 using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemSchemaAndTemplatesTests
 {
     [Theory]
@@ -29,14 +32,14 @@ public sealed class GemSchemaAndTemplatesTests
     {
         string repoRoot = FindRepoRoot();
         string templatePath = Path.Combine(repoRoot, "schemas", "templates", templateFileName);
-        Assert.True(File.Exists(templatePath), $"Template not found at {templatePath}");
+        File.Exists(templatePath).ShouldBeTrue($"Template not found at {templatePath}");
 
         GemModelDocument doc = await GemModelYamlLoader.LoadFromFileAsync(templatePath);
         GemModelValidationResult validation = GemModelValidator.Validate(doc);
 
-        Assert.True(validation.IsValid, string.Join("; ", validation.Diagnostics));
-        Assert.Empty(validation.Diagnostics);
-        Assert.Equal(expectedProfile, doc.Profile);
+        validation.IsValid.ShouldBeTrue(string.Join("; ", validation.Diagnostics));
+        validation.Diagnostics.ShouldBeEmpty();
+        doc.Profile.ShouldBe(expectedProfile);
 
         GemOptions options = GemModelApplier.CreateOptions(doc);
         options.RegisterDevelopmentDefaults = true;
@@ -44,20 +47,20 @@ public sealed class GemSchemaAndTemplatesTests
         await using var engine = new GemEngine(transport, options);
 
         GemModelApplyResult applied = GemModelApplier.Apply(doc, engine);
-        Assert.Equal(expectedIdFormat, engine.Options.Dialect.IdFormat);
-        Assert.Equal(expectedClockFormat, engine.Clock.ClockFormat);
-        Assert.Equal(expectedClockLength, engine.Clock.FormatTime().Length);
-        Assert.Equal(expectedGem300, engine.Options.Dialect.EnableGem300);
-        Assert.True(applied.VariableCount > 0);
-        Assert.True(applied.EventCount > 0);
-        Assert.True(applied.RoleBindingCount > 0);
+        engine.Options.Dialect.IdFormat.ShouldBe(expectedIdFormat);
+        engine.Clock.ClockFormat.ShouldBe(expectedClockFormat);
+        engine.Clock.FormatTime().Length.ShouldBe(expectedClockLength);
+        engine.Options.Dialect.EnableGem300.ShouldBe(expectedGem300);
+        (applied.VariableCount > 0).ShouldBeTrue();
+        (applied.EventCount > 0).ShouldBeTrue();
+        (applied.RoleBindingCount > 0).ShouldBeTrue();
 
         engine.State.EnableComm();
         engine.State.OnTransportSelected();
         engine.State.EstablishComm();
         engine.State.GoRemote();
-        Assert.True(await engine.TriggerEventAsync(new GemId(triggerCeid)));
-        Assert.Equal(1, transport.SentCount);
+        (await engine.TriggerEventAsync(new GemId(triggerCeid))).ShouldBeTrue();
+        transport.SentCount.ShouldBe(1);
     }
 
     [Fact]
@@ -65,13 +68,13 @@ public sealed class GemSchemaAndTemplatesTests
     {
         string repoRoot = FindRepoRoot();
         string schemaPath = Path.Combine(repoRoot, "schemas", "gem-model.schema.json");
-        Assert.True(File.Exists(schemaPath), $"Schema not found at {schemaPath}");
+        File.Exists(schemaPath).ShouldBeTrue($"Schema not found at {schemaPath}");
 
         using JsonDocument json = JsonDocument.Parse(File.ReadAllText(schemaPath));
         JsonElement root = json.RootElement;
 
-        Assert.Equal("https://json-schema.org/draft/2020-12/schema", root.GetProperty("$schema").GetString());
-        Assert.Equal("object", root.GetProperty("type").GetString());
+        root.GetProperty("$schema").GetString().ShouldBe("https://json-schema.org/draft/2020-12/schema");
+        root.GetProperty("type").GetString().ShouldBe("object");
 
         JsonElement props = root.GetProperty("properties");
         string[] expectedKeys =
@@ -83,7 +86,7 @@ public sealed class GemSchemaAndTemplatesTests
 
         foreach (string key in expectedKeys)
         {
-            Assert.True(props.TryGetProperty(key, out _), $"Missing schema property '{key}'.");
+            (props.TryGetProperty(key, out _)).ShouldBeTrue($"Missing schema property '{key}'.");
         }
     }
 

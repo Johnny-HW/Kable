@@ -39,7 +39,7 @@ internal static class WaitAllocationProfile
         {
             Task<bool> wait = reader.WaitForDataAsync().AsTask();
             writer.Write(payload);
-            if (!await wait.ConfigureAwait(false) || reader.Read(output) != 1 || output[0] != 42)
+            if (!await wait || reader.Read(output) != 1 || output[0] != 42)
                 throw new InvalidOperationException("Registered wait round-trip lost its publication.");
         }
     }

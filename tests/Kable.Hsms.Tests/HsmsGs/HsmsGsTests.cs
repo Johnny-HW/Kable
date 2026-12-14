@@ -7,14 +7,17 @@ using System.IO.Pipelines;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Hsms.Codecs;
 using Kable.Hsms.HsmsGs;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Kable.Hsms.Tests.Secs1;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class HsmsGsTests
 {
     [Fact]
@@ -48,8 +51,8 @@ public sealed class HsmsGsTests
         await passive.StartAsync();
 
         await Task.WhenAll(activeHandles.Select(h => h.SelectAsync()));
-        Assert.All(activeHandles, h => Assert.True(h.IsSelected));
-        Assert.All(passiveHandles, h => Assert.True(h.IsSelected));
+        activeHandles.ShouldAllBe(h => h.IsSelected);
+        passiveHandles.ShouldAllBe(h => h.IsSelected);
 
         var replies = await Task.WhenAll(
             Enumerable.Range(0, 12).Select(async i =>
@@ -61,28 +64,28 @@ public sealed class HsmsGsTests
 
         foreach (var item in replies)
         {
-            Assert.Equal(item.SessionId, item.Reply.Header.SessionId);
-            Assert.Equal($"ECHO-{item.SessionId}:REQ-{item.i}", item.Reply.DecodeBody()!.GetString());
+            item.Reply.Header.SessionId.ShouldBe(item.SessionId);
+            item.Reply.DecodeBody()!.GetString().ShouldBe($"ECHO-{item.SessionId}:REQ-{item.i}");
         }
 
         foreach (ushort sid in sessionIds)
         {
-            Assert.Equal(4, passiveObserved[sid].Count);
-            Assert.All(passiveObserved[sid], m => Assert.Equal(sid, m.Header.SessionId));
+            passiveObserved[sid].Count.ShouldBe(4);
+            passiveObserved[sid].ShouldAllBe(m => m.Header.SessionId == sid);
         }
 
         await activeHandles[1].DeselectAsync();
-        Assert.False(activeHandles[1].IsSelected);
-        Assert.False(passiveHandles[1].IsSelected);
-        Assert.True(activeHandles[0].IsSelected);
-        Assert.True(activeHandles[2].IsSelected);
+        activeHandles[1].IsSelected.ShouldBeFalse();
+        passiveHandles[1].IsSelected.ShouldBeFalse();
+        activeHandles[0].IsSelected.ShouldBeTrue();
+        activeHandles[2].IsSelected.ShouldBeTrue();
 
-        await Assert.ThrowsAsync<HsmsException>(() => activeHandles[1].SendPrimaryAsync(1, 1));
+        await Should.ThrowAsync<HsmsException>(() => activeHandles[1].SendPrimaryAsync(1, 1));
 
         var s1Reply = await activeHandles[0].SendPrimaryAsync(1, 1, SecsItem.A("AFTER-DESELECT"));
         var s3Reply = await activeHandles[2].SendPrimaryAsync(1, 1, SecsItem.A("AFTER-DESELECT"));
-        Assert.Equal("ECHO-1:AFTER-DESELECT", s1Reply!.DecodeBody()!.GetString());
-        Assert.Equal("ECHO-3:AFTER-DESELECT", s3Reply!.DecodeBody()!.GetString());
+        s1Reply!.DecodeBody()!.GetString().ShouldBe("ECHO-1:AFTER-DESELECT");
+        s3Reply!.DecodeBody()!.GetString().ShouldBe("ECHO-3:AFTER-DESELECT");
     }
 
     [Theory]
@@ -120,29 +123,29 @@ public sealed class HsmsGsTests
         // Select only SessionId 1
         await WriteFrameAsync(context, HsmsMessage.CreateSelectRequest(0x1001u, 1));
         var selRsp = await ReadFrameAsync(context.PeerInput);
-        Assert.Equal(HsmsSType.SelectRsp, selRsp.Header.SType);
-        Assert.Equal((byte)0, selRsp.Header.SelectStatus);
+        selRsp.Header.SType.ShouldBe(HsmsSType.SelectRsp);
+        selRsp.Header.SelectStatus.ShouldBe((byte)0);
 
         // Send DataMessage for unselected targetSessionId -> must receive Reject.req(reason=4)
         await WriteFrameAsync(context, HsmsMessage.CreateData(targetSessionId, 1, 1, true, 0x2001u, SecsItem.A("UNSELECTED")));
         var reject = await ReadFrameAsync(context.PeerInput);
-        Assert.Equal(HsmsSType.RejectReq, reject.Header.SType);
-        Assert.Equal((byte)4, reject.Header.RejectReason);
-        Assert.Equal(targetSessionId, reject.Header.SessionId);
-        Assert.Equal(0x2001u, reject.Header.SystemBytes);
+        reject.Header.SType.ShouldBe(HsmsSType.RejectReq);
+        reject.Header.RejectReason.ShouldBe((byte)4);
+        reject.Header.SessionId.ShouldBe(targetSessionId);
+        reject.Header.SystemBytes.ShouldBe(0x2001u);
 
         await errorSeen.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(0, Volatile.Read(ref session1PrimaryCount));
-        Assert.Contains(passiveErrors, e =>
+        Volatile.Read(ref session1PrimaryCount).ShouldBe(0);
+        passiveErrors.Any(e =>
             e.Kind == HsmsProtocolErrorKind.UnexpectedDataWhileNotSelected
-            && e.OffendingHeader?.SessionId == targetSessionId);
+            && e.OffendingHeader?.SessionId == targetSessionId).ShouldBeTrue();
     }
 
     [Theory]
     [InlineData(1, false, 0)]
     [InlineData(1, true, 1)]
     [InlineData(77, false, 3)]
-    public async Task SelectControl_ValidatesAllowedSessionsAndAlreadySelectedStatus(
+    public async Task SelectControl_SessionValidation_ValidatesAllowedSessionsAndAlreadySelectedStatus(
         ushort sessionId,
         bool preSelectFirst,
         byte expectedStatus)
@@ -160,13 +163,13 @@ public sealed class HsmsGsTests
         {
             await WriteFrameAsync(context, HsmsMessage.CreateSelectRequest(0x3001u, sessionId));
             var first = await ReadFrameAsync(context.PeerInput);
-            Assert.Equal((byte)0, first.Header.SelectStatus);
+            first.Header.SelectStatus.ShouldBe((byte)0);
         }
 
         await WriteFrameAsync(context, HsmsMessage.CreateSelectRequest(0x3002u, sessionId));
         var rsp = await ReadFrameAsync(context.PeerInput);
-        Assert.Equal(HsmsSType.SelectRsp, rsp.Header.SType);
-        Assert.Equal(expectedStatus, rsp.Header.SelectStatus);
+        rsp.Header.SType.ShouldBe(HsmsSType.SelectRsp);
+        rsp.Header.SelectStatus.ShouldBe(expectedStatus);
     }
 
     private static ValueTask WriteFrameAsync(FaultInjectionConnectionContext ctx, HsmsMessage msg)

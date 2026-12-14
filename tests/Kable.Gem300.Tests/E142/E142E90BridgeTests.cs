@@ -1,7 +1,8 @@
 namespace Kable.Gem300.Tests.E142;
 
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem300.E142;
@@ -12,6 +13,7 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E142E90BridgeTests
 {
     [Fact]
@@ -48,10 +50,10 @@ public sealed class E142E90BridgeTests
             ]);
 
         E90Substrate wafer = await bridge.ProjectOrCreateAsync(mapData, "WAFER-01", "LP1.Slot1", sourceCarrierId: "CARR01", sourceSlot: 1);
-        wafer.LotId.Should().Be("LOT-E142");
-        wafer.SnapshotAttributes()["MapPassDies"].GetU4().Should().Be(3u);
-        wafer.SnapshotAttributes()["MapFailDies"].GetU4().Should().Be(1u);
-        wafer.SnapshotAttributes()["MapNullDies"].GetU4().Should().Be(2u);
+        wafer.LotId.ShouldBe("LOT-E142");
+        wafer.SnapshotAttributes()["MapPassDies"].GetU4().ShouldBe(3u);
+        wafer.SnapshotAttributes()["MapFailDies"].GetU4().ShouldBe(1u);
+        wafer.SnapshotAttributes()["MapNullDies"].GetU4().ShouldBe(2u);
 
         SecsItem s14f1 = SecsItem.L(
             SecsItem.A("Substrate:WAFER-01"),
@@ -68,12 +70,12 @@ public sealed class E142E90BridgeTests
             transport,
             HsmsMessage.CreateData(1, 14, 1, replyExpected: true, systemBytes: 55, s14f1));
 
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         SecsItem attrs = reply.Body![0][0][1];
-        attrs[0][1].GetString().Should().Be("WAFER-2x3");
-        attrs[1][1].GetU2().Should().Be(90);
-        attrs[2][1].GetU4().Should().Be(3u);
-        attrs[3][1].GetU4().Should().Be(1u);
+        attrs[0][1].GetString().ShouldBe("WAFER-2x3");
+        attrs[1][1].GetU2().ShouldBe((ushort)90);
+        attrs[2][1].GetU4().ShouldBe(3u);
+        attrs[3][1].GetU4().ShouldBe(1u);
     }
 
     [Fact]
@@ -94,7 +96,7 @@ public sealed class E142E90BridgeTests
                     [new E142Overlay("M1", E142BinCodeFormat.Ascii, ".", [["1"]], [])])
             ]);
 
-        bridge.TryProject(mapData, "MISSING", out E142MapStatistics? stats).Should().BeFalse();
-        stats.Should().BeNull();
+        bridge.TryProject(mapData, "MISSING", out E142MapStatistics? stats).ShouldBeFalse();
+        stats.ShouldBeNull();
     }
 }

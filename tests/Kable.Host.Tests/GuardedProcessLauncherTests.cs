@@ -3,36 +3,20 @@ namespace Kable.Host.Tests;
 using System;
 using System.IO;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.IO;
+using Common.Testing.Traits;
 using Kable.Core.Security;
-using Kable.Security.Guards;
 using Kable.Host.Execution;
+using Kable.Security.Guards;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GuardedProcessLauncherTests : IDisposable
 {
-    private readonly string _tempDir;
+    private readonly TempDirectoryScope _tempScope = new("kable-launcher");
 
-    public GuardedProcessLauncherTests()
-    {
-        _tempDir = Path.Combine(Path.GetTempPath(), "Kable_LauncherTests_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-        {
-            try
-            {
-                Directory.Delete(_tempDir, true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                System.Diagnostics.Debug.WriteLine($"[GuardedProcessLauncherTests] Cleanup skipped for '{_tempDir}': {ex.Message}");
-            }
-        }
-    }
+    public void Dispose() => _tempScope.Dispose();
 
     [Fact]
     public async Task LaunchAsync_MaliciousScriptExtension_ThrowsSecurityValidationException()
@@ -46,11 +30,10 @@ public sealed class GuardedProcessLauncherTests : IDisposable
 
         var badCommand = new LaunchCommand
         {
-            ExecutablePath = Path.Combine(_tempDir, "malicious.bat")
+            ExecutablePath = _tempScope.GetPath("malicious.bat")
         };
 
-        var act = async () => await launcher.LaunchAsync(badCommand);
-        await Assert.ThrowsAsync<SecurityValidationException>(act);
+        await Should.ThrowAsync<SecurityValidationException>(async () => await launcher.LaunchAsync(badCommand));
     }
 
     [Fact]
@@ -62,13 +45,12 @@ public sealed class GuardedProcessLauncherTests : IDisposable
 
         var badCommand = new LaunchCommand
         {
-            ExecutablePath = Path.Combine(_tempDir, "safe.exe"),
+            ExecutablePath = _tempScope.GetPath("safe.exe"),
             Arguments = "run & echo hacked"
         };
 
-        var act = async () => await launcher.LaunchAsync(badCommand);
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(act);
-        ex.Message.Should().Contain("shell injection");
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () => await launcher.LaunchAsync(badCommand));
+        ex.Message.ShouldContain("shell injection");
     }
 
     [Fact]
@@ -84,7 +66,7 @@ public sealed class GuardedProcessLauncherTests : IDisposable
         });
         var launcher = new GuardedProcessLauncher(launchGuard, concurrencyGuard);
 
-        var targetFile = Path.Combine(_tempDir, "dummy_worker.exe");
+        var targetFile = _tempScope.GetPath("dummy_worker.exe");
         var normalized = Path.GetFullPath(targetFile);
 
         // 이미 락이 잡혀 있는 상황 시뮬레이션
@@ -95,9 +77,8 @@ public sealed class GuardedProcessLauncherTests : IDisposable
             ExecutablePath = targetFile
         };
 
-        var act = async () => await launcher.LaunchAsync(cmd);
-        var ex = await Assert.ThrowsAsync<DeviceBusyException>(act);
-        ex.ResourceKey.Should().Be(normalized);
+        var ex = await Should.ThrowAsync<DeviceBusyException>(async () => await launcher.LaunchAsync(cmd));
+        ex.ResourceKey.ShouldBe(normalized);
 
         await handle.DisposeAsync();
     }
@@ -115,12 +96,12 @@ public sealed class GuardedProcessLauncherTests : IDisposable
 
         var cmd = new LaunchCommand
         {
-            ExecutablePath = Path.Combine(_tempDir, "safe.exe"),
+            ExecutablePath = _tempScope.GetPath("safe.exe"),
             EnvironmentVariables = new System.Collections.Generic.Dictionary<string, string> { [envKey] = "evil" }
         };
 
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () => await launcher.LaunchAsync(cmd));
-        ex.Message.Should().Contain("prohibited environment variable");
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () => await launcher.LaunchAsync(cmd));
+        ex.Message.ShouldContain("prohibited environment variable");
     }
 
     [Fact]
@@ -132,11 +113,11 @@ public sealed class GuardedProcessLauncherTests : IDisposable
 
         var cmd = new LaunchCommand
         {
-            ExecutablePath = Path.Combine(_tempDir, "safe.exe"),
-            WorkingDirectory = Path.Combine(_tempDir, "does_not_exist")
+            ExecutablePath = _tempScope.GetPath("safe.exe"),
+            WorkingDirectory = _tempScope.GetPath("does_not_exist")
         };
 
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () => await launcher.LaunchAsync(cmd));
-        ex.Message.Should().Contain("does not exist");
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () => await launcher.LaunchAsync(cmd));
+        ex.Message.ShouldContain("does not exist");
     }
 }

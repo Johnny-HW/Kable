@@ -3,49 +3,53 @@ namespace Kable.Tests.Channels;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Async;
+using Common.Testing.Traits;
 using Kable.Channels;
 using Kable.Core;
 using Kable.Core.Checksums;
 using Kable.Exceptions;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusChannelLifecycleTests
 {
     private static readonly byte[] Request = [1, 5, 0, 1, 255, 0];
 
     [Fact]
-    public async Task FailedConnection_IsNotReusedAfterExplicitOpen()
+    public async Task OpenAsync_AfterFailedConnection_CreatesFreshConnection()
     {
         var factory = new FreshFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
         var old = factory.Last!;
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => channel.SendAndReceiveFrameAsync(
+        await Should.ThrowAsync<DeviceTimeoutException>(() => channel.SendAndReceiveFrameAsync(
             Request, TimeSpan.FromMilliseconds(100)).AsTask());
         await channel.OpenAsync();
-        Assert.NotSame(old, factory.Last);
-        Assert.Equal(1, old.DisposeCount);
+        factory.Last.ShouldNotBeSameAs(old);
+        old.DisposeCount.ShouldBe(1);
         var pending = channel.SendAndReceiveFrameAsync(Request, TimeSpan.FromSeconds(5)).AsTask();
         var sent = await factory.Last!.TestOutputReader.ReadAsync();
         factory.Last.TestOutputReader.AdvanceTo(sent.Buffer.End);
         byte[] response = new byte[8];
         Crc16Modbus.Append(Request, response);
         await factory.Last.TestInputWriter.WriteAsync(response);
-        Assert.Equal(response, await pending);
-        Assert.True(channel.IsOpen);
+        (await pending).ShouldBe(response);
+        channel.IsOpen.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task CleanupFailure_DoesNotReplaceRequestTimeout()
+    public async Task SendAndReceiveFrameAsync_CleanupFailure_DoesNotReplaceRequestTimeout()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
         factory.Context.FailCleanup = true;
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => channel.SendAndReceiveFrameAsync(
+        await Should.ThrowAsync<DeviceTimeoutException>(() => channel.SendAndReceiveFrameAsync(
             Request, TimeSpan.FromMilliseconds(100)).AsTask());
-        Assert.False(channel.IsOpen);
-        Assert.Equal(1, factory.Context.DisposeCount);
+        channel.IsOpen.ShouldBeFalse();
+        factory.Context.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -54,37 +58,38 @@ public sealed class ModbusChannelLifecycleTests
         var factory = new DelayedFactory();
         var channel = new KableModbusDeviceChannel(factory);
         var opening = channel.OpenAsync();
-        await factory.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await factory.Entered.WaitAsync(TimeSpan.FromSeconds(5));
         var first = channel.DisposeAsync().AsTask();
         var second = channel.DisposeAsync().AsTask();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening);
+        var openEx = await Record.ExceptionAsync(() => opening);
+        openEx.ShouldBeAssignableTo<OperationCanceledException>();
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(channel.IsOpen);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => channel.OpenAsync());
+        channel.IsOpen.ShouldBeFalse();
+        await Should.ThrowAsync<ObjectDisposedException>(() => channel.OpenAsync());
     }
 
     [Fact]
-    public async Task ConcurrentOpen_SharesOneConnectionAttempt()
+    public async Task OpenAsync_ConcurrentCalls_ShareOneConnectionAttempt()
     {
         var factory = new ControlledFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
         var first = channel.OpenAsync();
-        await factory.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await factory.Entered.WaitAsync(TimeSpan.FromSeconds(5));
         var second = channel.OpenAsync();
-        Assert.False(second.IsCompleted);
-        factory.Release.TrySetResult(true);
+        second.IsCompleted.ShouldBeFalse();
+        factory.Release.Set();
         await Task.WhenAll(first, second);
-        Assert.Equal(1, factory.ConnectCount);
+        factory.ConnectCount.ShouldBe(1);
     }
 
     [Fact]
-    public async Task ConcurrentCloseAndDispose_DisposeConnectionOnce()
+    public async Task DisposeAsync_ConcurrentCloseAndDispose_DisposeConnectionOnce()
     {
         var factory = new MockTestConnectionFactory();
         var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
         await Task.WhenAll(channel.CloseAsync(), channel.DisposeAsync().AsTask(), channel.DisposeAsync().AsTask());
-        Assert.Equal(1, factory.Context.DisposeCount);
+        factory.Context.DisposeCount.ShouldBe(1);
     }
 
     private sealed class FreshFactory : IConnectionFactory
@@ -100,11 +105,12 @@ public sealed class ModbusChannelLifecycleTests
 
     private sealed class DelayedFactory : IConnectionFactory
     {
-        public TaskCompletionSource<bool> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly AsyncTestSignal _neverSet = new();
+        public AsyncTestSignal Entered { get; } = new();
         public async ValueTask<IConnectionContext> ConnectAsync(CancellationToken ct = default)
         {
-            Entered.TrySetResult(true);
-            await Task.Delay(Timeout.Infinite, ct);
+            Entered.Set();
+            await _neverSet.WaitAsync(ct);
             throw new InvalidOperationException("Unreachable.");
         }
     }
@@ -112,13 +118,13 @@ public sealed class ModbusChannelLifecycleTests
     private sealed class ControlledFactory : IConnectionFactory
     {
         public int ConnectCount { get; private set; }
-        public TaskCompletionSource<bool> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<bool> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public AsyncTestSignal Entered { get; } = new();
+        public AsyncTestSignal Release { get; } = new();
         public async ValueTask<IConnectionContext> ConnectAsync(CancellationToken ct = default)
         {
             ConnectCount++;
-            Entered.TrySetResult(true);
-            await Release.Task.WaitAsync(ct);
+            Entered.Set();
+            await Release.WaitAsync(ct);
             return new MockTestConnectionContext();
         }
     }

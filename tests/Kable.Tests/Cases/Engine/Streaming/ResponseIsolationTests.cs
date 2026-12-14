@@ -3,8 +3,11 @@ namespace Kable.Tests.Cases.Engine.Streaming;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ResponseIsolationTests
 {
     [Fact]
@@ -21,11 +24,11 @@ public sealed class ResponseIsolationTests
         var pending = session.RequestAsync<string>("Q", TimeSpan.FromSeconds(1), deadline.Token).AsTask();
         await link.ReadRequestAsync(deadline.Token);
         await link.SendAsync("$ALARM:STOP\nREPLY\n", deadline.Token);
-        Assert.Equal("REPLY", await pending);
+        (await pending).ShouldBe("REPLY");
         await using var alarm = session.GetAlarmsAsync(deadline.Token).GetAsyncEnumerator();
-        Assert.True(await alarm.MoveNextAsync()); Assert.Equal("$ALARM:STOP", alarm.Current);
+        (await alarm.MoveNextAsync()).ShouldBeTrue(); alarm.Current.ShouldBe("$ALARM:STOP");
         await using var stream = session.Stream.GetAsyncEnumerator(deadline.Token);
-        Assert.True(await stream.MoveNextAsync()); Assert.Equal("$DATA1", stream.Current);
-        Assert.True(await stream.MoveNextAsync()); Assert.Equal("$DATA2", stream.Current);
+        (await stream.MoveNextAsync()).ShouldBeTrue(); stream.Current.ShouldBe("$DATA1");
+        (await stream.MoveNextAsync()).ShouldBeTrue(); stream.Current.ShouldBe("$DATA2");
     }
 }

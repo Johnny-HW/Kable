@@ -22,8 +22,11 @@ using Kable.Hsms.Secs1;
 using Kable.Hsms.Secs2;
 using Kable.Testing.Faults;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class Secs1AndHsmsGsGemTransportTests
 {
     public enum GemTransportKind { Secs1 = 0, HsmsGs = 1 }
@@ -45,17 +48,17 @@ public sealed class Secs1AndHsmsGsGemTransportTests
         await engine.StartAsync();
         await host.ConnectAsync();
         await GemAcceptancePair.WaitUntilAsync(() => engine.State.IsCommunicating);
-        Assert.Equal(GemCommState.Communicating, engine.State.CommState);
+        engine.State.CommState.ShouldBe(GemCommState.Communicating);
 
         var comm = await host.EstablishCommAsync();
-        Assert.True(comm.Accepted);
-        Assert.Equal($"EQ-{kind}", comm.ModelName);
+        comm.Accepted.ShouldBeTrue();
+        comm.ModelName.ShouldBe($"EQ-{kind}");
 
-        var temp = Assert.Single(await host.RequestStatusVariablesAsync([101]));
-        Assert.Equal(325.5, temp.GetF8());
+        var temp = (await host.RequestStatusVariablesAsync([101])).ShouldHaveSingleItem();
+        temp.GetF8().ShouldBe(325.5);
 
         byte[] payload = [0x11, 0x22, 0xAA, 0xFF];
-        Assert.Equal(payload, (await host.LoopbackS2F25Async(payload)).ToArray());
+        ((await host.LoopbackS2F25Async(payload)).ToArray()).ShouldBe(payload);
 
         var traceSamples = new List<GemHostTraceData>();
         int traceCount = 0;
@@ -73,18 +76,18 @@ public sealed class Secs1AndHsmsGsGemTransportTests
             }
         };
 
-        Assert.Equal(GemTraceAck.Ok, await host.InitializeTraceS2F23Async(1, "000001", 4, 1, [101]));
+        (await host.InitializeTraceS2F23Async(1, "000001", 4, 1, [101])).ShouldBe(GemTraceAck.Ok);
         fakeClock.Advance(TimeSpan.FromSeconds(1));
         await GemAcceptancePair.WaitUntilAsync(() => Volatile.Read(ref traceCount) >= 1);
         fakeClock.Advance(TimeSpan.FromSeconds(1));
         await twoSamples.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(1u, traceSamples[0].SampleNumber);
-        Assert.Equal(2u, traceSamples[1].SampleNumber);
-        Assert.Equal(325.5, traceSamples[0].Values[0].GetF8());
+        traceSamples[0].SampleNumber.ShouldBe(1u);
+        traceSamples[1].SampleNumber.ShouldBe(2u);
+        traceSamples[0].Values[0].GetF8().ShouldBe(325.5);
 
-        Assert.Equal(GemTraceAck.Ok, await host.InitializeTraceS2F23Async(1, "000000", 0, 0, []));
-        Assert.Equal(0, engine.Trace.ActiveTraceCount);
+        (await host.InitializeTraceS2F23Async(1, "000000", 0, 0, [])).ShouldBe(GemTraceAck.Ok);
+        engine.Trace.ActiveTraceCount.ShouldBe(0);
     }
 
     [Fact]
@@ -112,31 +115,31 @@ public sealed class Secs1AndHsmsGsGemTransportTests
         await Task.WhenAll(host10.ConnectAsync(), host20.ConnectAsync());
 
         await GemAcceptancePair.WaitUntilAsync(() => engine10.State.IsCommunicating && engine20.State.IsCommunicating);
-        Assert.Equal("CHAMBER-10", (await host10.EstablishCommAsync()).ModelName);
-        Assert.Equal("CHAMBER-20", (await host20.EstablishCommAsync()).ModelName);
-        Assert.Equal(10.5, (await host10.RequestStatusVariablesAsync([101]))[0].GetF8());
-        Assert.Equal(20.5, (await host20.RequestStatusVariablesAsync([101]))[0].GetF8());
+        ((await host10.EstablishCommAsync()).ModelName).ShouldBe("CHAMBER-10");
+        ((await host20.EstablishCommAsync()).ModelName).ShouldBe("CHAMBER-20");
+        ((await host10.RequestStatusVariablesAsync([101]))[0].GetF8()).ShouldBe(10.5);
+        ((await host20.RequestStatusVariablesAsync([101]))[0].GetF8()).ShouldBe(20.5);
 
         var traces10 = new ConcurrentQueue<GemHostTraceData>();
         var traces20 = new ConcurrentQueue<GemHostTraceData>();
         host10.TraceDataReceived += (_, t) => traces10.Enqueue(t);
         host20.TraceDataReceived += (_, t) => traces20.Enqueue(t);
-        Assert.Equal(GemTraceAck.Ok, await host10.InitializeTraceS2F23Async(1, "000001", 2, 1, [101]));
-        Assert.Equal(GemTraceAck.Ok, await host20.InitializeTraceS2F23Async(1, "000001", 2, 1, [101]));
+        (await host10.InitializeTraceS2F23Async(1, "000001", 2, 1, [101])).ShouldBe(GemTraceAck.Ok);
+        (await host20.InitializeTraceS2F23Async(1, "000001", 2, 1, [101])).ShouldBe(GemTraceAck.Ok);
         fakeClock.Advance(TimeSpan.FromSeconds(1));
         await GemAcceptancePair.WaitUntilAsync(() => !traces10.IsEmpty && !traces20.IsEmpty);
-        Assert.True(traces10.TryDequeue(out var t10) && t10.Values[0].GetF8() == 10.5);
-        Assert.True(traces20.TryDequeue(out var t20) && t20.Values[0].GetF8() == 20.5);
+        (traces10.TryDequeue(out var t10) && t10.Values[0].GetF8() == 10.5).ShouldBeTrue();
+        (traces20.TryDequeue(out var t20) && t20.Values[0].GetF8() == 20.5).ShouldBeTrue();
 
-        Assert.Equal([0x10, 0x01], (await host10.LoopbackS2F25Async(new byte[] { 0x10, 0x01 })).ToArray());
-        Assert.Equal([0x20, 0x02], (await host20.LoopbackS2F25Async(new byte[] { 0x20, 0x02 })).ToArray());
+        ((await host10.LoopbackS2F25Async(new byte[] { 0x10, 0x01 })).ToArray()).ShouldBe([0x10, 0x01]);
+        ((await host20.LoopbackS2F25Async(new byte[] { 0x20, 0x02 })).ToArray()).ShouldBe([0x20, 0x02]);
 
         await host10.DisconnectAsync();
-        Assert.False(hostTransport10.IsSelected);
-        Assert.False(eqTransport10.IsSelected);
-        Assert.True(hostTransport20.IsSelected);
-        Assert.True(eqTransport20.IsSelected);
-        Assert.Equal(20.5, (await host20.RequestStatusVariablesAsync([101]))[0].GetF8());
+        hostTransport10.IsSelected.ShouldBeFalse();
+        eqTransport10.IsSelected.ShouldBeFalse();
+        hostTransport20.IsSelected.ShouldBeTrue();
+        eqTransport20.IsSelected.ShouldBeTrue();
+        ((await host20.RequestStatusVariablesAsync([101]))[0].GetF8()).ShouldBe(20.5);
     }
 
     [Theory]
@@ -152,20 +155,20 @@ public sealed class Secs1AndHsmsGsGemTransportTests
         {
             transport.SelectedChanged += (_, selected) => selectedEvents.Enqueue(selected);
             await transport.StartAsync();
-            Assert.True(transport.IsSelected);
+            transport.IsSelected.ShouldBeTrue();
         }
 
-        Assert.Equal([true, false], selectedEvents.ToArray());
+        selectedEvents.ToArray().ShouldBe([true, false]);
         if (ownsSession)
         {
-            Assert.False(session.IsRunning);
-            await Assert.ThrowsAsync<ObjectDisposedException>(() => session.StartAsync());
+            session.IsRunning.ShouldBeFalse();
+            await Should.ThrowAsync<ObjectDisposedException>(() => session.StartAsync());
         }
         else
         {
-            Assert.True(session.IsRunning);
+            session.IsRunning.ShouldBeTrue();
             await session.StopAsync();
-            Assert.False(session.IsRunning);
+            session.IsRunning.ShouldBeFalse();
         }
     }
 
@@ -185,10 +188,10 @@ public sealed class Secs1AndHsmsGsGemTransportTests
         await using (var transport = new HsmsGsGemTransport(handle, HsmsGsRole.Active, ownsHandle))
         {
             await transport.StartAsync();
-            Assert.True(handle.IsSelected);
+            handle.IsSelected.ShouldBeTrue();
         }
 
-        Assert.Equal(!ownsHandle, handle.IsSelected);
+        handle.IsSelected.ShouldBe(!ownsHandle);
     }
 
     private static GemEngine CreateChamberEngine(IGemTransport transport, ushort deviceId, double pressure, TimeProvider clock)

@@ -1,10 +1,13 @@
 namespace Kable.Modbus.Tests.Rtu;
 
 using System.Diagnostics;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.Modbus.Rtu;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class ModbusRtuMasterTests
 {
     [Theory]
@@ -16,7 +19,7 @@ public sealed class ModbusRtuMasterTests
     [InlineData(6)]
     [InlineData(15)]
     [InlineData(16)]
-    public async Task SupportedOperations_SendRtuFramesAndParseReplies(int function)
+    public async Task SupportedOperations_AllFunctions_SendRtuFramesAndParseReplies(int function)
     {
         await using var link = await RtuTestLink.OpenAsync();
         var master = link.Master;
@@ -32,8 +35,8 @@ public sealed class ModbusRtuMasterTests
             _ => master.WriteMultipleRegistersAsync(0, new ushort[] { 0x1234, 0x5678 })
         };
         var request = await link.ReadRequestAsync();
-        Assert.Equal(function, request[1]);
-        Assert.Equal(1, request[0]);
+        request[1].ShouldBe((byte)function);
+        request[0].ShouldBe((byte)1);
         if (function is 1 or 2) await link.RespondAsync([1, (byte)function, 2, 0x85, 1], fragmented: true);
         else if (function is 3 or 4) await link.RespondAsync([1, (byte)function, 4, 0x12, 0x34, 0x56, 0x78]);
         else await link.RespondAsync(request[..6]);
@@ -41,64 +44,65 @@ public sealed class ModbusRtuMasterTests
     }
 
     [Fact]
-    public async Task DeviceException_DoesNotCloseHealthySession()
+    public async Task ReadHoldingRegisters_DeviceException_PreservesHealthySession()
     {
         await using var link = await RtuTestLink.OpenAsync();
         var pending = link.Master.ReadHoldingRegistersAsync(0, 1);
         await link.ReadRequestAsync();
         await link.RespondAsync([1, 0x83, 2]);
-        var error = await Assert.ThrowsAsync<ModbusException>(() => pending);
-        Assert.Equal((byte)2, error.ExceptionCode);
-        Assert.Contains("Code 0x02", error.Message);
-        Assert.True(link.Master.IsConnected);
+        var error = await Should.ThrowAsync<ModbusException>(() => pending);
+        error.ExceptionCode.ShouldBe((byte)2);
+        error.Message.ShouldContain("Code 0x02");
+        link.Master.IsConnected.ShouldBeTrue();
         var next = link.Master.ReadHoldingRegistersAsync(0, 1);
         await link.ReadRequestAsync();
         await link.RespondAsync([1, 3, 2, 0, 7]);
-        Assert.Equal(new ushort[] { 7 }, await next);
+        (await next).ShouldBe(new ushort[] { 7 });
     }
 
     [Fact]
-    public async Task ConcurrentRequests_AreSerializedAndRespectFrameDelay()
+    public async Task ReadHoldingRegisters_ConcurrentRequests_SerializeWithFrameDelay()
     {
         await using var link = await RtuTestLink.OpenAsync(new ModbusRtuOptions { InterFrameDelay = TimeSpan.FromMilliseconds(50) });
         var first = link.Master.ReadHoldingRegistersAsync(0, 1);
         var second = link.Master.ReadHoldingRegistersAsync(1, 1);
         await link.ReadRequestAsync();
-        Assert.False(second.IsCompleted);
+        second.IsCompleted.ShouldBeFalse();
         long sent = Stopwatch.GetTimestamp();
         await link.RespondAsync([1, 3, 2, 0, 1]);
         await link.ReadRequestAsync();
-        Assert.True(Stopwatch.GetElapsedTime(sent) >= TimeSpan.FromMilliseconds(45));
+        Stopwatch.GetElapsedTime(sent).ShouldBeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(45));
         await link.RespondAsync([1, 3, 2, 0, 2]);
-        Assert.Equal(new ushort[] { 1 }, await first);
-        Assert.Equal(new ushort[] { 2 }, await second);
+        (await first).ShouldBe(new ushort[] { 1 });
+        (await second).ShouldBe(new ushort[] { 2 });
     }
 
     [Fact]
-    public async Task TimeoutAfterSend_ClosesSessionAndRejectsReuse()
+    public async Task ReadCoils_TimeoutAfterSend_ClosesSessionAndRejectsReuse()
     {
         await using var link = await RtuTestLink.OpenAsync(new ModbusRtuOptions { Timeout = TimeSpan.FromMilliseconds(100) });
         var pending = link.Master.ReadCoilsAsync(0, 1);
         await link.ReadRequestAsync();
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => pending);
-        Assert.False(link.Master.IsConnected);
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => link.Master.ReadCoilsAsync(0, 1));
+        await Should.ThrowAsync<DeviceTimeoutException>(() => pending);
+        link.Master.IsConnected.ShouldBeFalse();
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => link.Master.ReadCoilsAsync(0, 1));
     }
 
     [Fact]
-    public async Task CancelAfterSend_ClosesSession()
+    public async Task ReadCoils_CancelAfterSend_ClosesSession()
     {
         await using var link = await RtuTestLink.OpenAsync();
         using var cancel = new CancellationTokenSource();
         var pending = link.Master.ReadCoilsAsync(0, 1, ct: cancel.Token);
         await link.ReadRequestAsync();
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
-        Assert.False(link.Master.IsConnected);
+        var ex = await Record.ExceptionAsync(() => pending);
+        ex.ShouldBeAssignableTo<OperationCanceledException>();
+        link.Master.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task CancelWhileQueued_DoesNotCloseSession()
+    public async Task ReadCoils_CancelWhileQueued_PreservesSession()
     {
         await using var link = await RtuTestLink.OpenAsync();
         var first = link.Master.ReadCoilsAsync(0, 1);
@@ -106,38 +110,39 @@ public sealed class ModbusRtuMasterTests
         using var cancel = new CancellationTokenSource();
         var second = link.Master.ReadCoilsAsync(1, 1, ct: cancel.Token);
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
+        var ex = await Record.ExceptionAsync(() => second);
+        ex.ShouldBeAssignableTo<OperationCanceledException>();
         await link.RespondAsync([1, 1, 1, 1]);
-        Assert.True((await first)[0]);
-        Assert.True(link.Master.IsConnected);
+        (await first)[0].ShouldBeTrue();
+        link.Master.IsConnected.ShouldBeTrue();
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(248)]
-    public async Task InvalidUnitIsRejectedBeforeSend(byte unit)
+    public async Task ReadCoils_InvalidUnitId_ThrowsBeforeSend(byte unit)
     {
         await using var link = await RtuTestLink.OpenAsync();
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => link.Master.ReadCoilsAsync(0, 1, unit));
-        Assert.True(link.Master.IsConnected);
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => link.Master.ReadCoilsAsync(0, 1, unit));
+        link.Master.IsConnected.ShouldBeTrue();
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task CrcFailureOrDisconnect_FailsPendingRequest(bool corrupt)
+    public async Task ReadCoils_CrcFailureOrDisconnect_ThrowsDeviceDisconnected(bool corrupt)
     {
         await using var link = await RtuTestLink.OpenAsync();
         var pending = link.Master.ReadCoilsAsync(0, 1);
         await link.ReadRequestAsync();
         if (corrupt) await link.RespondAsync([1, 1, 1, 1], corrupt: true);
         else await link.DisconnectAsync();
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pending.WaitAsync(TimeSpan.FromSeconds(3)));
-        Assert.False(link.Master.IsConnected);
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => pending.WaitAsync(TimeSpan.FromSeconds(3)));
+        link.Master.IsConnected.ShouldBeFalse();
     }
 
     private static async Task VerifyBits(Task<bool[]> operation) =>
-        Assert.Equal(new[] { true, false, true, false, false, false, false, true, true }, await operation);
+        (await operation).ShouldBe(new[] { true, false, true, false, false, false, false, true, true });
     private static async Task VerifyWords(Task<ushort[]> operation) =>
-        Assert.Equal(new ushort[] { 0x1234, 0x5678 }, await operation);
+        (await operation).ShouldBe(new ushort[] { 0x1234, 0x5678 });
 }

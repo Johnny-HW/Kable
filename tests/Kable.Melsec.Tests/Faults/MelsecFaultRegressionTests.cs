@@ -3,6 +3,7 @@ namespace Kable.Melsec.Tests.Faults;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Core.Plc;
 using Kable.Engine;
 using Kable.Exceptions;
@@ -10,15 +11,17 @@ using Kable.Melsec;
 using Kable.Melsec.Codecs;
 using Kable.Melsec.Protocol;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class MelsecFaultRegressionTests
 {
     [Theory]
     [InlineData(959, 1)]
     [InlineData(960, 1)]
     [InlineData(961, 2)]
-    public async Task WordBoundaryChunking_SplitsAtMaxWordsPerFrame(int wordCount, int expectedFramesPerOp)
+    public async Task WordReadWrite_BoundaryChunking_SplitsAtMaxWordsPerFrame(int wordCount, int expectedFramesPerOp)
     {
         await using var ctx = new FaultInjectionConnectionContext();
         await using var responder = new MockSlmpResponder(ctx);
@@ -31,11 +34,11 @@ public sealed class MelsecFaultRegressionTests
         for (int i = 0; i < wordCount; i++) values[i] = (ushort)(i + 1);
 
         await client.WriteWordsAsync("D100", values);
-        Assert.Equal(expectedFramesPerOp, responder.ReceivedRequests.Count);
+        responder.ReceivedRequests.Count.ShouldBe(expectedFramesPerOp);
 
         ushort[] readBack = await client.ReadWordsAsync("D100", wordCount);
-        Assert.Equal(expectedFramesPerOp * 2, responder.ReceivedRequests.Count);
-        Assert.Equal(values, readBack);
+        responder.ReceivedRequests.Count.ShouldBe(expectedFramesPerOp * 2);
+        readBack.ShouldBe(values);
     }
 
     [Fact]
@@ -50,14 +53,14 @@ public sealed class MelsecFaultRegressionTests
 
         bool[] oddBits = [true, false, true, true, false, false, true, false, true, true, false];
         await client.WriteBitsAsync("M50", oddBits);
-        Assert.Equal(2, responder.ReceivedRequests.Count);
+        responder.ReceivedRequests.Count.ShouldBe(2);
 
         bool[] actual = await client.ReadBitsAsync("M50", oddBits.Length);
-        Assert.Equal(oddBits, actual);
+        actual.ShouldBe(oddBits);
 
         await client.WriteBitsAsync("X1A0", [false, true, true]);
         bool[] hexBits = await client.ReadBitsAsync("X1A0", 3);
-        Assert.Equal([false, true, true], hexBits);
+        hexBits.ShouldBe(new[] { false, true, true });
     }
 
     [Fact]
@@ -83,9 +86,9 @@ public sealed class MelsecFaultRegressionTests
         Task<ushort[]> fastTask = TrackAsync(client.ReadWordsAsync("D20", 2), "fast");
 
         ushort[][] results = await Task.WhenAll(slowTask, fastTask);
-        Assert.Equal("fast", firstCompleted);
-        Assert.Equal([0x1111, 0x2222], results[0]);
-        Assert.Equal([0xAAAA, 0xBBBB], results[1]);
+        firstCompleted.ShouldBe("fast");
+        results[0].ShouldBe(new ushort[] { 0x1111, 0x2222 });
+        results[1].ShouldBe(new ushort[] { 0xAAAA, 0xBBBB });
 
         async Task<ushort[]> TrackAsync(Task<ushort[]> task, string tag)
         {
@@ -108,13 +111,13 @@ public sealed class MelsecFaultRegressionTests
         await client.ConnectAsync();
 
         await client.WriteWordsAsync(MelsecDeviceCode.D, 0x01020304, [0x4242, 0x4343]);
-        Assert.Equal([0x4242, 0x4343], await client.ReadWordsAsync(MelsecDeviceCode.D, 0x01020304, 2));
+        (await client.ReadWordsAsync(MelsecDeviceCode.D, 0x01020304, 2)).ShouldBe(new ushort[] { 0x4242, 0x4343 });
 
         await client.WriteBitsAsync(MelsecDeviceCode.M, 0x00120000, [true, false, true]);
         bool[] iqrBits = await client.ReadBitsAsync(MelsecDeviceCode.M, 0x00120000, 3);
-        Assert.Equal([true, false, true], iqrBits);
-        Assert.Equal((ushort)0x0002, responder.ReceivedRequests[0].Subcommand);
-        Assert.Equal((ushort)0x0003, responder.ReceivedRequests[2].Subcommand);
+        iqrBits.ShouldBe(new[] { true, false, true });
+        responder.ReceivedRequests[0].Subcommand.ShouldBe((ushort)0x0002);
+        responder.ReceivedRequests[2].Subcommand.ShouldBe((ushort)0x0003);
     }
 
     [Fact]
@@ -128,8 +131,8 @@ public sealed class MelsecFaultRegressionTests
         {
             await client.ConnectAsync();
             await client.WriteWordsAsync("W1A", [0x1234, 0x5678]);
-            Assert.Equal([0x1234, 0x5678], await client.ReadWordsAsync("W1A", 2));
-            Assert.True(dribble.InboundChunksEmitted > 4);
+            (await client.ReadWordsAsync("W1A", 2)).ShouldBe(new ushort[] { 0x1234, 0x5678 });
+            dribble.InboundChunksEmitted.ShouldBeGreaterThan(4);
         }
 
         var coalesce = new CoalesceFaultPlan(frameCount: 2, targetDirection: FaultDirection.Inbound);
@@ -148,9 +151,9 @@ public sealed class MelsecFaultRegressionTests
             Task<ushort[]> r1 = client.ReadWordsAsync("D0", 2);
             Task<ushort[]> r2 = client.ReadWordsAsync("D2", 2);
             ushort[][] readResults = await Task.WhenAll(r1, r2);
-            Assert.True(coalesce.CoalescedFlushes >= 2);
-            Assert.Equal([11, 22], readResults[0]);
-            Assert.Equal([33, 44], readResults[1]);
+            coalesce.CoalescedFlushes.ShouldBeGreaterThanOrEqualTo(2);
+            readResults[0].ShouldBe(new ushort[] { 11, 22 });
+            readResults[1].ShouldBe(new ushort[] { 33, 44 });
         }
 
         var tcpReset = HalfOpenBlackholeFaultPlan.TcpResetAfterFrames(frames: 0, midFrameBytes: 4);
@@ -160,8 +163,8 @@ public sealed class MelsecFaultRegressionTests
         await using (var client = new MelsecPlcClient(session, new MelsecOptions { Timeout = TimeSpan.FromSeconds(2) }))
         {
             await client.ConnectAsync();
-            await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.ReadWordsAsync("D0", 1));
-            Assert.True(tcpReset.ResetInjected);
+            await Should.ThrowAsync<DeviceDisconnectedException>(() => client.ReadWordsAsync("D0", 1));
+            tcpReset.ResetInjected.ShouldBeTrue();
         }
 
         var lateReply = new LateReplyFaultPlan(TimeSpan.FromMilliseconds(250), deliverAfterDelay: true, triggerOnWrite: 1);
@@ -175,15 +178,15 @@ public sealed class MelsecFaultRegressionTests
             new MelsecOptions { FrameType = MelsecFrameType.Frame4E, Timeout = TimeSpan.FromMilliseconds(60) }))
         {
             await client.ConnectAsync();
-            await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadWordsAsync("D0", 1));
+            await Should.ThrowAsync<DeviceTimeoutException>(() => client.ReadWordsAsync("D0", 1));
             client.DefaultTimeout = TimeSpan.FromSeconds(2);
             await client.WriteWordsAsync("D1", [99]);
-            Assert.Equal([99], await client.ReadWordsAsync("D1", 1));
+            (await client.ReadWordsAsync("D1", 1)).ShouldBe(new ushort[] { 99 });
         }
     }
 
     [Fact]
-    public async Task MelsecPlcTagAccessor_ImplementsNonThrowingContract()
+    public async Task MelsecPlcTagAccessor_ValidAndErrorTargets_ImplementsNonThrowingContract()
     {
         await using var ctx = new FaultInjectionConnectionContext();
         await using var responder = new MockSlmpResponder(ctx);
@@ -193,20 +196,20 @@ public sealed class MelsecFaultRegressionTests
         await client.ConnectAsync();
 
         IPlcTagAccessor accessor = new MelsecPlcTagAccessor(client);
-        Assert.True((await accessor.TryWriteAsync("D100", 0x12345678)).IsSuccess);
+        (await accessor.TryWriteAsync("D100", 0x12345678)).IsSuccess.ShouldBeTrue();
         PlcReadResult<int> readInt = await accessor.TryReadAsync<int>("D100");
-        Assert.True(readInt.IsSuccess);
-        Assert.Equal(0x12345678, readInt.Value);
+        readInt.IsSuccess.ShouldBeTrue();
+        readInt.Value.ShouldBe(0x12345678);
 
-        Assert.True((await accessor.TryWriteAsync("M10", true)).IsSuccess);
-        Assert.True((await accessor.TryReadAsync<bool>("M10")).Value);
+        (await accessor.TryWriteAsync("M10", true)).IsSuccess.ShouldBeTrue();
+        (await accessor.TryReadAsync<bool>("M10")).Value.ShouldBeTrue();
 
         PlcReadResult<byte[]> bytes = await accessor.TryReadBytesAsync("D100", 4);
-        Assert.True(bytes.IsSuccess);
-        Assert.Equal([0x78, 0x56, 0x34, 0x12], bytes.Value);
+        bytes.IsSuccess.ShouldBeTrue();
+        bytes.Value.ShouldBe(new byte[] { 0x78, 0x56, 0x34, 0x12 });
 
         PlcReadResult<ushort> err = await accessor.TryReadAsync<ushort>("D999");
-        Assert.False(err.IsSuccess);
-        Assert.Equal("0xC059", err.ErrorCode);
+        err.IsSuccess.ShouldBeFalse();
+        err.ErrorCode.ShouldBe("0xC059");
     }
 }

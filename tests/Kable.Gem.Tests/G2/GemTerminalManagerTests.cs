@@ -8,8 +8,11 @@ using Kable.Gem.Abstractions;
 using Kable.Gem.Terminal;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemTerminalManagerTests
 {
     [Fact]
@@ -21,13 +24,13 @@ public sealed class GemTerminalManagerTests
 
         SecsItem ack = manager.HandleS10F3(SecsItem.L(SecsItem.B(1), SecsItem.A("WAFER READY")));
 
-        Assert.Equal(SecsItemFormat.Binary, ack.Format);
-        Assert.Equal((byte)0, ack.GetBytes()[0]);
-        Assert.NotNull(received);
-        Assert.Equal((byte)1, received.TerminalId);
-        Assert.False(received.IsMultiBlock);
-        Assert.Equal(["WAFER READY"], received.Lines);
-        Assert.Equal("WAFER READY", received.Text);
+        ack.Format.ShouldBe(SecsItemFormat.Binary);
+        ack.GetBytes()[0].ShouldBe((byte)0);
+        received.ShouldNotBeNull();
+        received.TerminalId.ShouldBe((byte)1);
+        received.IsMultiBlock.ShouldBeFalse();
+        received.Lines.ShouldBe(["WAFER READY"]);
+        received.Text.ShouldBe("WAFER READY");
     }
 
     [Fact]
@@ -47,16 +50,16 @@ public sealed class GemTerminalManagerTests
         SecsItem ack0 = manager.HandleS10F5(SecsItem.L(
             SecsItem.B(0),
             SecsItem.L(SecsItem.A("LINE 1"), SecsItem.A("LINE 2"))));
-        Assert.Equal((byte)0, ack0.GetBytes()[0]);
+        ack0.GetBytes()[0].ShouldBe((byte)0);
 
         SecsItem ack2 = manager.HandleS10F5(SecsItem.L(
             SecsItem.B(9),
             SecsItem.L(SecsItem.A("NO TERMINAL"))));
-        Assert.Equal((byte)2, ack2.GetBytes()[0]);
+        ack2.GetBytes()[0].ShouldBe((byte)2);
 
-        Assert.Equal(2, captured.Count);
-        Assert.True(captured[0].IsMultiBlock);
-        Assert.Equal(["LINE 1", "LINE 2"], captured[0].Lines);
+        captured.Count.ShouldBe(2);
+        captured[0].IsMultiBlock.ShouldBeTrue();
+        captured[0].Lines.ShouldBe(["LINE 1", "LINE 2"]);
     }
 
     [Fact]
@@ -65,21 +68,21 @@ public sealed class GemTerminalManagerTests
         var manager = new GemTerminalManager();
         SecsItem body = manager.BuildS10F1(terminalId: 2, text: "OPERATOR CHECK");
 
-        Assert.Equal(SecsItemFormat.List, body.Format);
-        Assert.Equal(2, body.Count);
-        Assert.Equal((byte)2, body[0].GetBytes()[0]);
-        Assert.Equal("OPERATOR CHECK", body[1].GetString());
+        body.Format.ShouldBe(SecsItemFormat.List);
+        body.Count.ShouldBe(2);
+        body[0].GetBytes()[0].ShouldBe((byte)2);
+        body[1].GetString().ShouldBe("OPERATOR CHECK");
 
         var fakeTransport = new FakeTerminalTransport(
             HsmsMessage.CreateData(0, 10, 2, false, 1, SecsItem.B(0x01)));
 
         byte ack = await manager.SendTerminalRequestAsync(fakeTransport, 2, "OPERATOR CHECK");
-        Assert.Equal((byte)1, ack);
-        Assert.Equal((byte)10, fakeTransport.LastStream);
-        Assert.Equal((byte)1, fakeTransport.LastFunction);
-        Assert.True(fakeTransport.LastReplyExpected);
-        Assert.NotNull(fakeTransport.LastBody);
-        Assert.Equal("OPERATOR CHECK", fakeTransport.LastBody[1].GetString());
+        ack.ShouldBe((byte)1);
+        fakeTransport.LastStream.ShouldBe((byte)10);
+        fakeTransport.LastFunction.ShouldBe((byte)1);
+        fakeTransport.LastReplyExpected.ShouldBeTrue();
+        fakeTransport.LastBody.ShouldNotBeNull();
+        fakeTransport.LastBody[1].GetString().ShouldBe("OPERATOR CHECK");
     }
 
     [Fact]
@@ -89,16 +92,16 @@ public sealed class GemTerminalManagerTests
 
         var s10f3 = HsmsMessage.CreateData(0, 10, 3, true, 10, SecsItem.L(SecsItem.B(0), SecsItem.A("HI")));
         SecsItem? s10f4 = await manager.HandleMessageAsync(s10f3);
-        Assert.NotNull(s10f4);
-        Assert.Equal((byte)0, s10f4.GetBytes()[0]);
+        s10f4.ShouldNotBeNull();
+        s10f4.GetBytes()[0].ShouldBe((byte)0);
 
         var s10f5 = HsmsMessage.CreateData(0, 10, 5, true, 11, SecsItem.L(SecsItem.B(0), SecsItem.L(SecsItem.A("A"))));
         SecsItem? s10f6 = await manager.HandleMessageAsync(s10f5);
-        Assert.NotNull(s10f6);
-        Assert.Equal((byte)0, s10f6.GetBytes()[0]);
+        s10f6.ShouldNotBeNull();
+        s10f6.GetBytes()[0].ShouldBe((byte)0);
 
         var bad = HsmsMessage.CreateData(0, 10, 3, true, 12, SecsItem.A("BAD"));
-        await Assert.ThrowsAsync<FormatException>(() => manager.HandleMessageAsync(bad));
+        await Should.ThrowAsync<FormatException>(() => manager.HandleMessageAsync(bad));
     }
 
     private sealed class FakeTerminalTransport(HsmsMessage? reply) : IGemTransport

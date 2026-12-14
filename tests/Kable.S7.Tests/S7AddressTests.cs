@@ -1,9 +1,12 @@
 namespace Kable.S7.Tests;
 
 using System;
+using Common.Testing.Traits;
 using Kable.S7.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class S7AddressTests
 {
     [Theory]
@@ -33,12 +36,12 @@ public sealed class S7AddressTests
     {
         var parsed = S7Address.Parse(input);
 
-        Assert.Equal(expectedArea, parsed.Area);
-        Assert.Equal(expectedDb, parsed.DbNumber);
-        Assert.Equal(expectedByte, parsed.ByteOffset);
-        Assert.Equal(expectedBit, parsed.BitOffset);
-        Assert.Equal(expectedKind, parsed.Kind);
-        Assert.Equal((expectedByte * 8) + expectedBit, parsed.BitAddress);
+        parsed.Area.ShouldBe(expectedArea);
+        parsed.DbNumber.ShouldBe(expectedDb);
+        parsed.ByteOffset.ShouldBe(expectedByte);
+        parsed.BitOffset.ShouldBe(expectedBit);
+        parsed.Kind.ShouldBe(expectedKind);
+        parsed.BitAddress.ShouldBe((expectedByte * 8) + expectedBit);
     }
 
     [Theory]
@@ -56,15 +59,15 @@ public sealed class S7AddressTests
     [InlineData("DB1.DBB2097152")]
     public void TryParse_InvalidAddresses_ReturnsFalseAndParseThrows(string input)
     {
-        Assert.False(S7Address.TryParse(input, out var parsed));
-        Assert.Null(parsed);
-        Assert.Throws<FormatException>(() => S7Address.Parse(input));
+        S7Address.TryParse(input, out var parsed).ShouldBeFalse();
+        parsed.ShouldBeNull();
+        Should.Throw<FormatException>(() => S7Address.Parse(input));
     }
 
     [Fact]
     public void Parse_NullAddress_ThrowsArgumentNullException()
     {
-        Assert.False(S7Address.TryParse(null, out _));
-        Assert.Throws<ArgumentNullException>(() => S7Address.Parse(null!));
+        S7Address.TryParse(null, out _).ShouldBeFalse();
+        Should.Throw<ArgumentNullException>(() => S7Address.Parse(null!));
     }
 }

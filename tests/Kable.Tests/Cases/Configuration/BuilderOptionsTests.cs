@@ -10,16 +10,19 @@ using Kable.Exceptions;
 using Kable.Extensions;
 using Kable.Transports;
 using Kable.Simple;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class BuilderOptionsTests
 {
     [Fact]
     public void LegacyConnectTimeout_RemainsEffectiveUntilExplicitlyOverridden()
     {
         var legacy = new KableDeviceOptions { TimeoutMs = 1200 };
-        Assert.Equal(1200, legacy.ConnectTimeoutMs);
-        Assert.Equal(600, (legacy with { ConnectTimeoutMs = 600 }).ConnectTimeoutMs);
+        legacy.ConnectTimeoutMs.ShouldBe(1200);
+        (legacy with { ConnectTimeoutMs = 600 }).ConnectTimeoutMs.ShouldBe(600);
     }
 
     [Fact]
@@ -31,8 +34,8 @@ public class BuilderOptionsTests
             .UseOptions(new KableDeviceOptions { DefaultRequestTimeoutMs = 40 })
             .UseConnectionFactory(new Factory(client)).UseCodec(new AsciiLineCodec()).Build();
         await session.StartAsync();
-        var error = await Assert.ThrowsAsync<DeviceTimeoutException>(() => session.RequestAsync("STATUS").AsTask());
-        Assert.Equal(TimeSpan.FromMilliseconds(40), error.Timeout);
+        var error = await Should.ThrowAsync<DeviceTimeoutException>(() => session.RequestAsync("STATUS").AsTask());
+        error.Timeout.ShouldBe(TimeSpan.FromMilliseconds(40));
     }
 
     [Fact]
@@ -44,22 +47,22 @@ public class BuilderOptionsTests
             .UseOptions(new KableDeviceOptions { DefaultRequestTimeoutMs = 40 })
             .UseConnectionFactory(new Factory(client)).UseCodec(new AsciiLineCodec()).Build();
         await session.StartAsync();
-        var error = await Assert.ThrowsAsync<DeviceTimeoutException>(() =>
+        var error = await Should.ThrowAsync<DeviceTimeoutException>(() =>
             session.RequestAsync("STATUS", TimeSpan.FromMilliseconds(100)).AsTask());
-        Assert.Equal(TimeSpan.FromMilliseconds(100), error.Timeout);
+        error.Timeout.ShouldBe(TimeSpan.FromMilliseconds(100));
     }
 
     [Fact]
     public void InvalidDefaultTimeout_IsRejectedBeforeConnecting()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new KableClientBuilder<string>()
+        Should.Throw<ArgumentOutOfRangeException>(() => new KableClientBuilder<string>()
             .UseOptions(new KableDeviceOptions { DefaultRequestTimeoutMs = 0 }));
     }
 
     [Fact]
     public void Builder_PassesSessionOptions_ToValidation()
     {
-        Assert.Throws<InvalidOperationException>(() => new KableClientBuilder<string>()
+        Should.Throw<InvalidOperationException>(() => new KableClientBuilder<string>()
             .UseTcp("localhost", 9000).UseCodec(new AsciiLineCodec())
             .UseSessionOptions(new KableSessionOptions<string> { AlarmOverflowMode = AlarmOverflowMode.SpoolToStorage })
             .Build());
@@ -77,7 +80,7 @@ public class BuilderOptionsTests
         await session.StartAsync();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         var result = await server.Input.ReadAsync(cts.Token);
-        Assert.Equal("PING\n", Encoding.ASCII.GetString(result.Buffer.ToArray()));
+        Encoding.ASCII.GetString(result.Buffer.ToArray()).ShouldBe("PING\n");
         server.Input.AdvanceTo(result.Buffer.End);
     }
 
@@ -95,7 +98,7 @@ public class BuilderOptionsTests
             .UseOptions(new KableDeviceOptions { DefaultRequestTimeoutMs = 40 })
             .UseConnectionFactory(new Factory(connection)).UseCodec(new AsciiLineCodec()).Build();
         await using var client = await KableSimple.FromSessionAsync(session);
-        var error = await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.QueryAsync("STATUS").AsTask());
-        Assert.Equal(TimeSpan.FromMilliseconds(40), error.Timeout);
+        var error = await Should.ThrowAsync<DeviceTimeoutException>(() => client.QueryAsync("STATUS").AsTask());
+        error.Timeout.ShouldBe(TimeSpan.FromMilliseconds(40));
     }
 }

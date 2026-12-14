@@ -3,8 +3,11 @@ namespace Kable.Tests.Cases.Codecs;
 using System.Buffers;
 using System.Text;
 using Kable.Codecs;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class AsciiTrimRegressionTests
 {
     [Theory]
@@ -15,8 +18,8 @@ public sealed class AsciiTrimRegressionTests
     public void Utf8PreservesPayloadWhileTrimmingLineEnding(string wire, string expected)
     {
         var sequence = new ReadOnlySequence<byte>(Encoding.UTF8.GetBytes(wire));
-        Assert.True(new AsciiLineCodec(encoding: Encoding.UTF8).TryDecode(ref sequence, out var result));
-        Assert.Equal(expected, result);
+        new AsciiLineCodec(encoding: Encoding.UTF8).TryDecode(ref sequence, out var result).ShouldBeTrue();
+        result.ShouldBe(expected);
     }
 
     [Fact]
@@ -26,7 +29,7 @@ public sealed class AsciiTrimRegressionTests
         byte[] lf = Encoding.ASCII.GetBytes("HELLO\n");
         byte[] crlf = Encoding.ASCII.GetBytes("HELLO\r\n");
         Measure(lf); Measure(crlf);
-        Assert.Equal(Measure(lf), Measure(crlf));
+        Measure(crlf).ShouldBe(Measure(lf));
         long Measure(byte[] bytes)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();

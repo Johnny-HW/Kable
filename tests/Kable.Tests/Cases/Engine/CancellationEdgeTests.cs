@@ -3,13 +3,15 @@ namespace Kable.Tests.Cases;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class CancellationEdgeTests
 {
     [Theory]
@@ -28,13 +30,13 @@ public class CancellationEdgeTests
         callerCts.CancelAfter(TimeSpan.FromMilliseconds(delayMs));
 
         Func<Task> act1 = async () => await firstTask;
-        await act1.Should().ThrowAsync<OperationCanceledException>();
+        await Should.ThrowAsync<OperationCanceledException>(act1);
 
         // Fail-safe industrial design: cancellation after transmit aborts session
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         Func<Task> actSecond = async () => await session.RequestAsync<string>("SECOND_CMD", TimeSpan.FromSeconds(5));
-        await actSecond.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(actSecond);
     }
 
     [Fact]
@@ -49,12 +51,12 @@ public class CancellationEdgeTests
         canceledCts.Cancel();
 
         Func<Task> act = async () => await session.RequestAsync<string>("NEVER_SENT", TimeSpan.FromSeconds(2), canceledCts.Token);
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        await Should.ThrowAsync<OperationCanceledException>(act);
 
         var followUpTask = session.RequestAsync<string>("FOLLOW_UP", TimeSpan.FromSeconds(2));
         await factory.Context.WriteAsciiLineAsync("FOLLOW_UP_ACK", 0x0A);
         var res = await followUpTask;
-        res.Should().Be("FOLLOW_UP_ACK");
+        res.ShouldBe("FOLLOW_UP_ACK");
     }
 
     [Fact]
@@ -70,13 +72,13 @@ public class CancellationEdgeTests
         await factory.Context.WriteAsciiLineAsync("TEXT_RESPONSE", 0x0A);
 
         Func<Task> actCast = async () => await castFailTask;
-        await actCast.Should().ThrowAsync<InvalidCastException>();
+        await Should.ThrowAsync<InvalidCastException>(actCast);
 
         // Next request must acquire the lock immediately and succeed
         var nextTask = session.RequestAsync<string>("CMD_NEXT", TimeSpan.FromSeconds(3));
         await factory.Context.WriteAsciiLineAsync("NEXT_OK", 0x0A);
         var nextRes = await nextTask;
-        nextRes.Should().Be("NEXT_OK");
+        nextRes.ShouldBe("NEXT_OK");
     }
 
     [Fact]
@@ -88,8 +90,8 @@ public class CancellationEdgeTests
 
         // Session not started: calling RequestAsync must fail-fast without waiting for timeout
         Func<Task> act = async () => await session.RequestAsync<string>("PING_OFFLINE", TimeSpan.FromSeconds(5));
-        await act.Should().ThrowAsync<DeviceDisconnectedException>()
-                 .WithMessage("*Connection is not open*");
+        var ex = await Should.ThrowAsync<DeviceDisconnectedException>(act);
+        ex.Message.ShouldContain("Connection is not open");
     }
 
     [Fact]
@@ -107,13 +109,13 @@ public class CancellationEdgeTests
         Func<Task> actCanceled = async () =>
             await session.RequestAsync<string>("CANCELED_CMD", TimeSpan.FromSeconds(5), canceledCts.Token);
 
-        await actCanceled.Should().ThrowAsync<OperationCanceledException>();
+        await Should.ThrowAsync<OperationCanceledException>(actCanceled);
 
         // Next request must acquire the FIFO lock cleanly and succeed
         var nextTask = session.RequestAsync<string>("VALID_CMD", TimeSpan.FromSeconds(3));
         await factory.Context.WriteAsciiLineAsync("VALID_RESP", 0x0A);
         var response = await nextTask;
-        response.Should().Be("VALID_RESP");
+        response.ShouldBe("VALID_RESP");
     }
 }
 

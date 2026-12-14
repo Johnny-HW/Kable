@@ -1,16 +1,19 @@
 namespace Kable.Mqtt.Tests.Subscriptions;
 
+using Common.Testing.Traits;
 using Kable.Mqtt.Subscriptions;
 using MQTTnet;
 using MQTTnet.Client;
 using MQTTnet.Protocol;
 using MQTTnet.Server;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class MqttSubscriberTests
 {
     [Fact]
-    public async Task FilterQosReconnectAndUnsubscribeUseRealBroker()
+    public async Task MqttSubscriber_FilterQosReconnectAndUnsubscribe_UsesRealBroker()
     {
         var factory = new MqttFactory();
         var (broker, port) = await MqttTelemetryTests.StartBrokerOnDynamicPortAsync(factory);
@@ -33,9 +36,9 @@ public sealed class MqttSubscriberTests
             await Publish("ignore/topic", 1);
             await Publish("device/a/state", 42);
             var message = await subscriber.Messages.ReadAsync(timeout.Token);
-            Assert.Equal("device/a/state", message.Topic);
-            Assert.Equal(new byte[] { 42 }, message.Payload.ToArray());
-            Assert.Equal(MqttQualityOfServiceLevel.AtLeastOnce, message.Qos);
+            message.Topic.ShouldBe("device/a/state");
+            message.Payload.ToArray().ShouldBe(new byte[] { 42 });
+            message.Qos.ShouldBe(MqttQualityOfServiceLevel.AtLeastOnce);
 
             await broker.StopAsync();
             await WaitUntil(() => !subscriber.IsConnected);
@@ -43,12 +46,12 @@ public sealed class MqttSubscriberTests
             await WaitUntil(() => subscriber.IsConnected);
             await publisher.ConnectAsync(pubOptions, timeout.Token);
             await Publish("device/b/state", 99);
-            Assert.Equal(99, (await subscriber.Messages.ReadAsync(timeout.Token)).Payload.Span[0]);
+            (await subscriber.Messages.ReadAsync(timeout.Token)).Payload.Span[0].ShouldBe((byte)99);
             await subscriber.UnsubscribeAsync("device/+/state", timeout.Token);
             await Publish("device/a/state", 88);
             await subscriber.DisposeAsync();
-            Assert.False(subscriber.Messages.TryRead(out _));
-            Assert.True(subscriber.Messages.Completion.IsCompleted);
+            subscriber.Messages.TryRead(out _).ShouldBeFalse();
+            subscriber.Messages.Completion.IsCompleted.ShouldBeTrue();
 
             async Task Publish(string topic, byte value) => await publisher.PublishAsync(new MqttApplicationMessageBuilder()
                 .WithTopic(topic).WithPayload(new byte[] { value }).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce).Build(), timeout.Token);
@@ -64,7 +67,7 @@ public sealed class MqttSubscriberTests
     }
 
     [Fact]
-    public async Task SaturatedConsumerIsBoundedAndCountsDrops()
+    public async Task MqttSubscriber_SaturatedConsumer_IsBoundedAndCountsDrops()
     {
         var factory = new MqttFactory();
         var (broker, port) = await MqttTelemetryTests.StartBrokerOnDynamicPortAsync(factory);
@@ -81,8 +84,8 @@ public sealed class MqttSubscriberTests
             for (int i = 0; i < 20; i++) await publisher.PublishAsync(new MqttApplicationMessageBuilder().WithTopic("load/a")
                 .WithPayload(new byte[] { (byte)i }).WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce).Build(), timeout.Token);
             while (subscriber.ReceivedMessages < 20) await Task.Delay(10, timeout.Token);
-            Assert.Equal(18, subscriber.DroppedMessages);
-            Assert.Equal(2, subscriber.Messages.Count);
+            subscriber.DroppedMessages.ShouldBe(18);
+            subscriber.Messages.Count.ShouldBe(2);
             await subscriber.DisposeAsync();
         }
         finally

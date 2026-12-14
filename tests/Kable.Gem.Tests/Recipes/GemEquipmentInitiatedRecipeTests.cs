@@ -17,8 +17,11 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs1;
 using Kable.Hsms.Secs2;
 using Kable.Testing.Faults;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class GemEquipmentInitiatedRecipeTests
 {
     public enum RecipeTransportKind { Hsms = 0, Secs1 = 1 }
@@ -52,15 +55,15 @@ public sealed class GemEquipmentInitiatedRecipeTests
             sendInquire);
 
         bool expectAccepted = !sendInquire || hostGrant == 0;
-        Assert.Equal(expectAccepted, result.Accepted);
-        Assert.Equal(sendInquire ? hostGrant : null, result.GrantCode);
-        Assert.Equal(expectAccepted ? (byte)0 : null, result.AckCode);
-        Assert.Equal(sendInquire, harness.HasFunction(1));
-        Assert.Equal(expectAccepted, harness.HasFunction(3));
-        Assert.Equal(expectAccepted, harness.Host.TryGetUploadedRecipe("EQ_RCP_01", out GemRecipe? uploaded));
+        result.Accepted.ShouldBe(expectAccepted);
+        result.GrantCode.ShouldBe(sendInquire ? hostGrant : null);
+        result.AckCode.ShouldBe(expectAccepted ? (byte)0 : null);
+        harness.HasFunction(1).ShouldBe(sendInquire);
+        harness.HasFunction(3).ShouldBe(expectAccepted);
+        (harness.Host.TryGetUploadedRecipe("EQ_RCP_01", out GemRecipe? uploaded)).ShouldBe(expectAccepted);
         if (expectAccepted)
         {
-            Assert.Equal(body, uploaded!.Body.ToArray());
+            uploaded!.Body.ToArray().ShouldBe(body);
         }
     }
 
@@ -85,22 +88,22 @@ public sealed class GemEquipmentInitiatedRecipeTests
             "HOST_RCP_01",
             saveToStore);
 
-        Assert.True(found.Found);
-        Assert.Equal(saveToStore, found.Saved);
-        Assert.Equal(saveToStore ? (byte)0 : null, found.AckCode);
-        Assert.Equal("HOST_RCP_01", found.Recipe!.Ppid);
-        Assert.Equal(expectedBody, found.Recipe.Body.ToArray());
-        Assert.Equal(saveToStore, await store.ExistsAsync("HOST_RCP_01"));
+        found.Found.ShouldBeTrue();
+        found.Saved.ShouldBe(saveToStore);
+        found.AckCode.ShouldBe(saveToStore ? (byte)0 : null);
+        found.Recipe!.Ppid.ShouldBe("HOST_RCP_01");
+        found.Recipe.Body.ToArray().ShouldBe(expectedBody);
+        (await store.ExistsAsync("HOST_RCP_01")).ShouldBe(saveToStore);
 
         GemRecipeDownloadResult missing = await manager.DownloadRecipeFromHostAsync(
             harness.EquipmentTransport,
             "MISSING_RCP",
             saveToStore);
 
-        Assert.False(missing.Found);
-        Assert.False(missing.Saved);
-        Assert.Null(missing.Recipe);
-        Assert.Null(missing.AckCode);
+        missing.Found.ShouldBeFalse();
+        missing.Saved.ShouldBeFalse();
+        missing.Recipe.ShouldBeNull();
+        missing.AckCode.ShouldBeNull();
     }
 
     [Theory]
@@ -131,13 +134,13 @@ public sealed class GemEquipmentInitiatedRecipeTests
             "POLICY_RCP",
             saveToStore: true);
 
-        Assert.True(result.Found);
-        Assert.Equal(expectedSaved, result.Saved);
-        Assert.Equal(expectedAckCode, result.AckCode);
+        result.Found.ShouldBeTrue();
+        result.Saved.ShouldBe(expectedSaved);
+        result.AckCode.ShouldBe(expectedAckCode);
 
         GemRecipe? stored = await store.LoadAsync("POLICY_RCP");
         byte[]? expectedStored = expectedSaved ? hostBytes : (preExisting ? existingBytes : null);
-        Assert.Equal(expectedStored, stored?.Body.ToArray());
+        stored?.Body.ToArray().ShouldBe(expectedStored);
     }
 
     [Fact]
@@ -146,7 +149,7 @@ public sealed class GemEquipmentInitiatedRecipeTests
         await using var harness = await CreateHarnessAsync(RecipeTransportKind.Hsms);
         var manager = new GemRecipeManager(new InMemoryGemRecipeStore());
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+        await Should.ThrowAsync<KeyNotFoundException>(() =>
             manager.UploadRecipeToHostAsync(harness.EquipmentTransport, "DOES_NOT_EXIST"));
     }
 
@@ -176,10 +179,10 @@ public sealed class GemEquipmentInitiatedRecipeTests
         await host.ConnectAsync();
 
         SecsItem s1f6 = await host.RequestFormattedStatusS1F5Async(sfcd);
-        Assert.Equal(sfcd, s1f6[0].GetBytes()[0]);
-        Assert.Equal("READY", s1f6[1].GetString());
-        Assert.Equal(expectedCmda, await host.SendLegacyRemoteCommandS2F21Async(asciiCommand));
-        Assert.Equal(expectedCmda, await host.SendLegacyRemoteCommandS2F21Async(binaryCommand));
+        s1f6[0].GetBytes()[0].ShouldBe(sfcd);
+        s1f6[1].GetString().ShouldBe("READY");
+        (await host.SendLegacyRemoteCommandS2F21Async(asciiCommand)).ShouldBe(expectedCmda);
+        (await host.SendLegacyRemoteCommandS2F21Async(binaryCommand)).ShouldBe(expectedCmda);
     }
 
     private static async Task<RecipeTestHarness> CreateHarnessAsync(RecipeTransportKind kind)
@@ -224,31 +227,18 @@ public sealed class GemEquipmentInitiatedRecipeTests
         {
             EquipmentTransport = eq;
             HostTransport = host;
+            HostTransport.PrimaryMessageReceived += OnHostPrimaryMessageReceived;
             Host = new GemHostSimulator(new TransportHostClient(host), ownsClient: false);
             _extras = extras;
-            HostTransport.PrimaryMessageReceived += OnHostPrimaryMessageReceived;
         }
 
         public bool HasFunction(byte fn) => Array.Exists(_receivedFunctions.ToArray(), x => x == fn);
 
         private void OnHostPrimaryMessageReceived(object? sender, HsmsMessage msg)
         {
-            if (msg.Header.Stream != 7)
+            if (msg.Header.Stream == 7)
             {
-                return;
-            }
-
-            _receivedFunctions.Enqueue(msg.Header.Function);
-            SecsItem? reply = msg.Header.Function switch
-            {
-                1 => Host.HandleEquipmentS7F1(msg),
-                3 => Host.HandleEquipmentS7F3(msg),
-                5 => Host.HandleEquipmentS7F5(msg),
-                _ => null
-            };
-            if (reply is not null && msg.Header.WBit)
-            {
-                _ = HostTransport.ReplyAsync(msg, reply, CancellationToken.None);
+                _receivedFunctions.Enqueue(msg.Header.Function);
             }
         }
 

@@ -1,10 +1,14 @@
 namespace Kable.Tests.Cases.Transports.Lifecycle;
 
 using System.IO.Pipelines;
+using Common.Testing.Async;
+using Common.Testing.Traits;
 using Kable.Core.Transports;
 using NSubstitute;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class StreamConnectionLifetimeTests
 {
     [Fact]
@@ -20,38 +24,44 @@ public sealed class StreamConnectionLifetimeTests
         using var registration = lifetime.Closed.Register(() => throw new InvalidOperationException("cancel callback"));
         var first = lifetime.DisposeAsync().AsTask();
         var second = lifetime.DisposeAsync().AsTask();
-        Assert.Same(first, second);
-        var error = await Assert.ThrowsAsync<AggregateException>(() => first);
-        Assert.Equal(3, error.InnerExceptions.Count);
-        Assert.Equal(1, closed);
-        Assert.False(stream.CanWrite);
-        Assert.True(lifetime.Closed.IsCancellationRequested);
+        first.ShouldBeSameAs(second);
+        var error = await Should.ThrowAsync<AggregateException>(() => first);
+        error.InnerExceptions.Count.ShouldBe(3);
+        closed.ShouldBe(1);
+        stream.CanWrite.ShouldBeFalse();
+        lifetime.Closed.IsCancellationRequested.ShouldBeTrue();
         await input.Received(1).CompleteAsync(Arg.Any<Exception?>());
         await output.Received(1).CompleteAsync(Arg.Any<Exception?>());
     }
+
     [Fact]
     public async Task Concurrent_disposal_waits_for_transport_abort_to_finish()
     {
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new AsyncTestSignal();
         using var release = new ManualResetEventSlim();
         using var stream = new MemoryStream();
         var lifetime = new StreamConnectionLifetime(stream, Substitute.For<PipeReader>(), Substitute.For<PipeWriter>(), () =>
         {
-            entered.TrySetResult();
+            entered.Set();
             // Model a synchronous OS close still in progress on another thread.
-            if (!release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("Test close was not released.");
+            if (!release.WaitHandle.WaitOne(TimeSpan.FromSeconds(5)))
+            {
+                throw new TimeoutException("Test close was not released.");
+            }
         });
         var aborting = Task.Run(lifetime.Abort);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await entered.WaitAsync(TimeSpan.FromSeconds(2));
         var disposing = Task.Run(async () => await lifetime.DisposeAsync());
         try
         {
-            await Task.Delay(100);
-            Assert.False(disposing.IsCompleted);
+            await Task.Yield();
+            disposing.IsCompleted.ShouldBeFalse();
         }
-        finally { release.Set(); }
+        finally
+        {
+            release.Set();
+        }
         await Task.WhenAll(aborting, disposing).WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.False(stream.CanWrite);
+        stream.CanWrite.ShouldBeFalse();
     }
-
 }

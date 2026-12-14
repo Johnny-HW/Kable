@@ -7,14 +7,16 @@ using System.Text;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Observability;
 using Kable.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionEngineHardeningTests
 {
     [Fact]
@@ -48,8 +50,8 @@ public sealed class SessionEngineHardeningTests
         var reply = await session.RequestAsync<string>("PING", TimeSpan.FromSeconds(5));
         await responder;
 
-        reply.Should().Be("PONG");
-        observer.Records.Should().Contain(r => r.Tag == "RESP_RX" && r.Latency >= TimeSpan.FromMilliseconds(42) && r.Latency < TimeSpan.FromSeconds(5));
+        reply.ShouldBe("PONG");
+        observer.Records.ShouldContain(r => r.Tag == "RESP_RX" && r.Latency >= TimeSpan.FromMilliseconds(42) && r.Latency < TimeSpan.FromSeconds(5));
         await serverCtx.DisposeAsync();
     }
 
@@ -74,9 +76,18 @@ public sealed class SessionEngineHardeningTests
         // Now let ConnectAsync return after _lifecycleLock has been disposed.
         allowConnectReturn.TrySetResult(true);
 
-        var ex = await Assert.ThrowsAsync<OperationCanceledException>(async () => await startTask);
-        ex.Message.Should().Contain("stopped or disposed");
-        trackedCtx.DisposeCount.Should().BeGreaterThanOrEqualTo(1);
+        OperationCanceledException? ex = null;
+        try
+        {
+            await startTask;
+        }
+        catch (OperationCanceledException oce)
+        {
+            ex = oce;
+        }
+        ex.ShouldNotBeNull();
+        ex.Message.ShouldContain("stopped or disposed");
+        trackedCtx.DisposeCount.ShouldBeGreaterThanOrEqualTo(1);
         await serverCtx.DisposeAsync();
     }
 
@@ -102,7 +113,7 @@ public sealed class SessionEngineHardeningTests
         public async ValueTask<IConnectionContext> ConnectAsync(CancellationToken ct = default)
         {
             entered.TrySetResult(true);
-            await release.Task.ConfigureAwait(false);
+            await release.Task;
             return ctx;
         }
     }

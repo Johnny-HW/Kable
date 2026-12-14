@@ -1,13 +1,16 @@
 namespace Kable.OpcUa.Tests.Subscriptions;
 
+using Common.Testing.Traits;
 using Kable.OpcUa.Subscriptions;
 using Opc.Ua;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class OpcUaSubscriptionTests
 {
     [Fact]
-    public async Task RealServer_BatchChangeNotificationAndReconnectRestore()
+    public async Task RealServer_BatchChangeNotification_AndReconnectRestore()
     {
         var server = await LocalOpcUaServer.OpenAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -19,12 +22,12 @@ public sealed class OpcUaSubscriptionTests
             await bridge.ConnectAsync(timeout.Token);
             string node = server.Node;
             var read = await bridge.ReadNodesAsync(new[] { node, "ns=2;s=missing" }, timeout.Token);
-            Assert.Equal(1, read[0].Value);
-            Assert.False(read[1].IsGood);
+            read[0].Value.ShouldBe(1);
+            read[1].IsGood.ShouldBeFalse();
             await using var subscription = await bridge.SubscribeAsync(new[] { node }, new OpcUaSubscriptionOptions
             { PublishingIntervalMs = 50, SamplingIntervalMs = 25, Capacity = 4 }, timeout.Token);
             var status = await bridge.WriteNodesAsync(new[] { new KeyValuePair<string, object>(node, 42) }, timeout.Token);
-            Assert.Equal(StatusCodes.Good, status[0]);
+            status[0].ShouldBe(StatusCodes.Good);
             await ReadUntil(42);
             string endpoint = server.Endpoint;
             await server.DisposeAsync();

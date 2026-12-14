@@ -4,11 +4,13 @@ using System;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Exceptions;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class CodecBaseTemplatesFaultInjectionTests
 {
     private sealed class TestLengthFieldCodec : LengthFieldCodec<string>
@@ -87,9 +89,9 @@ public class CodecBaseTemplatesFaultInjectionTests
 
         bool success = codec.TryDecode(ref seq, out var msg);
 
-        success.Should().BeTrue();
-        msg.Should().Be(expectedMessage);
-        seq.Length.Should().Be(expectedRemainingBytes);
+        success.ShouldBeTrue();
+        msg.ShouldBe(expectedMessage);
+        seq.Length.ShouldBe(expectedRemainingBytes);
     }
 
     [Fact]
@@ -109,8 +111,8 @@ public class CodecBaseTemplatesFaultInjectionTests
         var seq = new ReadOnlySequence<byte>(raw);
 
         Action act = () => codec.TryDecode(ref seq, out _);
-        act.Should().Throw<ProtocolViolationException>()
-           .WithMessage("*Invalid leading bytes*");
+        var ex = Should.Throw<ProtocolViolationException>(act);
+        ex.Message.ShouldContain("Invalid leading bytes");
     }
 
     public static TheoryData<DelimitedFrameOptions, byte[], string, int> DelimitedDecodeCases => new()
@@ -148,9 +150,9 @@ public class CodecBaseTemplatesFaultInjectionTests
 
         bool success = codec.TryDecode(ref seq, out var msg);
 
-        success.Should().BeTrue();
-        msg.Should().Be(expectedMessage);
-        seq.Length.Should().Be(expectedRemainingBytes);
+        success.ShouldBeTrue();
+        msg.ShouldBe(expectedMessage);
+        seq.Length.ShouldBe(expectedRemainingBytes);
     }
 
     [Fact]
@@ -168,8 +170,8 @@ public class CodecBaseTemplatesFaultInjectionTests
         var seq = new ReadOnlySequence<byte>(raw);
 
         Action act = () => codec.TryDecode(ref seq, out _);
-        act.Should().Throw<ProtocolViolationException>()
-           .WithMessage("*Frame size limit exceeded*");
+        var ex = Should.Throw<ProtocolViolationException>(act);
+        ex.Message.ShouldContain("Frame size limit exceeded");
     }
 
     private sealed class ChecksumValidatingCodec : LengthFieldCodec<string>
@@ -230,9 +232,9 @@ public class CodecBaseTemplatesFaultInjectionTests
         var seq = new ReadOnlySequence<byte>(corruptedAndValid);
 
         bool success = codec.TryDecode(ref seq, out var msg);
-        success.Should().BeTrue();
-        msg.Should().Be("CD");
-        seq.Length.Should().Be(0);
+        success.ShouldBeTrue();
+        msg.ShouldBe("CD");
+        seq.Length.ShouldBe(0);
     }
 
     private sealed class CustomBufferSegment : ReadOnlySequenceSegment<byte>
@@ -266,8 +268,8 @@ public class CodecBaseTemplatesFaultInjectionTests
         var seq = new ReadOnlySequence<byte>(seg1, 0, seg3, seg3.Memory.Length);
 
         bool success = codec.TryDecode(ref seq, out var msg);
-        success.Should().BeTrue();
-        msg.Should().Be("SEGMENT1_SEGMENT2_");
-        seq.Length.Should().Be(0);
+        success.ShouldBeTrue();
+        msg.ShouldBe("SEGMENT1_SEGMENT2_");
+        seq.Length.ShouldBe(0);
     }
 }

@@ -4,8 +4,11 @@ using Kable.Exceptions;
 using Kable.Observability;
 using Kable.Simple;
 using Kable.Simple.Reconnecting;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class RecoveryCommandRaceTests
 {
     [Fact]
@@ -16,9 +19,9 @@ public sealed class RecoveryCommandRaceTests
         var command = wrapper.QueryAsync("READ").AsTask();
         await inner.Started.Task;
         await wrapper.DisposeAsync();
-        var error = await Assert.ThrowsAsync<DeviceDisconnectedException>(() => command);
-        Assert.IsType<ObjectDisposedException>(error.InnerException);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => wrapper.QueryAsync("READ").AsTask());
+        var error = await Should.ThrowAsync<DeviceDisconnectedException>(() => command);
+        error.InnerException.ShouldBeOfType<ObjectDisposedException>();
+        await Should.ThrowAsync<ObjectDisposedException>(() => wrapper.QueryAsync("READ").AsTask());
     }
 
     private sealed class RacingClient : IKableSimpleClient

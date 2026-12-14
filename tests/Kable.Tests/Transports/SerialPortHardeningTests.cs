@@ -6,7 +6,6 @@ using System.IO;
 using System.IO.Ports;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Configuration;
 using Kable.Core;
@@ -14,8 +13,11 @@ using Kable.Exceptions;
 using Kable.Extensions;
 using Kable.Transports;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SerialPortHardeningTests
 {
     [Fact]
@@ -23,21 +25,21 @@ public sealed class SerialPortHardeningTests
     {
         var options = new SerialPortOptions();
 
-        options.PortName.Should().Be("COM1");
-        options.BaudRate.Should().Be(9600);
-        options.Parity.Should().Be(Parity.None);
-        options.DataBits.Should().Be(8);
-        options.StopBits.Should().Be(StopBits.One);
-        options.DtrEnable.Should().BeFalse();
-        options.RtsEnable.Should().BeFalse();
-        options.Handshake.Should().Be(Handshake.None);
-        options.DiscardBuffersOnOpen.Should().BeTrue();
-        options.ReadBufferSize.Should().BeNull();
-        options.WriteBufferSize.Should().BeNull();
-        options.ReconnectCooldown.Should().Be(TimeSpan.Zero);
-        options.AbortOnSerialError.Should().BeFalse();
-        options.OnSerialError.Should().BeNull();
-        options.TimeProvider.Should().BeNull();
+        options.PortName.ShouldBe("COM1");
+        options.BaudRate.ShouldBe(9600);
+        options.Parity.ShouldBe(Parity.None);
+        options.DataBits.ShouldBe(8);
+        options.StopBits.ShouldBe(StopBits.One);
+        options.DtrEnable.ShouldBeFalse();
+        options.RtsEnable.ShouldBeFalse();
+        options.Handshake.ShouldBe(Handshake.None);
+        options.DiscardBuffersOnOpen.ShouldBeTrue();
+        options.ReadBufferSize.ShouldBeNull();
+        options.WriteBufferSize.ShouldBeNull();
+        options.ReconnectCooldown.ShouldBe(TimeSpan.Zero);
+        options.AbortOnSerialError.ShouldBeFalse();
+        options.OnSerialError.ShouldBeNull();
+        options.TimeProvider.ShouldBeNull();
     }
 
     [Fact]
@@ -56,16 +58,16 @@ public sealed class SerialPortHardeningTests
         };
 
         using var port = SerialPortConnectionFactory.CreateSerialPort(options);
-        port.PortName.Should().Be("COM7");
-        port.BaudRate.Should().Be(115200);
-        port.Parity.Should().Be(Parity.Even);
-        port.DataBits.Should().Be(7);
-        port.StopBits.Should().Be(StopBits.Two);
-        port.DtrEnable.Should().BeFalse();
-        port.RtsEnable.Should().BeFalse();
-        port.Handshake.Should().Be(Handshake.RequestToSend);
-        port.ReadBufferSize.Should().Be(8192);
-        port.WriteBufferSize.Should().Be(4096);
+        port.PortName.ShouldBe("COM7");
+        port.BaudRate.ShouldBe(115200);
+        port.Parity.ShouldBe(Parity.Even);
+        port.DataBits.ShouldBe(7);
+        port.StopBits.ShouldBe(StopBits.Two);
+        port.DtrEnable.ShouldBeFalse();
+        port.RtsEnable.ShouldBeFalse();
+        port.Handshake.ShouldBe(Handshake.RequestToSend);
+        port.ReadBufferSize.ShouldBe(8192);
+        port.WriteBufferSize.ShouldBe(4096);
     }
 
     [Fact]
@@ -78,7 +80,7 @@ public sealed class SerialPortHardeningTests
 
         await using (await factoryEnabled.ConnectAsync())
         {
-            events.Should().Equal("Open", "DiscardIn", "DiscardOut");
+            events.ShouldBe(new[] { "Open", "DiscardIn", "DiscardOut" });
         }
 
         events.Clear();
@@ -88,7 +90,7 @@ public sealed class SerialPortHardeningTests
 
         await using (await factoryDisabled.ConnectAsync())
         {
-            events.Should().Equal("Open");
+            events.ShouldBe(new[] { "Open" });
         }
     }
 
@@ -105,8 +107,8 @@ public sealed class SerialPortHardeningTests
             new SerialPortOptions { AbortOnSerialError = false, OnSerialError = observed.Add });
 
         noAbortCtx.HandleSerialError(SerialError.Frame);
-        observed.Should().Equal(SerialError.Frame);
-        noAbortCtx.ConnectionClosed.IsCancellationRequested.Should().BeFalse();
+        observed.ShouldBe(new[] { SerialError.Frame });
+        noAbortCtx.ConnectionClosed.IsCancellationRequested.ShouldBeFalse();
 
         using var port2 = new SerialPort("COM2");
         using var stream2 = new MemoryStream();
@@ -117,8 +119,8 @@ public sealed class SerialPortHardeningTests
             new SerialPortOptions { AbortOnSerialError = true, OnSerialError = observed.Add });
 
         abortCtx.HandleSerialError(SerialError.RXOver);
-        observed.Should().Equal(SerialError.Frame, SerialError.RXOver);
-        abortCtx.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
+        observed.ShouldBe(new[] { SerialError.Frame, SerialError.RXOver });
+        abortCtx.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
         await abortCtx.DisposeAsync();
     }
 
@@ -131,12 +133,12 @@ public sealed class SerialPortHardeningTests
         await using var context = new SerialPortConnectionContext(port, faultingStream, ownsStream: false);
 
         Func<Task> readAct = async () => await context.Input.ReadAsync();
-        var readEx = (await readAct.Should().ThrowAsync<DeviceDisconnectedException>()).Which;
-        readEx.InnerException.Should().BeSameAs(fault);
+        var readEx = await Should.ThrowAsync<DeviceDisconnectedException>(readAct);
+        readEx.InnerException.ShouldBeSameAs(fault);
 
         Func<Task> writeAct = async () => await context.Output.WriteAsync(new byte[] { 0x01, 0x02 });
-        var writeEx = (await writeAct.Should().ThrowAsync<DeviceDisconnectedException>()).Which;
-        writeEx.InnerException.Should().BeSameAs(fault);
+        var writeEx = await Should.ThrowAsync<DeviceDisconnectedException>(writeAct);
+        writeEx.InnerException.ShouldBeSameAs(fault);
     }
 
     [Fact]
@@ -149,7 +151,7 @@ public sealed class SerialPortHardeningTests
         await using var context = new SerialPortConnectionContext(port, faultingStream, ownsStream: false);
 
         Func<Task> readAct = async () => await context.Input.ReadAsync(cts.Token);
-        await readAct.Should().ThrowAsync<OperationCanceledException>();
+        await Should.ThrowAsync<OperationCanceledException>(readAct);
     }
 
     public static IEnumerable<object[]> SurpriseRemovalExceptions()
@@ -179,30 +181,30 @@ public sealed class SerialPortHardeningTests
             });
 
         var first = await factory.ConnectAsync();
-        openCount.Should().Be(1);
+        openCount.ShouldBe(1);
         await first.DisposeAsync();
 
         clock.Advance(TimeSpan.FromSeconds(2));
         var secondTask = factory.ConnectAsync().AsTask();
         await Task.Yield();
-        secondTask.IsCompleted.Should().BeFalse();
-        openCount.Should().Be(1);
+        secondTask.IsCompleted.ShouldBeFalse();
+        openCount.ShouldBe(1);
 
         clock.Advance(TimeSpan.FromSeconds(2.9));
         await Task.Yield();
-        secondTask.IsCompleted.Should().BeFalse();
+        secondTask.IsCompleted.ShouldBeFalse();
 
         clock.Advance(TimeSpan.FromSeconds(0.1));
         await using var second = await secondTask.WaitAsync(TimeSpan.FromSeconds(2));
-        openCount.Should().Be(2);
+        openCount.ShouldBe(2);
 
         await second.DisposeAsync();
         using var cts = new CancellationTokenSource();
         var thirdTask = factory.ConnectAsync(cts.Token).AsTask();
         await Task.Yield();
         cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => thirdTask.WaitAsync(TimeSpan.FromSeconds(2)));
-        openCount.Should().Be(2);
+        await Should.ThrowAsync<OperationCanceledException>(() => thirdTask.WaitAsync(TimeSpan.FromSeconds(2)));
+        openCount.ShouldBe(2);
     }
 
     [Fact]
@@ -218,23 +220,23 @@ public sealed class SerialPortHardeningTests
             AbortOnSerialError = true
         };
 
-        deviceOptions.DtrEnable.Should().BeFalse();
-        deviceOptions.RtsEnable.Should().BeFalse();
-        deviceOptions.DiscardBuffersOnOpen.Should().BeTrue();
-        deviceOptions.GetHandshake().Should().Be(Handshake.XOnXOff);
+        deviceOptions.DtrEnable.ShouldBeFalse();
+        deviceOptions.RtsEnable.ShouldBeFalse();
+        deviceOptions.DiscardBuffersOnOpen.ShouldBeTrue();
+        deviceOptions.GetHandshake().ShouldBe(Handshake.XOnXOff);
 
         var serialOptions = deviceOptions.ToSerialPortOptions();
-        serialOptions.DtrEnable.Should().BeFalse();
-        serialOptions.RtsEnable.Should().BeFalse();
-        serialOptions.Handshake.Should().Be(Handshake.XOnXOff);
-        serialOptions.ReconnectCooldown.Should().Be(TimeSpan.FromMilliseconds(500));
-        serialOptions.AbortOnSerialError.Should().BeTrue();
+        serialOptions.DtrEnable.ShouldBeFalse();
+        serialOptions.RtsEnable.ShouldBeFalse();
+        serialOptions.Handshake.ShouldBe(Handshake.XOnXOff);
+        serialOptions.ReconnectCooldown.ShouldBe(TimeSpan.FromMilliseconds(500));
+        serialOptions.AbortOnSerialError.ShouldBeTrue();
 
         var session = new KableClientBuilder<string>()
             .UseSerialPort(serialOptions)
             .UseCodec(new AsciiLineCodec())
             .Build();
-        session.Should().NotBeNull();
+        session.ShouldNotBeNull();
     }
 
     private sealed class FakeSerialTarget(List<string> events) : SerialPortConnectionFactory.ISerialPortSessionTarget

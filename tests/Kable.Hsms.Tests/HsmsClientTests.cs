@@ -5,16 +5,19 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HsmsClientTests
 {
     [Fact]
-    public async Task ConnectAndDisconnect_PerformsSelectAndSeparate()
+    public async Task ConnectAndDisconnect_ValidServer_PerformsSelectAndSeparate()
     {
         await using var server = new MockHsmsEndpoint();
         await using var client = new HsmsClient(new HsmsOptions
@@ -25,18 +28,18 @@ public sealed class HsmsClientTests
         });
 
         await client.ConnectAsync();
-        Assert.True(client.IsConnected);
-        Assert.True(client.IsSelected);
-        Assert.Equal(1, server.SelectCount);
+        client.IsConnected.ShouldBeTrue();
+        client.IsSelected.ShouldBeTrue();
+        server.SelectCount.ShouldBe(1);
 
         await client.LinktestAsync();
 
         await client.DisconnectAsync();
-        Assert.False(client.IsConnected);
-        Assert.False(client.IsSelected);
+        client.IsConnected.ShouldBeFalse();
+        client.IsSelected.ShouldBeFalse();
 
         await WaitUntilAsync(() => server.SeparateCount >= 1);
-        Assert.Equal(1, server.SeparateCount);
+        server.SeparateCount.ShouldBe(1);
     }
 
     [Fact]
@@ -49,9 +52,9 @@ public sealed class HsmsClientTests
             Port = server.Port
         });
 
-        var ex = await Assert.ThrowsAsync<HsmsException>(() => client.ConnectAsync());
-        Assert.Equal((byte)2, ex.SelectStatus);
-        Assert.Equal(HsmsSType.SelectRsp, ex.SType);
+        var ex = await Should.ThrowAsync<HsmsException>(() => client.ConnectAsync());
+        ex.SelectStatus.ShouldBe((byte)2);
+        ex.SType.ShouldBe(HsmsSType.SelectRsp);
     }
 
     [Fact]
@@ -91,10 +94,10 @@ public sealed class HsmsClientTests
         var r1 = await task1;
         var r2 = await task2;
 
-        Assert.NotNull(r1);
-        Assert.NotNull(r2);
-        Assert.Equal("RSP-1", r1!.DecodeBody()!.GetString());
-        Assert.Equal("RSP-2", r2!.DecodeBody()!.GetString());
+        r1.ShouldNotBeNull();
+        r2.ShouldNotBeNull();
+        r1!.DecodeBody()!.GetString().ShouldBe("RSP-1");
+        r2!.DecodeBody()!.GetString().ShouldBe("RSP-2");
     }
 
     [Fact]
@@ -140,18 +143,18 @@ public sealed class HsmsClientTests
 
         await WaitUntilAsync(() => autonomousEvents.Count >= 2);
         var s6f12 = await s6f12Arrived.Task;
-        Assert.Equal(0x1000_0001u, s6f12.Header.SystemBytes);
-        Assert.Equal((byte)0x00, s6f12.DecodeBody()!.GetBytes()[0]);
+        s6f12.Header.SystemBytes.ShouldBe(0x1000_0001u);
+        s6f12.DecodeBody()!.GetBytes()[0].ShouldBe((byte)0x00);
 
         // Now complete S1F1
         await server.SendAsync(HsmsMessage.CreateData(1, 1, 2, false, req.Header.SystemBytes, SecsItem.L(SecsItem.A("MDLN"), SecsItem.A("1.0"))));
         var s1f2 = await s1f1Task;
-        Assert.Equal("MDLN", s1f2!.DecodeBody()![0].GetString());
-        Assert.Contains(autonomousEvents, m => m.Header.Stream == 5 && m.Header.Function == 1);
+        s1f2!.DecodeBody()![0].GetString().ShouldBe("MDLN");
+        autonomousEvents.ShouldContain(m => m.Header.Stream == 5 && m.Header.Function == 1);
     }
 
     [Fact]
-    public async Task IncomingLinktestReq_AutoRepliesWithMatchingSystemBytes()
+    public async Task IncomingLinktestReq_ValidRequest_AutoRepliesWithMatchingSystemBytes()
     {
         await using var server = new MockHsmsEndpoint();
         await using var client = new HsmsClient(new HsmsOptions
@@ -165,8 +168,8 @@ public sealed class HsmsClientTests
 
         await WaitUntilAsync(() => server.LinktestRspReceivedCount >= 1);
         var rsp = server.ReceivedMessages.LastOrDefault(m => m.Header.SType == HsmsSType.LinktestRsp);
-        Assert.NotNull(rsp);
-        Assert.Equal(0xCAFE_BABEu, rsp!.Header.SystemBytes);
+        rsp.ShouldNotBeNull();
+        rsp!.Header.SystemBytes.ShouldBe(0xCAFE_BABEu);
     }
 
     [Fact]
@@ -189,7 +192,7 @@ public sealed class HsmsClientTests
         await client.ConnectAsync();
         server.ResponseDelay = TimeSpan.FromSeconds(2);
 
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.SendPrimaryAsync(1, 1));
+        await Should.ThrowAsync<DeviceTimeoutException>(() => client.SendPrimaryAsync(1, 1));
     }
 
     private static async Task WaitUntilAsync(Func<bool> predicate)

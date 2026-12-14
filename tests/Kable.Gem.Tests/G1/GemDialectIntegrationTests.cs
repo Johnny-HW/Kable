@@ -17,8 +17,11 @@ using Kable.Gem.Tests.Acceptance;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class GemDialectIntegrationTests
 {
     [Fact]
@@ -29,15 +32,15 @@ public sealed class GemDialectIntegrationTests
         fab200.TimeProvider = tp;
 
         var clock12 = new GemClockService(fab200);
-        Assert.Equal(GemClockFormat.Format12, clock12.ClockFormat);
-        Assert.Equal("260309070504", clock12.HandleS2F17().GetString());
+        clock12.ClockFormat.ShouldBe(GemClockFormat.Format12);
+        clock12.HandleS2F17().GetString().ShouldBe("260309070504");
 
         GemOptions fab300 = GemFabProfiles.Fab300mm();
         fab300.TimeProvider = tp;
 
         var clock16 = new GemClockService(fab300);
-        Assert.Equal(GemClockFormat.Format16, clock16.ClockFormat);
-        Assert.Equal("2026030907050437", clock16.HandleS2F17().GetString());
+        clock16.ClockFormat.ShouldBe(GemClockFormat.Format16);
+        clock16.HandleS2F17().GetString().ShouldBe("2026030907050437");
     }
 
     [Fact]
@@ -50,25 +53,25 @@ public sealed class GemDialectIntegrationTests
 
         var overwriteEvents = new GemEventManager(vars, new GemDialectOptions { ReportDefinitionPolicy = GemReportDefinitionPolicy.Overwrite });
         overwriteEvents.RegisterEvent(new GemEventDefinition("CEID_LOT_START", "LotStart"));
-        Assert.Equal((byte)0, overwriteEvents.DefineReports([new GemReportDefinition("RPT_LOT", [101, 102])]));
-        Assert.Equal((byte)0, overwriteEvents.DefineReports([new GemReportDefinition("RPT_LOT", [103])]));
-        Assert.Equal<GemId>([103u], overwriteEvents.GetReportVariableIds("RPT_LOT"));
+        (overwriteEvents.DefineReports([new GemReportDefinition("RPT_LOT", [101, 102])])).ShouldBe((byte)0);
+        (overwriteEvents.DefineReports([new GemReportDefinition("RPT_LOT", [103])])).ShouldBe((byte)0);
+        overwriteEvents.GetReportVariableIds("RPT_LOT").ShouldBe(new GemId[] { 103u });
 
-        Assert.Equal((byte)0, overwriteEvents.DefineReports([new GemReportDefinition(20, [101])]));
-        Assert.Equal((byte)0, overwriteEvents.LinkEventReports([("CEID_LOT_START", ["RPT_LOT"])]));
-        Assert.Equal((byte)0, overwriteEvents.LinkEventReports([("CEID_LOT_START", [20u])]));
-        Assert.Equal<GemId>([20u], overwriteEvents.GetLinkedReportIds("CEID_LOT_START"));
+        (overwriteEvents.DefineReports([new GemReportDefinition(20, [101])])).ShouldBe((byte)0);
+        (overwriteEvents.LinkEventReports([("CEID_LOT_START", ["RPT_LOT"])])).ShouldBe((byte)0);
+        (overwriteEvents.LinkEventReports([("CEID_LOT_START", [20u])])).ShouldBe((byte)0);
+        overwriteEvents.GetLinkedReportIds("CEID_LOT_START").ShouldBe(new GemId[] { 20u });
 
         var mergeEvents = new GemEventManager(vars, new GemDialectOptions { ReportDefinitionPolicy = GemReportDefinitionPolicy.Merge });
         mergeEvents.RegisterEvent(new GemEventDefinition("CEID_LOT_START", "LotStart"));
-        Assert.Equal((byte)0, mergeEvents.DefineReports([new GemReportDefinition("RPT_LOT", [101, 102])]));
-        Assert.Equal((byte)0, mergeEvents.DefineReports([new GemReportDefinition("RPT_LOT", [102, 103])]));
-        Assert.Equal<GemId>([101u, 102u, 103u], mergeEvents.GetReportVariableIds("RPT_LOT"));
+        (mergeEvents.DefineReports([new GemReportDefinition("RPT_LOT", [101, 102])])).ShouldBe((byte)0);
+        (mergeEvents.DefineReports([new GemReportDefinition("RPT_LOT", [102, 103])])).ShouldBe((byte)0);
+        mergeEvents.GetReportVariableIds("RPT_LOT").ShouldBe(new GemId[] { 101u, 102u, 103u });
 
-        Assert.Equal((byte)0, mergeEvents.DefineReports([new GemReportDefinition(20, [101])]));
-        Assert.Equal((byte)0, mergeEvents.LinkEventReports([("CEID_LOT_START", ["RPT_LOT"])]));
-        Assert.Equal((byte)0, mergeEvents.LinkEventReports([("CEID_LOT_START", ["RPT_LOT", 20u])]));
-        Assert.Equal<GemId>(["RPT_LOT", 20u], mergeEvents.GetLinkedReportIds("CEID_LOT_START"));
+        (mergeEvents.DefineReports([new GemReportDefinition(20, [101])])).ShouldBe((byte)0);
+        (mergeEvents.LinkEventReports([("CEID_LOT_START", ["RPT_LOT"])])).ShouldBe((byte)0);
+        (mergeEvents.LinkEventReports([("CEID_LOT_START", ["RPT_LOT", 20u])])).ShouldBe((byte)0);
+        mergeEvents.GetLinkedReportIds("CEID_LOT_START").ShouldBe(new GemId[] { "RPT_LOT", 20u });
     }
 
     [Fact]
@@ -76,7 +79,7 @@ public sealed class GemDialectIntegrationTests
     {
         var vars = new GemVariableRegistry(new GemOptions { RegisterDevelopmentDefaults = false });
         vars.RegisterSvid("SVID_LOT_ID", "LotId", SecsItem.A("LOT-77"));
-        Assert.False(vars.TryGetDefinition(GemVariableRegistry.ClockSvid, out _));
+        (vars.TryGetDefinition(GemVariableRegistry.ClockSvid, out _)).ShouldBeFalse();
 
         var transport = new CapturingGemTransport();
         var noReplyEvents = new GemEventManager(vars, new GemDialectOptions { S6F11RequireReply = false });
@@ -84,18 +87,18 @@ public sealed class GemDialectIntegrationTests
         noReplyEvents.DefineReports([new GemReportDefinition("RPT_LOT", ["SVID_LOT_ID"])]);
         noReplyEvents.LinkEventReports([("CEID_LOT_START", ["RPT_LOT"])]);
 
-        Assert.True(await noReplyEvents.TriggerEventAsync("CEID_LOT_START", transport));
-        var sentNoReply = Assert.Single(transport.Sent);
-        Assert.False(sentNoReply.ReplyExpected);
-        Assert.Equal(SecsItemFormat.Ascii, sentNoReply.Body![1].Format);
-        Assert.Equal("CEID_LOT_START", sentNoReply.Body[1].GetString());
-        Assert.Equal("RPT_LOT", sentNoReply.Body[2][0][0].GetString());
-        Assert.Equal("LOT-77", sentNoReply.Body[2][0][1][0].GetString());
+        (await noReplyEvents.TriggerEventAsync("CEID_LOT_START", transport)).ShouldBeTrue();
+        var sentNoReply = transport.Sent.ShouldHaveSingleItem();
+        sentNoReply.ReplyExpected.ShouldBeFalse();
+        sentNoReply.Body![1].Format.ShouldBe(SecsItemFormat.Ascii);
+        sentNoReply.Body[1].GetString().ShouldBe("CEID_LOT_START");
+        sentNoReply.Body[2][0][0].GetString().ShouldBe("RPT_LOT");
+        sentNoReply.Body[2][0][1][0].GetString().ShouldBe("LOT-77");
 
         var withReplyEvents = new GemEventManager(vars, new GemDialectOptions { S6F11RequireReply = true });
         withReplyEvents.RegisterEvent(new GemEventDefinition("CEID_LOT_START", "LotStart"));
-        Assert.True(await withReplyEvents.TriggerEventAsync("CEID_LOT_START", transport));
-        Assert.True(transport.Sent[1].ReplyExpected);
+        (await withReplyEvents.TriggerEventAsync("CEID_LOT_START", transport)).ShouldBeTrue();
+        transport.Sent[1].ReplyExpected.ShouldBeTrue();
     }
 
     [Fact]
@@ -107,20 +110,20 @@ public sealed class GemDialectIntegrationTests
         var varHandlers = new GemVariableHandlers(vars);
 
         SecsItem s1f12 = varHandlers.HandleS1F11(SecsItem.L(SecsItem.U2(100)));
-        Assert.Equal(SecsItemFormat.U2, s1f12[0][0].Format);
-        Assert.Equal((ushort)100, s1f12[0][0].GetU2());
+        s1f12[0][0].Format.ShouldBe(SecsItemFormat.U2);
+        s1f12[0][0].GetU2().ShouldBe((ushort)100);
 
         var alarms = new GemAlarmManager(u2Options.Dialect);
         alarms.RegisterAlarm(new GemAlarmDefinition(55, "DoorOpen", Code: 1));
         SecsItem s5f1 = alarms.BuildS5F1Body(55, isSet: true);
-        Assert.Equal(SecsItemFormat.U2, s5f1[1].Format);
-        Assert.Equal((ushort)55, s5f1[1].GetU2());
+        s5f1[1].Format.ShouldBe(SecsItemFormat.U2);
+        s5f1[1].GetU2().ShouldBe((ushort)55);
 
         var limits = new GemLimitsManager(dialect: new GemDialectOptions { IdFormat = GemIdFormat.Ascii });
         limits.DefineLimit(new GemLimitDefinition("VID_PRESSURE", 1, SecsItem.F8(10.0), SecsItem.F8(1.0)));
         SecsItem s2f48 = limits.HandleS2F47(SecsItem.L(SecsItem.A("VID_PRESSURE")));
-        Assert.Equal(SecsItemFormat.Ascii, s2f48[0][0].Format);
-        Assert.Equal("VID_PRESSURE", s2f48[0][0].GetString());
+        s2f48[0][0].Format.ShouldBe(SecsItemFormat.Ascii);
+        s2f48[0][0].GetString().ShouldBe("VID_PRESSURE");
     }
 
     [Fact]
@@ -144,19 +147,19 @@ public sealed class GemDialectIntegrationTests
             connectHost: true,
             waitCommunicating: false);
 
-        Assert.Same(options, pair.Engine.Options);
-        Assert.Empty(pair.Engine.Variables.GetDefinitions());
-        Assert.Equal(0, pair.Engine.Roles.Count);
-        Assert.True(pair.Engine.Router.ValidateDeviceId);
+        pair.Engine.Options.ShouldBeSameAs(options);
+        pair.Engine.Variables.GetDefinitions().ShouldBeEmpty();
+        pair.Engine.Roles.Count.ShouldBe(0);
+        pair.Engine.Router.ValidateDeviceId.ShouldBeTrue();
 
         // Give transport a brief moment; equipment must NOT auto-initiate S1F13
         await Task.Delay(50);
-        Assert.False(pair.Engine.State.IsCommunicating);
+        pair.Engine.State.IsCommunicating.ShouldBeFalse();
 
         // Host initiates S1F13 -> Communicating
         GemEstablishCommResult est = await pair.Host.EstablishCommAsync();
-        Assert.True(est.Accepted);
-        Assert.True(pair.Engine.State.IsCommunicating);
+        est.Accepted.ShouldBeTrue();
+        pair.Engine.State.IsCommunicating.ShouldBeTrue();
 
         // Custom symbolic role binding + ASCII CEID trigger with S6F11RequireReply = false
         pair.Engine.Roles.Bind(GemSemanticRoles.E87.CarrierArrived, "CEID_CARRIER_ARRIVED");
@@ -164,10 +167,10 @@ public sealed class GemDialectIntegrationTests
         var eventTcs = new TaskCompletionSource<GemHostEventReport>(TaskCreationOptions.RunContinuationsAsynchronously);
         pair.Host.EventReportReceived += (_, e) => eventTcs.TrySetResult(e);
 
-        Assert.True(await pair.Engine.TriggerEventAsync("CEID_CARRIER_ARRIVED"));
+        (await pair.Engine.TriggerEventAsync("CEID_CARRIER_ARRIVED")).ShouldBeTrue();
         GemHostEventReport report = await eventTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(new GemId("CEID_CARRIER_ARRIVED"), report.Ceid);
-        Assert.False(report.RawMessage.Header.WBit);
+        report.Ceid.ShouldBe(new GemId("CEID_CARRIER_ARRIVED"));
+        report.RawMessage.Header.WBit.ShouldBeFalse();
 
         // StrictDeviceIdValidation sends S9F1 on mismatched SessionId over the wire
         await using var rogueHost = new GemHostSimulator(new Kable.Hsms.HsmsOptions
@@ -183,7 +186,7 @@ public sealed class GemDialectIntegrationTests
         await rogueHost.ConnectAsync();
         await rogueHost.SendRawAsync(1, 1, replyExpected: false);
         GemHostS9Error s9 = await s9Tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal((byte)1, s9.Function);
+        s9.Function.ShouldBe((byte)1);
     }
 
     [Fact]
@@ -196,7 +199,7 @@ public sealed class GemDialectIntegrationTests
         eq200.Host.S9ErrorReceived += (_, err) => s9Tcs.TrySetResult(err);
         await eq200.Host.SendRawAsync(2, 49, SecsItem.L(), replyExpected: false);
         GemHostS9Error s9 = await s9Tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal((byte)5, s9.Function);
+        s9.Function.ShouldBe((byte)5);
 
         GemOptions fab300 = GemFabProfiles.Fab300mm();
         fab300.DeviceId = 2;
@@ -207,7 +210,7 @@ public sealed class GemDialectIntegrationTests
             SecsItem.A("C1"),
             SecsItem.A("GO"),
             SecsItem.L()));
-        Assert.Equal((byte)0, s2f50!.DecodeBody()![0].GetBytes()[0]);
+        s2f50!.DecodeBody()![0].GetBytes()[0].ShouldBe((byte)0);
     }
 
     private sealed class CapturingGemTransport : IGemTransport

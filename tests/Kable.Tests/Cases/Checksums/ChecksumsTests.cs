@@ -2,8 +2,11 @@ namespace Kable.Tests.Cases.Checksums;
 
 using System;
 using Kable.Core.Checksums;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ChecksumsTests
 {
     [Fact]
@@ -14,20 +17,20 @@ public class ChecksumsTests
         ushort crc = Crc16Modbus.Compute(frame);
 
         // 52677 = 0xCDD5 (Low: 0xD5, High: 0xCD)
-        Assert.Equal(52677, crc);
+        crc.ShouldBe((ushort)52677);
 
         // Append 테스트
         Span<byte> txBuffer = stackalloc byte[frame.Length + 2];
         Crc16Modbus.Append(frame, txBuffer);
-        Assert.Equal((byte)(crc & 0xFF), txBuffer[^2]); // Low byte
-        Assert.Equal((byte)((crc >> 8) & 0xFF), txBuffer[^1]); // High byte
+        txBuffer[^2].ShouldBe((byte)(crc & 0xFF)); // Low byte
+        txBuffer[^1].ShouldBe((byte)((crc >> 8) & 0xFF)); // High byte
 
         // Validate 테스트
-        Assert.True(Crc16Modbus.Validate(txBuffer));
+        Crc16Modbus.Validate(txBuffer).ShouldBeTrue();
 
         // 데이터 오염 시 실패 테스트
         txBuffer[0] = 0xFF;
-        Assert.False(Crc16Modbus.Validate(txBuffer));
+        Crc16Modbus.Validate(txBuffer).ShouldBeFalse();
     }
 
     [Fact]
@@ -38,14 +41,14 @@ public class ChecksumsTests
         ushort crc = Crc16Ccitt.Compute(data);
 
         // XModem 0x1021 (Init: 0x0000) -> 0x31C3
-        Assert.Equal(0x31C3, crc);
+        crc.ShouldBe((ushort)0x31C3);
 
         Span<byte> frameWithCrc = stackalloc byte[data.Length + 2];
         data.CopyTo(frameWithCrc);
         frameWithCrc[^2] = (byte)(crc >> 8);   // High byte
         frameWithCrc[^1] = (byte)(crc & 0xFF); // Low byte
 
-        Assert.True(Crc16Ccitt.Validate(frameWithCrc));
+        Crc16Ccitt.Validate(frameWithCrc).ShouldBeTrue();
     }
 
     [Fact]
@@ -56,7 +59,7 @@ public class ChecksumsTests
         byte lrc = IndustrialChecksums.ComputeModbusLrc(data);
 
         // Sum = 0x05, 2의 보수 = -5 = 0xFB
-        Assert.Equal(0xFB, lrc);
+        lrc.ShouldBe((byte)0xFB);
     }
 
     [Fact]
@@ -68,7 +71,7 @@ public class ChecksumsTests
         // 0x02 ^ 0x30 = 0x32
         // 0x32 ^ 0x31 = 0x03
         // 0x03 ^ 0x03 = 0x00
-        Assert.Equal(0x00, bcc);
+        bcc.ShouldBe((byte)0x00);
     }
 
     [Fact]
@@ -78,7 +81,7 @@ public class ChecksumsTests
         byte sum = IndustrialChecksums.ComputeSum8(data);
         byte twosComp = IndustrialChecksums.ComputeTwosComplementSum8(data);
 
-        Assert.Equal(0x35, sum);
-        Assert.Equal((byte)(0x100 - 0x35), twosComp);
+        sum.ShouldBe((byte)0x35);
+        twosComp.ShouldBe((byte)(0x100 - 0x35));
     }
 }

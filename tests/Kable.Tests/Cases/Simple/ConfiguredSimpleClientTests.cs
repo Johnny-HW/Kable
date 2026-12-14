@@ -5,9 +5,12 @@ using Kable.Configuration;
 using Kable.Exceptions;
 using Kable.Simple;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class ConfiguredSimpleClientTests
 {
     [Theory]
@@ -24,8 +27,8 @@ public class ConfiguredSimpleClientTests
         var simple = useOverride ? new KableSimpleOptions { DefaultTimeout = TimeSpan.FromMilliseconds(100) } : null;
         await using var client = await KableSimple.OpenAsync(device, simple, deadline.Token);
         await using var server = await accept;
-        var error = await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.QueryAsync("STATUS").AsTask());
-        Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), error.Timeout);
-        Assert.False(client.IsConnected);
+        var error = await Should.ThrowAsync<DeviceTimeoutException>(() => client.QueryAsync("STATUS").AsTask());
+        error.Timeout.ShouldBe(TimeSpan.FromMilliseconds(expectedMs));
+        client.IsConnected.ShouldBeFalse();
     }
 }

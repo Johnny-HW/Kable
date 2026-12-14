@@ -5,8 +5,11 @@ using Kable.Codecs;
 using Kable.Engine;
 using Kable.Engine.Outbound;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class OutboundWaitLifecycleTests
 {
     [Theory]
@@ -24,16 +27,16 @@ public sealed class OutboundWaitLifecycleTests
             if (urgent) await session.SendUrgentAsync("STOP").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
             else await session.SendAsync("SEND").AsTask().WaitAsync(TimeSpan.FromSeconds(5));
             var read = await factory.Context.RemoteRead.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.False(read.Buffer.IsEmpty);
+            read.Buffer.IsEmpty.ShouldBeFalse();
             factory.Context.RemoteRead.AdvanceTo(read.Buffer.End);
         }
 
         await session.StopAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.True(queue.IsCompleted);
+        queue.IsCompleted.ShouldBeTrue();
         var waitTask = queue.WaitToReadAsync();
-        Assert.True(waitTask.IsCompletedSuccessfully);
-        Assert.False(await waitTask);
+        waitTask.IsCompletedSuccessfully.ShouldBeTrue();
+        (await waitTask).ShouldBeFalse();
     }
 
     private static OutboundQueue<string> GetOutboundQueue(KableSession<string> session)

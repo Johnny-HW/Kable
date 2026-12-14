@@ -3,10 +3,14 @@ namespace Kable.Tests.Cases;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Localization;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class CoreHardeningTests
 {
     [Fact]
@@ -39,6 +43,7 @@ public sealed class CoreHardeningTests
     [Fact]
     public async Task PcapWriter_NormalizesLocalTimestampAndDisposeIsIdempotent()
     {
+        var clock = TestClock.Create();
         using var ms = new MemoryStream();
         var writer = new PcapWriter(ms);
 
@@ -48,7 +53,7 @@ public sealed class CoreHardeningTests
         await writer.DisposeAsync();
         await writer.DisposeAsync(); // idempotent
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
-            await writer.WritePacketAsync(new byte[] { 5 }, DateTime.UtcNow));
+        await Should.ThrowAsync<ObjectDisposedException>(async () =>
+            await writer.WritePacketAsync(new byte[] { 5 }, clock.GetUtcNow().UtcDateTime));
     }
 }

@@ -2,9 +2,12 @@ namespace Kable.Xgt.Tests.Protocol;
 
 using System;
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Xgt.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class XgtInstructionBuilderTests
 {
     [Theory]
@@ -15,7 +18,7 @@ public sealed class XgtInstructionBuilderTests
     [InlineData("%MB0", 'M', XgtDataType.Byte, 0, "%MB0", "%MB0")]
     [InlineData("%dd5", 'D', XgtDataType.DWord, 5, "%DD5", "%DB20")]
     [InlineData("%mw10.3", 'M', XgtDataType.Bit, 163, "%MX163", "%MB20")]
-    public void XgtVariable_ParsesAndFormatsDeviceStrings(
+    public void XgtVariable_ValidInput_ParsesAndFormatsDeviceStrings(
         string input,
         char expectedArea,
         XgtDataType expectedType,
@@ -25,11 +28,11 @@ public sealed class XgtInstructionBuilderTests
     {
         var parsed = XgtVariable.Parse(input);
 
-        Assert.Equal(expectedArea, parsed.Area);
-        Assert.Equal(expectedType, parsed.DataType);
-        Assert.Equal(expectedAddress, parsed.Address);
-        Assert.Equal(expectedNormalized, parsed.ToVariableString());
-        Assert.Equal(expectedByteDevice, parsed.ToByteDeviceString());
+        parsed.Area.ShouldBe(expectedArea);
+        parsed.DataType.ShouldBe(expectedType);
+        parsed.Address.ShouldBe(expectedAddress);
+        parsed.ToVariableString().ShouldBe(expectedNormalized);
+        parsed.ToByteDeviceString().ShouldBe(expectedByteDevice);
     }
 
     [Theory]
@@ -42,7 +45,7 @@ public sealed class XgtInstructionBuilderTests
     [InlineData("%MW10.16")]
     public void XgtVariable_InvalidInput_ThrowsArgumentException(string invalid)
     {
-        Assert.ThrowsAny<ArgumentException>(() => XgtVariable.Parse(invalid));
+        Should.Throw<ArgumentException>(() => XgtVariable.Parse(invalid));
     }
 
     [Fact]
@@ -54,9 +57,9 @@ public sealed class XgtInstructionBuilderTests
         BinaryPrimitives.WriteUInt16LittleEndian(errorResponse.AsSpan(6, 2), 0xFFFF);
         BinaryPrimitives.WriteUInt16LittleEndian(errorResponse.AsSpan(8, 2), 0x0011);
 
-        var ex = Assert.Throws<XgtException>(() => XgtInstructionBuilder.ParseSingleReadResponse(errorResponse));
-        Assert.Equal((ushort)0xFFFF, ex.ErrorStatus);
-        Assert.Equal((ushort)0x0011, ex.ErrorCode);
+        var ex = Should.Throw<XgtException>(() => XgtInstructionBuilder.ParseSingleReadResponse(errorResponse));
+        ex.ErrorStatus.ShouldBe((ushort)0xFFFF);
+        ex.ErrorCode.ShouldBe((ushort)0x0011);
     }
 
     [Fact]
@@ -68,8 +71,8 @@ public sealed class XgtInstructionBuilderTests
         BinaryPrimitives.WriteUInt16LittleEndian(errorResponse.AsSpan(6, 2), 0xFFFF);
         errorResponse[8] = 0x24;
 
-        var ex = Assert.Throws<XgtException>(() => XgtInstructionBuilder.ParseWriteResponse(errorResponse));
-        Assert.Equal((ushort)0xFFFF, ex.ErrorStatus);
-        Assert.Equal((ushort)0x0024, ex.ErrorCode);
+        var ex = Should.Throw<XgtException>(() => XgtInstructionBuilder.ParseWriteResponse(errorResponse));
+        ex.ErrorStatus.ShouldBe((ushort)0xFFFF);
+        ex.ErrorCode.ShouldBe((ushort)0x0024);
     }
 }

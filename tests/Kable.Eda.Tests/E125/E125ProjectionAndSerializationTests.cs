@@ -2,15 +2,19 @@ namespace Kable.Eda.Tests.E125;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Eda.E125;
 using Kable.Eda.Tests.TestHelpers;
 using Kable.Gem;
 using Kable.Gem.Modeling;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E125ProjectionAndSerializationTests
 {
     [Theory]
@@ -24,18 +28,18 @@ public sealed class E125ProjectionAndSerializationTests
             ? E125ModelSerializer.FromXml(E125ModelSerializer.ToXml(original))
             : E125ModelSerializer.FromJson(E125ModelSerializer.ToJson(original));
 
-        Assert.Equal(original.EquipmentId, roundTripped.EquipmentId);
-        Assert.Equal(original.ModelName, roundTripped.ModelName);
-        Assert.Equal(original.SoftwareRevision, roundTripped.SoftwareRevision);
-        Assert.Equal(original.SchemaVersion, roundTripped.SchemaVersion);
-        Assert.Equal(original.RootNode.Parameters, roundTripped.RootNode.Parameters);
-        Assert.Equal(original.RootNode.Exceptions, roundTripped.RootNode.Exceptions);
-        Assert.Equal(original.RootNode.Events.Count, roundTripped.RootNode.Events.Count);
-        Assert.Equal(original.RootNode.Events[0].ParameterIds, roundTripped.RootNode.Events[0].ParameterIds);
-        Assert.Equal(2, roundTripped.RootNode.Children.Count);
-        Assert.Equal("LoadPort", roundTripped.RootNode.Children[0].TypeName);
-        Assert.Equal("ProcessModule", roundTripped.RootNode.Children[1].TypeName);
-        Assert.Equal("25", roundTripped.RootNode.Children[0].Attributes["Capacity"]);
+        roundTripped.EquipmentId.ShouldBe(original.EquipmentId);
+        roundTripped.ModelName.ShouldBe(original.ModelName);
+        roundTripped.SoftwareRevision.ShouldBe(original.SoftwareRevision);
+        roundTripped.SchemaVersion.ShouldBe(original.SchemaVersion);
+        roundTripped.RootNode.Parameters.ShouldBe(original.RootNode.Parameters);
+        roundTripped.RootNode.Exceptions.ShouldBe(original.RootNode.Exceptions);
+        roundTripped.RootNode.Events.Count.ShouldBe(original.RootNode.Events.Count);
+        roundTripped.RootNode.Events[0].ParameterIds.ShouldBe(original.RootNode.Events[0].ParameterIds);
+        roundTripped.RootNode.Children.Count.ShouldBe(2);
+        roundTripped.RootNode.Children[0].TypeName.ShouldBe("LoadPort");
+        roundTripped.RootNode.Children[1].TypeName.ShouldBe("ProcessModule");
+        roundTripped.RootNode.Children[0].Attributes["Capacity"].ShouldBe("25");
     }
 
     [Theory]
@@ -49,8 +53,8 @@ public sealed class E125ProjectionAndSerializationTests
         "<ModuleNode NodeId=\"R\" Name=\"R\" TypeName=\"Equipment\" /></EquipmentModel>")]
     public void FromXml_InvalidOrDtdXml_ThrowsFormatOrArgumentException(string payload)
     {
-        Exception ex = Record.Exception(() => E125ModelSerializer.FromXml(payload));
-        Assert.True(ex is FormatException or ArgumentException, $"Unexpected exception type: {ex?.GetType().Name}");
+        Exception ex = Should.Throw<Exception>(() => E125ModelSerializer.FromXml(payload));
+        (ex is FormatException or ArgumentException).ShouldBeTrue($"Unexpected exception type: {ex.GetType().Name}");
     }
 
     [Theory]
@@ -64,29 +68,29 @@ public sealed class E125ProjectionAndSerializationTests
 
         E125EquipmentModel model = E125GemModelProjector.Project(doc, equipmentId);
 
-        Assert.Equal(equipmentId, model.EquipmentId);
-        Assert.Equal(profile.ToString(), model.RootNode.Attributes["GemProfile"]);
+        model.EquipmentId.ShouldBe(equipmentId);
+        model.RootNode.Attributes["GemProfile"].ShouldBe(profile.ToString());
 
-        E125ParameterDefinition sv = Assert.Single(model.RootNode.Parameters, p => p.Id == "3101");
-        Assert.Equal(E125ParameterKind.StatusVariable, sv.Kind);
-        Assert.Equal("LoadPortState", sv.Name);
-        Assert.Equal("0", sv.DefaultValue);
+        E125ParameterDefinition sv = model.RootNode.Parameters.Where(p => p.Id == "3101").ShouldHaveSingleItem();
+        sv.Kind.ShouldBe(E125ParameterKind.StatusVariable);
+        sv.Name.ShouldBe("LoadPortState");
+        sv.DefaultValue.ShouldBe("0");
 
-        E125ParameterDefinition dv = Assert.Single(model.RootNode.Parameters, p => p.Id == "3102");
-        Assert.Equal(E125ParameterKind.DataVariable, dv.Kind);
-        Assert.Equal("mm", dv.Units);
+        E125ParameterDefinition dv = model.RootNode.Parameters.Where(p => p.Id == "3102").ShouldHaveSingleItem();
+        dv.Kind.ShouldBe(E125ParameterKind.DataVariable);
+        dv.Units.ShouldBe("mm");
 
-        E125ParameterDefinition ec = Assert.Single(model.RootNode.Parameters, p => p.Id == "4001");
-        Assert.Equal(E125ParameterKind.EquipmentConstant, ec.Kind);
-        Assert.Equal("10", ec.MinValue);
-        Assert.Equal("500", ec.MaxValue);
+        E125ParameterDefinition ec = model.RootNode.Parameters.Where(p => p.Id == "4001").ShouldHaveSingleItem();
+        ec.Kind.ShouldBe(E125ParameterKind.EquipmentConstant);
+        ec.MinValue.ShouldBe("10");
+        ec.MaxValue.ShouldBe("500");
 
-        E125EventDefinition ev = Assert.Single(model.RootNode.Events, e => e.Id == "5101");
-        Assert.Equal(["3101", "3102"], ev.ParameterIds);
+        E125EventDefinition ev = model.RootNode.Events.Where(e => e.Id == "5101").ShouldHaveSingleItem();
+        ev.ParameterIds.ShouldBe(["3101", "3102"]);
 
-        E125ExceptionDefinition ex = Assert.Single(model.RootNode.Exceptions, a => a.Id == "9001");
-        Assert.Equal(2, ex.SeverityCode);
-        Assert.Equal("5101", ex.SetEventId);
+        E125ExceptionDefinition ex = model.RootNode.Exceptions.Where(a => a.Id == "9001").ShouldHaveSingleItem();
+        ex.SeverityCode.ShouldBe(2);
+        ex.SetEventId.ShouldBe("5101");
     }
 
     [Fact]
@@ -99,10 +103,10 @@ public sealed class E125ProjectionAndSerializationTests
 
         E125EquipmentModel model = E125GemModelProjector.Project(engine, doc, "LIVE-EQ-10");
 
-        Assert.Equal("LIVE-EQ-10", model.EquipmentId);
-        Assert.Contains(model.RootNode.Parameters, p => p.Id == "3101" && p.Name == "LoadPortState");
-        Assert.Contains(model.RootNode.Events, e => e.Id == "5101" && e.ParameterIds.Count == 2);
-        Assert.Contains(model.RootNode.Exceptions, x => x.Id == "9001" && x.Message == "VacuumFault");
+        model.EquipmentId.ShouldBe("LIVE-EQ-10");
+        model.RootNode.Parameters.ShouldContain(p => p.Id == "3101" && p.Name == "LoadPortState");
+        model.RootNode.Events.ShouldContain(e => e.Id == "5101" && e.ParameterIds.Count == 2);
+        model.RootNode.Exceptions.ShouldContain(x => x.Id == "9001" && x.Message == "VacuumFault");
     }
 
     private static GemModelDocument CreateSampleDocument() => new()

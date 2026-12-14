@@ -5,13 +5,15 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Extensions;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class TransportAndBuilderTests
 {
     [Fact]
@@ -46,8 +48,8 @@ public class TransportAndBuilderTests
 
             var response = await session.RequestAsync<string>("PING", TimeSpan.FromSeconds(3), cts.Token);
 
-            response.Should().Be("ECHO_PING");
-            session.IsConnected.Should().BeTrue();
+            response.ShouldBe("ECHO_PING");
+            session.IsConnected.ShouldBeTrue();
         }
         finally
         {
@@ -68,11 +70,11 @@ public class TransportAndBuilderTests
         var builder = new KableClientBuilder<string>();
 
         Action act1 = () => builder.Build();
-        act1.Should().Throw<InvalidOperationException>()
-            .WithMessage("*ConnectionFactory must be configured*");
+        var ex1 = Should.Throw<InvalidOperationException>(act1);
+        ex1.Message.ShouldContain("ConnectionFactory must be configured");
 
         Action act2 = () => builder.UseTcp("127.0.0.1", 9000).Build();
-        act2.Should().Throw<InvalidOperationException>()
-            .WithMessage("*ProtocolCodec must be configured*");
+        var ex2 = Should.Throw<InvalidOperationException>(act2);
+        ex2.Message.ShouldContain("ProtocolCodec must be configured");
     }
 }

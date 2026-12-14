@@ -3,10 +3,13 @@ namespace Kable.Modbus.Tests;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Modbus.Codecs;
 using Kable.Modbus.Messages;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ModbusEndianAndAllocationTests
 {
     [Fact]
@@ -23,9 +26,9 @@ public class ModbusEndianAndAllocationTests
         var seq = new ReadOnlySequence<byte>(raw);
         bool decoded = codec.TryDecode(ref seq, out var msg);
 
-        Assert.False(decoded);
-        Assert.Null(msg);
-        Assert.Equal(309, seq.Length); // 1 byte dropped for resync
+        decoded.ShouldBeFalse();
+        msg.ShouldBeNull();
+        seq.Length.ShouldBe(309); // 1 byte dropped for resync
     }
 
     [Fact]
@@ -45,15 +48,16 @@ public class ModbusEndianAndAllocationTests
         var seq = new ReadOnlySequence<byte>(raw);
         bool decoded = codec.TryDecode(ref seq, out var msg);
 
-        Assert.True(decoded);
-        Assert.Equal(0x1234, msg.TransactionId);
-        Assert.Equal(1, msg.UnitId);
-        Assert.Equal(3, msg.FunctionCode);
+        decoded.ShouldBeTrue();
+        msg.ShouldNotBeNull();
+        msg.TransactionId.ShouldBe((ushort)0x1234);
+        msg.UnitId.ShouldBe((byte)1);
+        msg.FunctionCode.ShouldBe((byte)3);
 
         // Verify payload endianness
         ushort val1 = BinaryPrimitives.ReadUInt16BigEndian(msg.Payload.Span.Slice(0, 2));
         ushort val2 = BinaryPrimitives.ReadUInt16BigEndian(msg.Payload.Span.Slice(2, 2));
-        Assert.Equal(0xAABB, val1);
-        Assert.Equal(0xCCDD, val2);
+        val1.ShouldBe((ushort)0xAABB);
+        val2.ShouldBe((ushort)0xCCDD);
     }
 }

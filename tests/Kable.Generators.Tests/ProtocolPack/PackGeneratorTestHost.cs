@@ -3,11 +3,11 @@ namespace Kable.Generators.Tests.ProtocolPack;
 using System.Collections.Immutable;
 using System.IO;
 using System.Reflection;
-using FluentAssertions;
 using Kable.Configuration;
 using Kable.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 
 internal static class PackGeneratorTestHost
 {
@@ -70,7 +70,7 @@ internal static class PackGeneratorTestHost
 
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);
-        emitted.Success.Should().BeTrue(
+        emitted.Success.ShouldBeTrue(
             string.Join(Environment.NewLine, emitted.Diagnostics.Select(d => d.ToString())));
 
         return Assembly.Load(stream.ToArray());

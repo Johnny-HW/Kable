@@ -5,12 +5,15 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Engine.Lifecycle;
 using Kable.Exceptions;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ManagedSessionLifecycleTests
 {
     [Fact]
@@ -19,38 +22,38 @@ public sealed class ManagedSessionLifecycleTests
         var session = new FakeLifecycleSession();
         await using var lifecycle = new ManagedSessionLifecycle<string>(session);
 
-        Assert.False(lifecycle.IsConnected);
-        Assert.Same(session, lifecycle.CurrentSession);
+        lifecycle.IsConnected.ShouldBeFalse();
+        lifecycle.CurrentSession.ShouldBeSameAs(session);
 
         bool connectedHookRan = false;
         await lifecycle.ConnectAsync((s, _) =>
         {
             connectedHookRan = true;
-            Assert.Same(session, s);
+            s.ShouldBeSameAs(session);
             return Task.CompletedTask;
         });
 
-        Assert.True(connectedHookRan);
-        Assert.True(lifecycle.IsConnected);
-        Assert.Equal(1, session.StartCount);
-        Assert.Same(session, lifecycle.RequireSession("not connected"));
+        connectedHookRan.ShouldBeTrue();
+        lifecycle.IsConnected.ShouldBeTrue();
+        session.StartCount.ShouldBe(1);
+        lifecycle.RequireSession("not connected").ShouldBeSameAs(session);
 
         bool disconnectingHookRan = false;
         await lifecycle.DisconnectAsync((s, _) =>
         {
             disconnectingHookRan = true;
-            Assert.Same(session, s);
+            s.ShouldBeSameAs(session);
             return Task.CompletedTask;
         });
 
-        Assert.True(disconnectingHookRan);
-        Assert.False(lifecycle.IsConnected);
-        Assert.Equal(1, session.StopCount);
-        Assert.Equal(0, session.DisposeCount);
+        disconnectingHookRan.ShouldBeTrue();
+        lifecycle.IsConnected.ShouldBeFalse();
+        session.StopCount.ShouldBe(1);
+        session.DisposeCount.ShouldBe(0);
 
         await lifecycle.DisposeAsync();
-        Assert.Equal(1, session.DisposeCount);
-        Assert.Null(lifecycle.CurrentSession);
+        session.DisposeCount.ShouldBe(1);
+        lifecycle.CurrentSession.ShouldBeNull();
     }
 
     [Fact]
@@ -64,25 +67,25 @@ public sealed class ManagedSessionLifecycleTests
             return s;
         });
 
-        Assert.False(lifecycle.IsConnected);
-        Assert.Null(lifecycle.CurrentSession);
-        Assert.Throws<DeviceDisconnectedException>(() => lifecycle.RequireSession("Call ConnectAsync first."));
+        lifecycle.IsConnected.ShouldBeFalse();
+        lifecycle.CurrentSession.ShouldBeNull();
+        Should.Throw<DeviceDisconnectedException>(() => lifecycle.RequireSession("Call ConnectAsync first."));
 
         await lifecycle.ConnectAsync();
-        Assert.Single(created);
-        Assert.True(lifecycle.IsConnected);
-        Assert.Same(created[0], lifecycle.RequireSession("Call ConnectAsync first."));
+        created.ShouldHaveSingleItem();
+        lifecycle.IsConnected.ShouldBeTrue();
+        lifecycle.RequireSession("Call ConnectAsync first.").ShouldBeSameAs(created[0]);
 
         await lifecycle.DisconnectAsync();
-        Assert.False(lifecycle.IsConnected);
-        Assert.Null(lifecycle.CurrentSession);
-        Assert.Equal(1, created[0].StopCount);
-        Assert.Equal(1, created[0].DisposeCount);
+        lifecycle.IsConnected.ShouldBeFalse();
+        lifecycle.CurrentSession.ShouldBeNull();
+        created[0].StopCount.ShouldBe(1);
+        created[0].DisposeCount.ShouldBe(1);
 
         await lifecycle.ConnectAsync();
-        Assert.Equal(2, created.Count);
-        Assert.True(lifecycle.IsConnected);
-        Assert.Same(created[1], lifecycle.CurrentSession);
+        created.Count.ShouldBe(2);
+        lifecycle.IsConnected.ShouldBeTrue();
+        lifecycle.CurrentSession.ShouldBeSameAs(created[1]);
     }
 
     [Fact]
@@ -93,7 +96,7 @@ public sealed class ManagedSessionLifecycleTests
 
         await using var lifecycle = new ManagedSessionLifecycle<string>(() => session);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => lifecycle.ConnectAsync(
+        await Should.ThrowAsync<InvalidOperationException>(() => lifecycle.ConnectAsync(
             onConnectedAsync: (_, _) => throw new InvalidOperationException("handshake failed"),
             onConnectFailedAsync: () =>
             {
@@ -101,11 +104,11 @@ public sealed class ManagedSessionLifecycleTests
                 return Task.CompletedTask;
             }));
 
-        Assert.True(failedHookRan);
-        Assert.False(lifecycle.IsConnected);
-        Assert.Null(lifecycle.CurrentSession);
-        Assert.Equal(1, session.StopCount);
-        Assert.Equal(1, session.DisposeCount);
+        failedHookRan.ShouldBeTrue();
+        lifecycle.IsConnected.ShouldBeFalse();
+        lifecycle.CurrentSession.ShouldBeNull();
+        session.StopCount.ShouldBe(1);
+        session.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -125,17 +128,17 @@ public sealed class ManagedSessionLifecycleTests
         await startEntered.Task;
 
         var disposeTask = lifecycle.DisposeAsync().AsTask();
-        await Task.Delay(40);
+        await Task.Yield();
 
-        Assert.False(disposeTask.IsCompleted);
-        Assert.Equal(0, session.DisposeCount);
+        disposeTask.IsCompleted.ShouldBeFalse();
+        session.DisposeCount.ShouldBe(0);
 
         releaseStart.TrySetResult();
         await connectTask;
         await disposeTask;
 
-        Assert.Equal(1, session.StopCount);
-        Assert.Equal(1, session.DisposeCount);
+        session.StopCount.ShouldBe(1);
+        session.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -155,13 +158,13 @@ public sealed class ManagedSessionLifecycleTests
         await stopEntered.Task;
 
         var dispose2 = lifecycle.DisposeAsync().AsTask();
-        await Task.Delay(40);
-        Assert.False(dispose2.IsCompleted);
+        await Task.Yield();
+        dispose2.IsCompleted.ShouldBeFalse();
 
         releaseStop.TrySetResult();
         await Task.WhenAll(dispose1, dispose2);
 
-        Assert.Equal(1, session.DisposeCount);
+        session.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -184,18 +187,18 @@ public sealed class ManagedSessionLifecycleTests
 
         var queuedConnect = lifecycle.ConnectAsync();
         var queuedDisconnect = lifecycle.DisconnectAsync();
-        await Task.Delay(30);
+        await Task.Yield();
 
         var disposeTask = lifecycle.DisposeAsync().AsTask();
         releaseStop.TrySetResult();
 
         await initialDisconnect;
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => queuedConnect);
+        await Should.ThrowAsync<ObjectDisposedException>(() => queuedConnect);
         await queuedDisconnect;
         await disposeTask;
 
-        Assert.Equal(1, session.DisposeCount);
-        Assert.Throws<ObjectDisposedException>(() => lifecycle.RequireSession("disposed"));
+        session.DisposeCount.ShouldBe(1);
+        Should.Throw<ObjectDisposedException>(() => lifecycle.RequireSession("disposed"));
     }
 
     [Fact]
@@ -221,7 +224,7 @@ public sealed class ManagedSessionLifecycleTests
 
             gate.TrySetResult();
             await Task.WhenAll(t1, t2);
-            Assert.Equal(1, session.DisposeCount);
+            session.DisposeCount.ShouldBe(1);
         }
     }
 

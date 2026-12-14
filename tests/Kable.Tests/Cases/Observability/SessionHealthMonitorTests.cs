@@ -1,11 +1,13 @@
 using System;
-using FluentAssertions;
 using Kable.Alarms;
 using Kable.Observability;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Observability;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionHealthMonitorTests
 {
     [Fact]
@@ -18,9 +20,9 @@ public sealed class SessionHealthMonitorTests
         for (int i = 0; i < 5; i++) monitor.RecordRtt(10.0);
 
         var snap1 = monitor.GetSnapshot();
-        snap1.AverageRttMs.Should().Be(10.0);
-        snap1.JitterMs.Should().Be(0.0);
-        snap1.HealthScore.Should().Be(100);
+        snap1.AverageRttMs.ShouldBe(10.0);
+        snap1.JitterMs.ShouldBe(0.0);
+        snap1.HealthScore.ShouldBe(100);
 
         // Inject jitter: 10, 50, 10, 50
         monitor.RecordRtt(50.0);
@@ -28,12 +30,12 @@ public sealed class SessionHealthMonitorTests
         monitor.RecordRtt(60.0);
 
         var snap2 = monitor.GetSnapshot();
-        snap2.JitterMs.Should().BeGreaterThan(15.0);
+        snap2.JitterMs.ShouldBeGreaterThan(15.0);
 
         // Trigger timeout
         monitor.RecordTimeout();
         var snap3 = monitor.GetSnapshot();
-        snap3.TimeoutCount.Should().Be(1);
-        snap3.PacketLossRate.Should().BeGreaterThan(0);
+        snap3.TimeoutCount.ShouldBe(1);
+        snap3.PacketLossRate.ShouldBeGreaterThan(0);
     }
 }

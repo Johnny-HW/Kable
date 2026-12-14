@@ -3,32 +3,35 @@ namespace Kable.Tests.Channels;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Channels;
 using Kable.Exceptions;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusChannelFailureTests
 {
     private static readonly byte[] Request = [1, 5, 0, 1, 255, 0];
 
     [Fact]
-    public async Task TimeoutAfterSend_ClosesConnection()
+    public async Task SendAndReceiveFrameAsync_TimeoutAfterSend_ClosesConnection()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
-        var ex = await Assert.ThrowsAsync<DeviceTimeoutException>(() =>
+        var ex = await Should.ThrowAsync<DeviceTimeoutException>(() =>
             channel.SendAndReceiveFrameAsync(Request, TimeSpan.FromMilliseconds(50)).AsTask());
-        Assert.Equal("Modbus:ModbusDevice", ex.Command);
-        Assert.Equal(Kable.Localization.KableErrorCode.DeviceTimeout, ((IKableError)ex).ErrorCode);
-        Assert.False(channel.IsOpen);
-        Assert.True(factory.Context.IsDisposed);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        ex.Command.ShouldBe("Modbus:ModbusDevice");
+        ((IKableError)ex).ErrorCode.ShouldBe(Kable.Localization.KableErrorCode.DeviceTimeout);
+        channel.IsOpen.ShouldBeFalse();
+        factory.Context.IsDisposed.ShouldBeTrue();
+        await Should.ThrowAsync<InvalidOperationException>(() =>
             channel.SendAndReceiveFrameAsync(Request, TimeSpan.FromSeconds(1)).AsTask());
     }
 
     [Fact]
-    public async Task CancellationAfterSend_ClosesConnection()
+    public async Task SendAndReceiveFrameAsync_CancellationAfterSend_ClosesConnection()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
@@ -38,25 +41,27 @@ public sealed class ModbusChannelFailureTests
         var sent = await factory.Context.TestOutputReader.ReadAsync();
         factory.Context.TestOutputReader.AdvanceTo(sent.Buffer.End);
         cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
-        Assert.False(channel.IsOpen);
+        var ex = await Record.ExceptionAsync(() => pending);
+        ex.ShouldBeAssignableTo<OperationCanceledException>();
+        channel.IsOpen.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task CancellationAndInvalidTimeoutBeforeSend_PreserveConnection()
+    public async Task SendAndReceiveFrameAsync_CancellationAndInvalidTimeoutBeforeSend_PreserveConnection()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
         await channel.OpenAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => channel.SendAndReceiveFrameAsync(
+        var cancelEx = await Record.ExceptionAsync(() => channel.SendAndReceiveFrameAsync(
             Request, TimeSpan.FromSeconds(1), new CancellationToken(true)).AsTask());
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => channel.SendAndReceiveFrameAsync(
+        cancelEx.ShouldBeAssignableTo<OperationCanceledException>();
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => channel.SendAndReceiveFrameAsync(
             Request, TimeSpan.FromMilliseconds(-2)).AsTask());
-        Assert.True(channel.IsOpen);
+        channel.IsOpen.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task LockWaitTimeout_PreservesActiveRequest()
+    public async Task SendAndReceiveFrameAsync_LockWaitTimeout_PreservesActiveRequest()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
@@ -68,12 +73,13 @@ public sealed class ModbusChannelFailureTests
         try
         {
             var waiting = channel.SendAndReceiveFrameAsync(Request, TimeSpan.FromMilliseconds(50)).AsTask();
-            await Assert.ThrowsAsync<DeviceTimeoutException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(2)));
-            Assert.True(waiting.IsCompleted);
-            Assert.True(channel.IsOpen);
+            await Should.ThrowAsync<DeviceTimeoutException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(2)));
+            waiting.IsCompleted.ShouldBeTrue();
+            channel.IsOpen.ShouldBeTrue();
         }
         finally { cts.Cancel(); }
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        var firstEx = await Record.ExceptionAsync(() => first);
+        firstEx.ShouldBeAssignableTo<OperationCanceledException>();
     }
 
     [Fact]
@@ -82,18 +88,18 @@ public sealed class ModbusChannelFailureTests
         var factory = new MockTestConnectionFactory();
         var channel = new KableModbusDeviceChannel(factory);
         await Task.WhenAll(channel.OpenAsync(), channel.OpenAsync());
-        Assert.Equal(1, factory.ConnectCount);
+        factory.ConnectCount.ShouldBe(1);
         var pending = channel.SendAndReceiveFrameAsync(Request, Timeout.InfiniteTimeSpan).AsTask();
         var sent = await factory.Context.TestOutputReader.ReadAsync();
         factory.Context.TestOutputReader.AdvanceTo(sent.Buffer.End);
         await channel.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pending);
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => pending);
         await Task.WhenAll(channel.DisposeAsync().AsTask(), channel.DisposeAsync().AsTask());
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => channel.OpenAsync());
+        await Should.ThrowAsync<ObjectDisposedException>(() => channel.OpenAsync());
     }
 
     [Fact]
-    public async Task InputCompletion_IsPhysicalDisconnect()
+    public async Task SendAndReceiveFrameAsync_InputCompletion_IsPhysicalDisconnect()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory);
@@ -102,7 +108,7 @@ public sealed class ModbusChannelFailureTests
         var sent = await factory.Context.TestOutputReader.ReadAsync();
         factory.Context.TestOutputReader.AdvanceTo(sent.Buffer.End);
         await factory.Context.TestInputWriter.CompleteAsync();
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => pending);
-        Assert.False(channel.IsOpen);
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => pending);
+        channel.IsOpen.ShouldBeFalse();
     }
 }

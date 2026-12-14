@@ -2,103 +2,62 @@ namespace Kable.Tests.Cases.Configuration;
 
 using System;
 using System.IO.Ports;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Configuration;
 using Kable.Extensions;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class KableDeviceOptionsTests
 {
-    [Fact]
-    public void UseOptions_Tcp_BuildsSessionSuccessfully()
+    [Theory]
+    [InlineData("Tcp", "ALIGNER_01")]
+    [InlineData("Serial", "ROBOT_01")]
+    [InlineData("NamedPipe", "IPC_01")]
+    [InlineData("Simulator", "SIM_01")]
+    public void UseOptions_WithSupportedTransport_BuildsSessionSuccessfully(string transport, string deviceId)
     {
         var options = new KableDeviceOptions
         {
-            DeviceId = "ALIGNER_01",
-            Transport = "Tcp",
+            DeviceId = deviceId,
+            Transport = transport,
             Host = "192.168.1.50",
             Port = 8080,
-            TimeoutMs = 5000
-        };
-
-        var session = new KableClientBuilder<string>()
-            .UseOptions(options)
-            .UseCodec(new AsciiLineCodec())
-            .Build();
-
-        Assert.NotNull(session);
-    }
-
-    [Fact]
-    public void UseOptions_Serial_BuildsSessionSuccessfully()
-    {
-        var options = new KableDeviceOptions
-        {
-            DeviceId = "ROBOT_01",
-            Transport = "Serial",
+            TimeoutMs = 5000,
             PortName = "COM4",
             BaudRate = 115200,
             Parity = "Even",
             DataBits = 7,
-            StopBits = "Two"
-        };
-
-        Assert.Equal(Parity.Even, options.GetParity());
-        Assert.Equal(StopBits.Two, options.GetStopBits());
-
-        var session = new KableClientBuilder<string>()
-            .WithOptions(options)
-            .UseCodec(new AsciiLineCodec())
-            .Build();
-
-        Assert.NotNull(session);
-    }
-
-    [Fact]
-    public void UseOptions_NamedPipe_BuildsSessionSuccessfully()
-    {
-        var options = new KableDeviceOptions
-        {
-            DeviceId = "IPC_01",
-            Transport = "NamedPipe",
+            StopBits = "Two",
             PipeName = "test_efem_pipe"
         };
 
-        var session = new KableClientBuilder<string>()
-            .UseOptions(options)
-            .UseCodec(new AsciiLineCodec())
-            .Build();
-
-        Assert.NotNull(session);
-    }
-
-    [Fact]
-    public void UseOptions_Simulator_BuildsSessionSuccessfully()
-    {
-        var options = new KableDeviceOptions
+        if (transport == "Serial")
         {
-            DeviceId = "SIM_01",
-            Transport = "Simulator"
-        };
+            options.GetParity().ShouldBe(Parity.Even);
+            options.GetStopBits().ShouldBe(StopBits.Two);
+        }
 
         var session = new KableClientBuilder<string>()
             .UseOptions(options)
             .UseCodec(new AsciiLineCodec())
             .Build();
 
-        Assert.NotNull(session);
+        session.ShouldNotBeNull();
     }
 
     [Fact]
-    public void UseOptions_InvalidTransport_ThrowsNotSupportedException()
+    public void UseOptions_WithInvalidTransport_ThrowsNotSupportedException()
     {
         var options = new KableDeviceOptions
         {
             Transport = "UnknownTransport"
         };
 
-        Assert.Throws<NotSupportedException>(() =>
+        Should.Throw<NotSupportedException>(() =>
         {
             new KableClientBuilder<string>()
                 .UseOptions(options)
@@ -124,7 +83,7 @@ public class KableDeviceOptionsTests
         await using var sp = services.BuildServiceProvider();
         var session = sp.GetService<Kable.Engine.IDeviceSession<string>>();
 
-        Assert.NotNull(session);
+        session.ShouldNotBeNull();
     }
 
     [Theory]
@@ -138,7 +97,7 @@ public class KableDeviceOptionsTests
     [InlineData("   ")]
     public void TransportKindParser_NumericOrUndefinedInputs_ReturnUnknown(string input)
     {
-        Assert.Equal(KableTransportKind.Unknown, KableTransportKindParser.Parse(input));
+        KableTransportKindParser.Parse(input).ShouldBe(KableTransportKind.Unknown);
     }
 
     [Theory]
@@ -149,15 +108,15 @@ public class KableDeviceOptionsTests
     [InlineData("mock", KableTransportKind.Simulator)]
     public void TransportKindParser_KnownAliases_MapToExpectedKind(string input, KableTransportKind expected)
     {
-        Assert.Equal(expected, KableTransportKindParser.Parse(input));
+        KableTransportKindParser.Parse(input).ShouldBe(expected);
     }
 
     [Fact]
-    public void PublicOptionRecords_RemainInheritableForMinorCompatibility()
+    public void PublicOptionRecords_RemainInheritable_ForMinorCompatibility()
     {
-        Assert.False(typeof(KableDeviceOptions).IsSealed);
-        Assert.False(typeof(Kable.Core.Security.ConcurrencyOptions).IsSealed);
-        Assert.False(typeof(Kable.Core.Security.LaunchGuardOptions).IsSealed);
-        Assert.False(typeof(Kable.Core.Security.SecurityTransportOptions).IsSealed);
+        typeof(KableDeviceOptions).IsSealed.ShouldBeFalse();
+        typeof(Kable.Core.Security.ConcurrencyOptions).IsSealed.ShouldBeFalse();
+        typeof(Kable.Core.Security.LaunchGuardOptions).IsSealed.ShouldBeFalse();
+        typeof(Kable.Core.Security.SecurityTransportOptions).IsSealed.ShouldBeFalse();
     }
 }

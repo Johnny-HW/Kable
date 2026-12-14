@@ -1,9 +1,8 @@
 namespace Kable.Tests.Infrastructure;
 
+using Shouldly;
 using System;
 using System.Diagnostics;
-using FluentAssertions;
-
 public static class AllocationAssert
 {
     /// <summary>
@@ -29,6 +28,6 @@ public static class AllocationAssert
         long endBytes = GC.GetAllocatedBytesForCurrentThread();
         long allocated = endBytes - startBytes;
 
-        allocated.Should().Be(0, $"Expected 0 bytes allocated across {iterations} iterations, but found {allocated} bytes.");
+        allocated.ShouldBe(0, $"Expected 0 bytes allocated across {iterations} iterations, but found {allocated} bytes.");
     }
 }

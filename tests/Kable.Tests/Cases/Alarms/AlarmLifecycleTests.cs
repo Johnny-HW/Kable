@@ -3,10 +3,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using Kable.Alarms;
 using Kable.Localization;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Alarms;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class AlarmLifecycleTests
 {
     [Fact]
@@ -20,12 +23,12 @@ public sealed class AlarmLifecycleTests
             severity: AlarmSeverity.Critical,
             description: "Robot motion timeout");
 
-        Assert.Single(manager.ActiveAlarms);
+        manager.ActiveAlarms.ShouldHaveSingleItem();
         var active = manager.ActiveAlarms.First();
-        Assert.Equal("ALM_001", active.AlarmId);
-        Assert.Equal("ROBOT_1", active.DeviceId);
-        Assert.Equal(AlarmState.Set, active.State);
-        Assert.Equal(AlarmSeverity.Critical, active.Severity);
+        active.AlarmId.ShouldBe("ALM_001");
+        active.DeviceId.ShouldBe("ROBOT_1");
+        active.State.ShouldBe(AlarmState.Set);
+        active.Severity.ShouldBe(AlarmSeverity.Critical);
     }
 
     [Fact]
@@ -34,11 +37,11 @@ public sealed class AlarmLifecycleTests
         var manager = new AlarmManager();
 
         manager.RaiseAlarm("ALM_002", "LP_1", AlarmSeverity.Critical, "Disconnected");
-        Assert.Single(manager.ActiveAlarms);
+        manager.ActiveAlarms.ShouldHaveSingleItem();
 
         var cleared = manager.ClearAlarm("ALM_002", "LP_1", "Operator reset");
-        Assert.True(cleared);
-        Assert.Empty(manager.ActiveAlarms);
+        cleared.ShouldBeTrue();
+        manager.ActiveAlarms.ShouldBeEmpty();
     }
 
     [Fact]
@@ -55,11 +58,11 @@ public sealed class AlarmLifecycleTests
             received.Add(item);
         }
 
-        Assert.Equal(2, received.Count);
-        Assert.Equal(AlarmState.Set, received[0].State);
-        Assert.Equal("ALM_003", received[0].AlarmId);
-        Assert.Equal(AlarmState.Clear, received[1].State);
-        Assert.Equal("Auto recover", received[1].Description);
+        received.Count.ShouldBe(2);
+        received[0].State.ShouldBe(AlarmState.Set);
+        received[0].AlarmId.ShouldBe("ALM_003");
+        received[1].State.ShouldBe(AlarmState.Clear);
+        received[1].Description.ShouldBe("Auto recover");
     }
 
     [Fact]
@@ -70,10 +73,10 @@ public sealed class AlarmLifecycleTests
         manager.RaiseAlarm("ALM_A", "DEV1", AlarmSeverity.Warning, "Test A");
         manager.RaiseAlarm("ALM_B", "DEV2", AlarmSeverity.Critical, "Test B");
 
-        Assert.Equal(2, manager.ActiveAlarms.Count);
+        manager.ActiveAlarms.Count.ShouldBe(2);
 
         manager.ClearAll();
 
-        Assert.Empty(manager.ActiveAlarms);
+        manager.ActiveAlarms.ShouldBeEmpty();
     }
 }

@@ -1,10 +1,12 @@
 namespace Kable.Gem300.Tests.E87;
 
 using System;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem300.E87;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E87StateMachineTests
 {
     [Theory]
@@ -20,8 +22,8 @@ public sealed class E87StateMachineTests
         var port = new E87LoadPortStateMachine(1, initialState: initial);
         bool ok = port.TrySetInService(hasCarrier);
 
-        ok.Should().Be(expectedResult);
-        port.TransferState.Should().Be(expectedState);
+        ok.ShouldBe(expectedResult);
+        port.TransferState.ShouldBe(expectedState);
     }
 
     [Theory]
@@ -36,10 +38,10 @@ public sealed class E87StateMachineTests
         bool expected)
     {
         var port = new E87LoadPortStateMachine(1, initialState: initial);
-        port.TrySetTransferState(target).Should().Be(expected);
+        port.TrySetTransferState(target).ShouldBe(expected);
         if (expected)
         {
-            port.TransferState.Should().Be(target);
+            port.TransferState.ShouldBe(target);
         }
     }
 
@@ -57,29 +59,29 @@ public sealed class E87StateMachineTests
         var port = new E87LoadPortStateMachine(1, initialState: initial);
         if (preReserve)
         {
-            port.TryReserve().Should().BeTrue();
+            port.TryReserve().ShouldBeTrue();
         }
 
         if (preAssociate)
         {
-            port.TryAssociate("C1").Should().BeTrue();
+            port.TryAssociate("C1").ShouldBeTrue();
         }
 
-        port.TryReserve().Should().Be(expectReserveSuccess);
+        port.TryReserve().ShouldBe(expectReserveSuccess);
 
         if (preReserve || preAssociate || initial == E87TransferState.OutOfService)
         {
-            port.TrySetOutOfService().Should().BeFalse();
+            port.TrySetOutOfService().ShouldBeFalse();
         }
         else if (!expectReserveSuccess)
         {
-            port.TrySetOutOfService().Should().BeFalse();
+            port.TrySetOutOfService().ShouldBeFalse();
         }
         else
         {
-            port.TrySetOutOfService().Should().BeFalse(); // now reserved
-            port.TryCancelReservation().Should().BeTrue();
-            port.TrySetOutOfService().Should().BeTrue();
+            port.TrySetOutOfService().ShouldBeFalse(); // now reserved
+            port.TryCancelReservation().ShouldBeTrue();
+            port.TrySetOutOfService().ShouldBeTrue();
         }
     }
 
@@ -93,10 +95,10 @@ public sealed class E87StateMachineTests
         bool expected)
     {
         var port = new E87LoadPortStateMachine(1, initialState: initial);
-        port.TrySetAccessMode(mode).Should().Be(expected);
+        port.TrySetAccessMode(mode).ShouldBe(expected);
         if (expected)
         {
-            port.AccessMode.Should().Be(mode);
+            port.AccessMode.ShouldBe(mode);
         }
     }
 
@@ -110,18 +112,18 @@ public sealed class E87StateMachineTests
         bool expectedOk)
     {
         var carrier = new E87CarrierStateMachine("CARR01", 1, 25);
-        carrier.TryBeginIdVerification(bypass).Should().BeTrue();
+        carrier.TryBeginIdVerification(bypass).ShouldBeTrue();
 
         if (bypass)
         {
-            carrier.IdStatus.Should().Be(E87CarrierIdStatus.IdVerificationOk);
-            carrier.TryCompleteIdVerification(true).Should().BeFalse();
+            carrier.IdStatus.ShouldBe(E87CarrierIdStatus.IdVerificationOk);
+            carrier.TryCompleteIdVerification(true).ShouldBeFalse();
         }
         else
         {
-            carrier.IdStatus.Should().Be(E87CarrierIdStatus.WaitingForHost);
-            carrier.TryCompleteIdVerification(hostVerified).Should().BeTrue();
-            carrier.IdStatus.Should().Be(expectedOk
+            carrier.IdStatus.ShouldBe(E87CarrierIdStatus.WaitingForHost);
+            carrier.TryCompleteIdVerification(hostVerified).ShouldBeTrue();
+            carrier.IdStatus.ShouldBe(expectedOk
                 ? E87CarrierIdStatus.IdVerificationOk
                 : E87CarrierIdStatus.IdVerificationFailed);
         }
@@ -145,16 +147,16 @@ public sealed class E87StateMachineTests
             E87SlotState.Empty
         ];
 
-        carrier.TryBeginSlotMapVerification(map, bypass).Should().BeTrue();
+        carrier.TryBeginSlotMapVerification(map, bypass).ShouldBeTrue();
         if (bypass)
         {
-            carrier.SlotMapStatus.Should().Be(E87SlotMapStatus.SlotMapVerificationOk);
+            carrier.SlotMapStatus.ShouldBe(E87SlotMapStatus.SlotMapVerificationOk);
         }
         else
         {
-            carrier.SlotMapStatus.Should().Be(E87SlotMapStatus.WaitingForHost);
-            carrier.TryCompleteSlotMapVerification(hostVerified).Should().BeTrue();
-            carrier.SlotMapStatus.Should().Be(expectedOk
+            carrier.SlotMapStatus.ShouldBe(E87SlotMapStatus.WaitingForHost);
+            carrier.TryCompleteSlotMapVerification(hostVerified).ShouldBeTrue();
+            carrier.SlotMapStatus.ShouldBe(expectedOk
                 ? E87SlotMapStatus.SlotMapVerificationOk
                 : E87SlotMapStatus.SlotMapVerificationFailed);
         }
@@ -181,17 +183,17 @@ public sealed class E87StateMachineTests
             carrier.TryBeginSlotMapVerification([E87SlotState.CorrectlyOccupied, E87SlotState.Empty], bypass: true);
         }
 
-        carrier.TryStartAccess().Should().Be(expectInAccess);
+        carrier.TryStartAccess().ShouldBe(expectInAccess);
         if (expectInAccess)
         {
-            carrier.AccessingStatus.Should().Be(E87AccessingStatus.InAccess);
-            carrier.TryCompleteAccess().Should().BeTrue();
-            carrier.AccessingStatus.Should().Be(E87AccessingStatus.CarrierComplete);
+            carrier.AccessingStatus.ShouldBe(E87AccessingStatus.InAccess);
+            carrier.TryCompleteAccess().ShouldBeTrue();
+            carrier.AccessingStatus.ShouldBe(E87AccessingStatus.CarrierComplete);
         }
         else
         {
-            carrier.AccessingStatus.Should().Be(E87AccessingStatus.NotAccessed);
-            carrier.TryCompleteAccess().Should().BeFalse();
+            carrier.AccessingStatus.ShouldBe(E87AccessingStatus.NotAccessed);
+            carrier.TryCompleteAccess().ShouldBeFalse();
         }
     }
 }

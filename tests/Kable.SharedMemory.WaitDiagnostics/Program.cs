@@ -57,7 +57,7 @@ async Task RunOnceAsync(bool record)
     if (phases && trace == null) throw new InvalidOperationException("The exported helper is not instrumented.");
     if (trace != null) trace.Signaled = Stopwatch.GetTimestamp();
     handle.Set();
-    if (!await pending.ConfigureAwait(false)) throw new InvalidOperationException("The event was not observed.");
+    if (!await pending) throw new InvalidOperationException("The event was not observed.");
     long end = Stopwatch.GetTimestamp();
     if (!record) return;
     total.Add(end - start);

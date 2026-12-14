@@ -22,14 +22,25 @@ internal sealed class MockHsmsEndpoint : IAsyncDisposable
     private int _linktestRspReceivedCount;
 
     public int Port { get; }
+
     public byte SelectStatus { get; set; }
+
     public bool SuppressSelectResponse { get; set; }
+
     public bool SuppressLinktestResponse { get; set; }
+
     public TimeSpan ResponseDelay { get; set; } = TimeSpan.Zero;
+
     public int SelectCount => Volatile.Read(ref _selectCount);
+
     public int SeparateCount => Volatile.Read(ref _separateCount);
+
     public int LinktestRspReceivedCount => Volatile.Read(ref _linktestRspReceivedCount);
+
+    public bool HasActiveClient => Volatile.Read(ref _activeStream) != null;
+
     public ConcurrentQueue<HsmsMessage> ReceivedMessages { get; } = new();
+
     public Func<HsmsMessage, MockHsmsEndpoint, Task>? OnDataMessage { get; set; }
 
     public MockHsmsEndpoint()

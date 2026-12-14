@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <PackageId>Kable.Modbus</PackageId>
     <Description>Asynchronous Modbus TCP/RTU master clients with response validation, named devices and PLC register conversion.</Description>
+    <DefineConstants>$(DefineConstants);KABLE_EXCLUDE_GENERATOR_ATTRIBUTES</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

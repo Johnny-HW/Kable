@@ -1,3 +1,4 @@
+#pragma warning disable CA2007, MA0004
 namespace Kable.Hsms;
 
 using System;
@@ -79,19 +80,20 @@ public sealed partial class HsmsClient : IHsmsClient
     {
         if (!IsConnected)
         {
-            await WaitForT5ConnectSeparationAsync(ct).ConfigureAwait(false);
+            await WaitForT5ConnectSeparationAsync(ct);
         }
 
         await _lifecycle.ConnectAsync(
             onConnectedAsync: async (session, token) =>
             {
                 Interlocked.Exchange(ref _backgroundDisconnectScheduled, 0);
-                StartStreamConsumer(session);
 
                 if (_options.AutoSelect && !_isSelected)
                 {
-                    await SelectCoreAsync(session, token).ConfigureAwait(false);
+                    await SelectCoreAsync(session, token);
                 }
+
+                StartStreamConsumer(session);
 
                 if (_isSelected)
                 {
@@ -99,16 +101,16 @@ public sealed partial class HsmsClient : IHsmsClient
                 }
                 else
                 {
-                    await StartT7WatchdogAsync(session).ConfigureAwait(false);
+                    await StartT7WatchdogAsync(session);
                 }
             },
             onConnectFailedAsync: async () =>
             {
                 _isSelected = false;
-                await StopBackgroundLoopsAsync().ConfigureAwait(false);
+                await StopBackgroundLoopsAsync();
                 RecordDisconnectedTimestamp();
             },
-            ct).ConfigureAwait(false);
+            ct);
     }
 
     public Task DisconnectAsync(CancellationToken ct = default)
@@ -135,11 +137,11 @@ public sealed partial class HsmsClient : IHsmsClient
         var request = HsmsMessage.CreateData(_options.SessionId, stream, function, replyExpected, NextSystemBytes(), body);
         if (!replyExpected)
         {
-            await session.SendAsync(request, ct).ConfigureAwait(false);
+            await session.SendAsync(request, ct);
             return null;
         }
 
-        var reply = await session.RequestAsync<HsmsMessage>(request, _options.T3ReplyTimeout, ct).ConfigureAwait(false);
+        var reply = await session.RequestAsync<HsmsMessage>(request, _options.T3ReplyTimeout, ct);
         if (reply.Header.SType == HsmsSType.RejectReq)
         {
             throw new HsmsException(
@@ -174,7 +176,7 @@ public sealed partial class HsmsClient : IHsmsClient
             primary.Header.SystemBytes,
             body);
 
-        await session.SendAsync(reply, ct).ConfigureAwait(false);
+        await session.SendAsync(reply, ct);
     }
 
     public async Task SendS9ErrorAsync(byte s9Function, HsmsHeader offendingHeader, CancellationToken ct = default)
@@ -186,13 +188,13 @@ public sealed partial class HsmsClient : IHsmsClient
 
         var session = RequireSession();
         var s9 = HsmsMessage.CreateS9Error(_options.SessionId, s9Function, offendingHeader, NextSystemBytes());
-        await session.SendAsync(s9, ct).ConfigureAwait(false);
+        await session.SendAsync(s9, ct);
     }
 
     public async Task LinktestAsync(CancellationToken ct = default)
     {
         var session = RequireSession();
-        await SendLinktestCoreAsync(session, ct).ConfigureAwait(false);
+        await SendLinktestCoreAsync(session, ct);
     }
 
     public ValueTask DisposeAsync()

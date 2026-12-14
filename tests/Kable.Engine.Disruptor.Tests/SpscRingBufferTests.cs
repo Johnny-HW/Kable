@@ -2,10 +2,12 @@ namespace Kable.Tests.Cases.Engine;
 
 using System;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Engine.Disruptor;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SpscRingBufferTests
 {
     private sealed class TestItem
@@ -21,20 +23,20 @@ public sealed class SpscRingBufferTests
 
         for (int i = 0; i < 10; i++)
         {
-            ring.TryEnqueue(new TestItem(i)).Should().BeTrue();
+            ring.TryEnqueue(new TestItem(i)).ShouldBeTrue();
         }
 
-        ring.Count.Should().Be(10);
+        ring.Count.ShouldBe(10);
 
         for (int i = 0; i < 10; i++)
         {
-            ring.TryDequeue(out var item).Should().BeTrue();
-            item.Should().NotBeNull();
-            item!.Id.Should().Be(i);
+            ring.TryDequeue(out var item).ShouldBeTrue();
+            item.ShouldNotBeNull();
+            item.Id.ShouldBe(i);
         }
 
-        ring.Count.Should().Be(0);
-        ring.TryDequeue(out _).Should().BeFalse();
+        ring.Count.ShouldBe(0);
+        ring.TryDequeue(out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -62,7 +64,7 @@ public sealed class SpscRingBufferTests
             {
                 if (ring.TryDequeue(out var item) && item != null)
                 {
-                    item.Id.Should().Be(expected);
+                    item.Id.ShouldBe(expected);
                     expected++;
                     receivedCount++;
                 }
@@ -74,7 +76,7 @@ public sealed class SpscRingBufferTests
         });
 
         await Task.WhenAll(producer, consumer);
-        receivedCount.Should().Be(count);
+        receivedCount.ShouldBe(count);
     }
 
     [Theory]
@@ -84,7 +86,6 @@ public sealed class SpscRingBufferTests
     [InlineData(3)]
     public void SpscRingBuffer_InvalidCapacity_ThrowsArgumentException(int invalidCapacity)
     {
-        Action act = () => _ = new SpscRingBuffer<TestItem>(invalidCapacity);
-        act.Should().Throw<ArgumentException>();
+        Should.Throw<ArgumentException>(() => _ = new SpscRingBuffer<TestItem>(invalidCapacity));
     }
 }

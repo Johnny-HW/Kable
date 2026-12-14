@@ -3,10 +3,13 @@ namespace Kable.Hsms.Tests.Secs1;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs1;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class Secs1CodecTests
 {
     [Theory]
@@ -29,14 +32,14 @@ public sealed class Secs1CodecTests
         original.WriteTo(wire);
 
         var decoded = Secs1BlockHeader.ReadFrom(wire);
-        Assert.Equal(original, decoded);
+        decoded.ShouldBe(original);
 
         var hsms = decoded.ToHsmsHeader();
-        Assert.Equal(deviceId, hsms.SessionId);
-        Assert.Equal(wBit, hsms.WBit);
-        Assert.Equal(stream, hsms.Stream);
-        Assert.Equal(function, hsms.Function);
-        Assert.Equal(systemBytes, hsms.SystemBytes);
+        hsms.SessionId.ShouldBe(deviceId);
+        hsms.WBit.ShouldBe(wBit);
+        hsms.Stream.ShouldBe(stream);
+        hsms.Function.ShouldBe(function);
+        hsms.SystemBytes.ShouldBe(systemBytes);
     }
 
     [Theory]
@@ -47,7 +50,7 @@ public sealed class Secs1CodecTests
     {
         var header = new Secs1BlockHeader(false, (ushort)deviceId, false, (byte)stream, 1, true, (ushort)blockNumber, 1);
         byte[] buffer = new byte[Secs1BlockHeader.HeaderSize];
-        Assert.Throws<ArgumentOutOfRangeException>(() => header.WriteTo(buffer));
+        Should.Throw<ArgumentOutOfRangeException>(() => header.WriteTo(buffer));
     }
 
     [Theory]
@@ -68,14 +71,14 @@ public sealed class Secs1CodecTests
         Secs1BlockCodec.EncodeBlock(header, payload, writer);
 
         byte[] wire = writer.WrittenSpan.ToArray();
-        Assert.Equal(1 + 10 + payloadLength + 2, wire.Length);
-        Assert.Equal((byte)(10 + payloadLength), wire[0]);
+        wire.Length.ShouldBe(1 + 10 + payloadLength + 2);
+        wire[0].ShouldBe((byte)(10 + payloadLength));
 
         var status = Secs1BlockCodec.TryDecodeBlock(wire, out var decodedHeader, out var decodedPayload, out int consumed);
-        Assert.Equal(Secs1BlockDecodeStatus.Decoded, status);
-        Assert.Equal(wire.Length, consumed);
-        Assert.Equal(header, decodedHeader);
-        Assert.Equal(payload, decodedPayload.ToArray());
+        status.ShouldBe(Secs1BlockDecodeStatus.Decoded);
+        consumed.ShouldBe(wire.Length);
+        decodedHeader.ShouldBe(header);
+        decodedPayload.ToArray().ShouldBe(payload);
     }
 
     [Theory]
@@ -88,8 +91,8 @@ public sealed class Secs1CodecTests
         wire[0] = badLength;
 
         var status = Secs1BlockCodec.TryDecodeBlock(wire, out _, out _, out int consumed);
-        Assert.Equal(Secs1BlockDecodeStatus.InvalidLength, status);
-        Assert.Equal(1, consumed);
+        status.ShouldBe(Secs1BlockDecodeStatus.InvalidLength);
+        consumed.ShouldBe(1);
     }
 
     [Theory]
@@ -105,8 +108,8 @@ public sealed class Secs1CodecTests
         wire[corruptIndex] ^= 0xFF;
 
         var status = Secs1BlockCodec.TryDecodeBlock(wire, out _, out _, out int consumed);
-        Assert.Equal(Secs1BlockDecodeStatus.ChecksumMismatch, status);
-        Assert.Equal(wire.Length, consumed);
+        status.ShouldBe(Secs1BlockDecodeStatus.ChecksumMismatch);
+        consumed.ShouldBe(wire.Length);
     }
 
     [Theory]
@@ -116,7 +119,7 @@ public sealed class Secs1CodecTests
     [InlineData(488, 2)]
     [InlineData(489, 3)]
     [InlineData(1000, 5)]
-    public void SegmentMessage_SplitsPayloadInto244ByteBlocksWithProperEBits(int bodyLength, int expectedBlocks)
+    public void SegmentMessage_LargePayload_SplitsInto244ByteBlocksWithProperEBits(int bodyLength, int expectedBlocks)
     {
         byte[] body = new byte[bodyLength];
         for (int i = 0; i < bodyLength; i++)
@@ -127,18 +130,18 @@ public sealed class Secs1CodecTests
         var msg = HsmsMessage.CreateData(7, 2, 21, replyExpected: true, systemBytes: 0x0001_0002u, body);
         var blocks = Secs1BlockCodec.SegmentMessage(msg, rBit: false);
 
-        Assert.Equal(expectedBlocks, blocks.Length);
+        blocks.Length.ShouldBe(expectedBlocks);
         int reassembledLength = 0;
         for (int i = 0; i < blocks.Length; i++)
         {
-            Assert.Equal((ushort)(i + 1), blocks[i].Header.BlockNumber);
-            Assert.Equal(i == blocks.Length - 1, blocks[i].Header.EBit);
-            Assert.Equal((ushort)7, blocks[i].Header.DeviceId);
-            Assert.False(blocks[i].Header.RBit);
-            Assert.True(blocks[i].Payload.Length <= Secs1BlockCodec.MaxPayloadPerBlock);
+            blocks[i].Header.BlockNumber.ShouldBe((ushort)(i + 1));
+            blocks[i].Header.EBit.ShouldBe(i == blocks.Length - 1);
+            blocks[i].Header.DeviceId.ShouldBe((ushort)7);
+            blocks[i].Header.RBit.ShouldBeFalse();
+            blocks[i].Payload.Length.ShouldBeLessThanOrEqualTo(Secs1BlockCodec.MaxPayloadPerBlock);
             reassembledLength += blocks[i].Payload.Length;
         }
 
-        Assert.Equal(bodyLength, reassembledLength);
+        reassembledLength.ShouldBe(bodyLength);
     }
 }

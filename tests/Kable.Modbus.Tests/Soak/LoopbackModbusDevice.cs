@@ -56,7 +56,8 @@ internal sealed class LoopbackModbusDevice : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Master.DisposeAsync();
-        _stop.Cancel(); _listener.Stop();
+        _stop.Cancel();
+        _listener.Stop();
         await _server.WaitAsync(TimeSpan.FromSeconds(5));
         _stop.Dispose();
     }

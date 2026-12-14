@@ -5,6 +5,7 @@ using Kable.Core;
 using Kable.Core.Checksums;
 using Kable.Modbus.Rtu;
 using Kable.Transports;
+using Shouldly;
 
 internal sealed class RtuTestLink : IAsyncDisposable
 {
@@ -63,7 +64,7 @@ internal sealed class RtuTestLink : IAsyncDisposable
         else await _server.Output.WriteAsync(frame);
     }
     internal async Task DisconnectAsync() => await _server.Output.CompleteAsync();
-    private static void AssertCrc(byte[] frame) => Xunit.Assert.True(Crc16Modbus.Validate(frame));
+    private static void AssertCrc(byte[] frame) => Crc16Modbus.Validate(frame).ShouldBeTrue();
     public async ValueTask DisposeAsync()
     {
         await Master.DisposeAsync();

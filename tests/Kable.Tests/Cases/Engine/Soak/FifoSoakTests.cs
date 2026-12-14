@@ -9,17 +9,18 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using static Kable.Tests.Fixtures.Protocols.SoakLineReader;
+using Shouldly;
 using Xunit;
-using Xunit.Abstractions;
 
 [Collection("SessionSoakTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class FifoSoakTests
 {
     private readonly ITestOutputHelper _output;
@@ -73,24 +74,24 @@ public sealed class FifoSoakTests
                 int alarmIdx = 0;
                 while (!token.IsCancellationRequested && (telemIdx < targetTelemetry || alarmIdx < targetAlarms))
                 {
-                    await writeLock.WaitAsync(token).ConfigureAwait(false);
+                    await writeLock.WaitAsync(token);
                     try
                     {
                         if (telemIdx < targetTelemetry)
                         {
                             var tBytes = Encoding.ASCII.GetBytes($"$DATA,CHAMBER_1,T={telemIdx},P=101.3\n");
-                            await writer.WriteAsync(tBytes, token).ConfigureAwait(false);
+                            await writer.WriteAsync(tBytes, token);
                             telemIdx++;
                         }
 
                         if (telemIdx % 30 == 0 && alarmIdx < targetAlarms)
                         {
                             var aBytes = Encoding.ASCII.GetBytes($"ALARM:HIGH_TEMP_{alarmIdx}\n");
-                            await writer.WriteAsync(aBytes, token).ConfigureAwait(false);
+                            await writer.WriteAsync(aBytes, token);
                             alarmIdx++;
                         }
 
-                        await writer.FlushAsync(token).ConfigureAwait(false);
+                        await writer.FlushAsync(token);
                     }
                     finally
                     {
@@ -109,7 +110,7 @@ public sealed class FifoSoakTests
             {
                 while (!token.IsCancellationRequested)
                 {
-                    var readResult = await reader.ReadAsync(token).ConfigureAwait(false);
+                    var readResult = await reader.ReadAsync(token);
                     var buffer = readResult.Buffer;
 
                     while (TryReadLine(ref buffer, out var line))
@@ -118,11 +119,11 @@ public sealed class FifoSoakTests
                         {
                             var id = line.Substring(4);
                             var reply = Encoding.ASCII.GetBytes($"RSP_{id}\n");
-                            await writeLock.WaitAsync(token).ConfigureAwait(false);
+                            await writeLock.WaitAsync(token);
                             try
                             {
-                                await writer.WriteAsync(reply, token).ConfigureAwait(false);
-                                await writer.FlushAsync(token).ConfigureAwait(false);
+                                await writer.WriteAsync(reply, token);
+                                await writer.FlushAsync(token);
                             }
                             finally
                             {
@@ -259,11 +260,11 @@ public sealed class FifoSoakTests
         _output.WriteLine("=================================================================");
 
         // 8. Verdict Criteria
-        failedRequests.Should().Be(0, "FIFO sequential load must achieve 0 error rate.");
-        successfulRequests.Should().Be(targetRequests);
-        errorRate.Should().Be(0.0);
-        avgUs.Should().BeLessThan(2000.0, "Average latency must be sub-millisecond range.");
-        memDeltaBytes.Should().BeLessThan(5 * 1024 * 1024, "No memory leak over continuous load.");
-        receivedAlarms.Should().Be(targetAlarms, "All alarms must be safely received even during heavy FIFO traffic.");
+        failedRequests.ShouldBe(0, "FIFO sequential load must achieve 0 error rate.");
+        successfulRequests.ShouldBe(targetRequests);
+        errorRate.ShouldBe(0.0);
+        avgUs.ShouldBeLessThan(2000.0, "Average latency must be sub-millisecond range.");
+        memDeltaBytes.ShouldBeLessThan(5 * 1024 * 1024, "No memory leak over continuous load.");
+        receivedAlarms.ShouldBe(targetAlarms, "All alarms must be safely received even during heavy FIFO traffic.");
     }
 }

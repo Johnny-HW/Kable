@@ -6,12 +6,15 @@ using System.IO.Pipelines;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs1;
 using Kable.Hsms.Secs2;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class Secs1SessionTests
 {
     [Theory]
@@ -39,10 +42,10 @@ public sealed class Secs1SessionTests
         await equip.StartAsync();
 
         var reply = await host.SendPrimaryAsync(2, 21, SecsItem.B(raw));
-        Assert.NotNull(reply);
-        Assert.Equal((byte)2, reply!.Header.Stream);
-        Assert.Equal((byte)22, reply.Header.Function);
-        Assert.Equal(raw, reply.DecodeBody()!.GetBytes().ToArray());
+        reply.ShouldNotBeNull();
+        reply!.Header.Stream.ShouldBe((byte)2);
+        reply.Header.Function.ShouldBe((byte)22);
+        reply.DecodeBody()!.GetBytes().ToArray().ShouldBe(raw);
     }
 
     [Theory]
@@ -50,7 +53,7 @@ public sealed class Secs1SessionTests
     [InlineData(2, 2, true)]
     [InlineData(3, 3, true)]
     [InlineData(2, 3, false)]
-    public async Task NakRetry_SucceedsWithinRetryLimitAndThrowsWhenExhausted(
+    public async Task NakRetry_WithinOrOverLimit_SucceedsOrThrowsWhenExhausted(
         int retryLimit,
         int nakCount,
         bool shouldSucceed)
@@ -75,7 +78,7 @@ public sealed class Secs1SessionTests
             while (attempts < maxAttempts)
             {
                 byte bid = await ReadByteAsync(context.PeerInput, cts.Token);
-                Assert.Equal(Secs1BlockCodec.Enq, bid);
+                bid.ShouldBe(Secs1BlockCodec.Enq);
                 await context.WriteInboundAsync(new[] { Secs1BlockCodec.Eot }, cts.Token);
 
                 var (header, _) = await ReadBlockAsync(context.PeerInput, cts.Token);
@@ -97,14 +100,14 @@ public sealed class Secs1SessionTests
         if (shouldSucceed)
         {
             var reply = await session.SendPrimaryAsync(1, 1, SecsItem.A("PING"), ct: cts.Token);
-            Assert.NotNull(reply);
-            Assert.Equal("OK", reply!.DecodeBody()!.GetString());
+            reply.ShouldNotBeNull();
+            reply!.DecodeBody()!.GetString().ShouldBe("OK");
         }
         else
         {
-            var ex = await Assert.ThrowsAsync<Secs1Exception>(() =>
+            var ex = await Should.ThrowAsync<Secs1Exception>(() =>
                 session.SendPrimaryAsync(1, 1, SecsItem.A("PING"), ct: cts.Token));
-            Assert.Equal(Secs1ProtocolErrorKind.RetryLimitExceeded, ex.ErrorKind);
+            ex.ErrorKind.ShouldBe(Secs1ProtocolErrorKind.RetryLimitExceeded);
         }
 
         await peerTask;
@@ -113,7 +116,7 @@ public sealed class Secs1SessionTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task EnqContention_MasterYieldsToSlaveAndBothMessagesComplete(bool isLocalMaster)
+    public async Task EnqContention_MasterAndSlave_YieldsToSlaveAndCompletesBothMessages(bool isLocalMaster)
     {
         await using var context = new FaultInjectionConnectionContext();
         await using var session = new Secs1Session(context, new Secs1Options
@@ -133,7 +136,7 @@ public sealed class Secs1SessionTests
 
         // Read local session's ENQ and immediately inject peer's simultaneous ENQ
         byte localEnq = await ReadByteAsync(context.PeerInput, cts.Token);
-        Assert.Equal(Secs1BlockCodec.Enq, localEnq);
+        localEnq.ShouldBe(Secs1BlockCodec.Enq);
         await context.WriteInboundAsync(new[] { Secs1BlockCodec.Enq }, cts.Token);
 
         var peerHeader = new Secs1BlockHeader(!isLocalMaster, 3, false, 6, 11, true, 1, 0x7777_0001u);
@@ -142,16 +145,16 @@ public sealed class Secs1SessionTests
         if (isLocalMaster)
         {
             // Master must yield by sending EOT, receive Slave's block, send ACK, then re-bid with ENQ.
-            Assert.Equal(Secs1BlockCodec.Eot, await ReadByteAsync(context.PeerInput, cts.Token));
+            (await ReadByteAsync(context.PeerInput, cts.Token)).ShouldBe(Secs1BlockCodec.Eot);
             await context.WriteInboundAsync(peerWire, cts.Token);
-            Assert.Equal(Secs1BlockCodec.Ack, await ReadByteAsync(context.PeerInput, cts.Token));
+            (await ReadByteAsync(context.PeerInput, cts.Token)).ShouldBe(Secs1BlockCodec.Ack);
 
-            Assert.Equal(Secs1BlockCodec.Enq, await ReadByteAsync(context.PeerInput, cts.Token));
+            (await ReadByteAsync(context.PeerInput, cts.Token)).ShouldBe(Secs1BlockCodec.Enq);
             await context.WriteInboundAsync(new[] { Secs1BlockCodec.Eot }, cts.Token);
             var (localHeader, localPayload) = await ReadBlockAsync(context.PeerInput, cts.Token);
-            Assert.Equal((byte)1, localHeader.Stream);
-            Assert.Equal((byte)13, localHeader.Function);
-            Assert.Equal("LOCAL", Secs2Decoder.Decode(localPayload).GetString());
+            localHeader.Stream.ShouldBe((byte)1);
+            localHeader.Function.ShouldBe((byte)13);
+            Secs2Decoder.Decode(localPayload).GetString().ShouldBe("LOCAL");
             await context.WriteInboundAsync(new[] { Secs1BlockCodec.Ack }, cts.Token);
         }
         else
@@ -159,20 +162,20 @@ public sealed class Secs1SessionTests
             // Slave wins contention: ignores Master's ENQ and waits for Master's EOT, sends block, receives ACK, then receives Master's block.
             await context.WriteInboundAsync(new[] { Secs1BlockCodec.Eot }, cts.Token);
             var (localHeader, _) = await ReadBlockAsync(context.PeerInput, cts.Token);
-            Assert.Equal((byte)1, localHeader.Stream);
-            Assert.Equal((byte)13, localHeader.Function);
+            localHeader.Stream.ShouldBe((byte)1);
+            localHeader.Function.ShouldBe((byte)13);
             await context.WriteInboundAsync(new[] { Secs1BlockCodec.Ack }, cts.Token);
 
             await context.WriteInboundAsync(new[] { Secs1BlockCodec.Enq }, cts.Token);
-            Assert.Equal(Secs1BlockCodec.Eot, await ReadByteAsync(context.PeerInput, cts.Token));
+            (await ReadByteAsync(context.PeerInput, cts.Token)).ShouldBe(Secs1BlockCodec.Eot);
             await context.WriteInboundAsync(peerWire, cts.Token);
-            Assert.Equal(Secs1BlockCodec.Ack, await ReadByteAsync(context.PeerInput, cts.Token));
+            (await ReadByteAsync(context.PeerInput, cts.Token)).ShouldBe(Secs1BlockCodec.Ack);
         }
 
         await sendTask;
         var peerMsg = await primaryReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal((byte)6, peerMsg.Header.Stream);
-        Assert.Equal("PEER", peerMsg.DecodeBody()!.GetString());
+        peerMsg.Header.Stream.ShouldBe((byte)6);
+        peerMsg.DecodeBody()!.GetString().ShouldBe("PEER");
     }
 
     internal static async Task<byte> ReadByteAsync(PipeReader reader, CancellationToken ct)
@@ -224,7 +227,7 @@ public sealed class Secs1SessionTests
         }
 
         var status = Secs1BlockCodec.TryDecodeBlock(frame, out var header, out var payload, out _);
-        Assert.Equal(Secs1BlockDecodeStatus.Decoded, status);
+        status.ShouldBe(Secs1BlockDecodeStatus.Decoded);
         return (header, payload);
     }
 
@@ -235,7 +238,7 @@ public sealed class Secs1SessionTests
         CancellationToken ct)
     {
         await context.WriteInboundAsync(new[] { Secs1BlockCodec.Enq }, ct);
-        Assert.Equal(Secs1BlockCodec.Eot, await ReadByteAsync(context.PeerInput, ct));
+        (await ReadByteAsync(context.PeerInput, ct)).ShouldBe(Secs1BlockCodec.Eot);
 
         var replyHeader = new Secs1BlockHeader(
             !requestHeader.RBit,
@@ -248,6 +251,6 @@ public sealed class Secs1SessionTests
             requestHeader.SystemBytes);
         byte[] wire = Secs1BlockCodec.EncodeBlockToArray(replyHeader, Secs2Encoder.Encode(body));
         await context.WriteInboundAsync(wire, ct);
-        Assert.Equal(Secs1BlockCodec.Ack, await ReadByteAsync(context.PeerInput, ct));
+        (await ReadByteAsync(context.PeerInput, ct)).ShouldBe(Secs1BlockCodec.Ack);
     }
 }

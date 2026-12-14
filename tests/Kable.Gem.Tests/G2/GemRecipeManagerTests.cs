@@ -3,31 +3,27 @@ namespace Kable.Gem.Tests.G2;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using Common.Testing.IO;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Recipes;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemRecipeManagerTests : IDisposable
 {
+    private readonly TempDirectoryScope _tempScope = new("kable-gem-recipe-mgr");
     private readonly string _tempRoot;
 
     public GemRecipeManagerTests()
     {
-        _tempRoot = Path.Combine(
-            Path.GetTempPath(),
-            "KableGemRecipeMgrTests",
-            Guid.NewGuid().ToString("N"));
+        _tempRoot = _tempScope.DirectoryPath;
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempRoot))
-        {
-            Directory.Delete(_tempRoot, recursive: true);
-        }
-    }
+    public void Dispose() => _tempScope.Dispose();
 
     [Fact]
     public async Task S7F1_LoadInquire_ReturnsExpectedPpgntCodes()
@@ -36,13 +32,13 @@ public sealed class GemRecipeManagerTests : IDisposable
         await store.SaveAsync(new GemRecipe("EXISTING", new byte[] { 1, 2 }));
 
         var permissive = new GemRecipeManager(store, maxRecipeSizeBytes: 1024, allowOverwrite: true);
-        Assert.Equal((byte)0, (await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("NEW"), SecsItem.U4(512)))).GetBytes()[0]);
-        Assert.Equal((byte)0, (await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("EXISTING"), SecsItem.U4(512)))).GetBytes()[0]);
-        Assert.Equal((byte)2, (await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("TOO_BIG"), SecsItem.U4(2048)))).GetBytes()[0]);
-        Assert.Equal((byte)3, (await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("   "), SecsItem.U4(10)))).GetBytes()[0]);
+        ((await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("NEW"), SecsItem.U4(512)))).GetBytes()[0]).ShouldBe((byte)0);
+        ((await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("EXISTING"), SecsItem.U4(512)))).GetBytes()[0]).ShouldBe((byte)0);
+        ((await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("TOO_BIG"), SecsItem.U4(2048)))).GetBytes()[0]).ShouldBe((byte)2);
+        ((await permissive.HandleS7F1Async(SecsItem.L(SecsItem.A("   "), SecsItem.U4(10)))).GetBytes()[0]).ShouldBe((byte)3);
 
         var strict = new GemRecipeManager(store, maxRecipeSizeBytes: 1024, allowOverwrite: false);
-        Assert.Equal((byte)1, (await strict.HandleS7F1Async(SecsItem.L(SecsItem.A("EXISTING"), SecsItem.U4(10)))).GetBytes()[0]);
+        ((await strict.HandleS7F1Async(SecsItem.L(SecsItem.A("EXISTING"), SecsItem.U4(10)))).GetBytes()[0]).ShouldBe((byte)1);
     }
 
     [Fact]
@@ -53,21 +49,21 @@ public sealed class GemRecipeManagerTests : IDisposable
 
         byte[] body = [0xDE, 0xAD, 0xBE, 0xEF];
         SecsItem ack = await manager.HandleS7F3Async(SecsItem.L(SecsItem.A("RCP_01"), SecsItem.B(body)));
-        Assert.Equal(SecsItemFormat.Binary, ack.Format);
-        Assert.Equal((byte)0, ack.GetBytes()[0]);
+        ack.Format.ShouldBe(SecsItemFormat.Binary);
+        ack.GetBytes()[0].ShouldBe((byte)0);
 
         SecsItem tooBigAck = await manager.HandleS7F3Async(SecsItem.L(SecsItem.A("BIG"), SecsItem.B(new byte[128])));
-        Assert.Equal((byte)2, tooBigAck.GetBytes()[0]);
+        tooBigAck.GetBytes()[0].ShouldBe((byte)2);
 
         SecsItem upload = await manager.HandleS7F5Async(SecsItem.A("RCP_01"));
-        Assert.Equal(SecsItemFormat.List, upload.Format);
-        Assert.Equal(2, upload.Count);
-        Assert.Equal("RCP_01", upload[0].GetString());
-        Assert.Equal(body, upload[1].GetBytes().ToArray());
+        upload.Format.ShouldBe(SecsItemFormat.List);
+        upload.Count.ShouldBe(2);
+        upload[0].GetString().ShouldBe("RCP_01");
+        upload[1].GetBytes().ToArray().ShouldBe(body);
 
         SecsItem missing = await manager.HandleS7F5Async(SecsItem.A("NO_SUCH"));
-        Assert.Equal(SecsItemFormat.List, missing.Format);
-        Assert.Equal(0, missing.Count);
+        missing.Format.ShouldBe(SecsItemFormat.List);
+        missing.Count.ShouldBe(0);
     }
 
     [Fact]
@@ -77,7 +73,7 @@ public sealed class GemRecipeManagerTests : IDisposable
         var manager = new GemRecipeManager(store);
 
         SecsItem ack = await manager.HandleS7F3Async(SecsItem.L(SecsItem.A("../escape"), SecsItem.B(0x01)));
-        Assert.Equal((byte)1, ack.GetBytes()[0]);
+        ack.GetBytes()[0].ShouldBe((byte)1);
     }
 
     [Fact]
@@ -91,19 +87,19 @@ public sealed class GemRecipeManagerTests : IDisposable
         await store.SaveAsync(new GemRecipe("R3", new byte[] { 3 }));
 
         SecsItem eppd = await manager.HandleS7F19Async(null);
-        Assert.Equal(3, eppd.Count);
-        Assert.Equal("R1", eppd[0].GetString());
-        Assert.Equal("R2", eppd[1].GetString());
-        Assert.Equal("R3", eppd[2].GetString());
+        eppd.Count.ShouldBe(3);
+        eppd[0].GetString().ShouldBe("R1");
+        eppd[1].GetString().ShouldBe("R2");
+        eppd[2].GetString().ShouldBe("R3");
 
         SecsItem delMissing = await manager.HandleS7F17Async(SecsItem.L(SecsItem.A("R1"), SecsItem.A("NOPE")));
-        Assert.Equal((byte)4, delMissing.GetBytes()[0]);
-        Assert.False(await store.ExistsAsync("R1"));
-        Assert.True(await store.ExistsAsync("R2"));
+        delMissing.GetBytes()[0].ShouldBe((byte)4);
+        (await store.ExistsAsync("R1")).ShouldBeFalse();
+        (await store.ExistsAsync("R2")).ShouldBeTrue();
 
         SecsItem delAll = await manager.HandleS7F17Async(SecsItem.L());
-        Assert.Equal((byte)0, delAll.GetBytes()[0]);
-        Assert.Empty(await store.ListPpidsAsync());
+        delAll.GetBytes()[0].ShouldBe((byte)0);
+        (await store.ListPpidsAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -122,21 +118,21 @@ public sealed class GemRecipeManagerTests : IDisposable
                 SecsItem.L(SecsItem.A("STEP2"), SecsItem.L(SecsItem.A("VENT")))));
 
         SecsItem ack = await manager.HandleS7F23Async(s7f23Body);
-        Assert.Equal((byte)0, ack.GetBytes()[0]);
+        ack.GetBytes()[0].ShouldBe((byte)0);
 
         SecsItem s7f26 = await manager.HandleS7F25Async(SecsItem.A("FMT_RECIPE"));
-        Assert.Equal(4, s7f26.Count);
-        Assert.Equal("FMT_RECIPE", s7f26[0].GetString());
-        Assert.Equal("ETCH-9", s7f26[1].GetString());
-        Assert.Equal("1.2.3", s7f26[2].GetString());
-        Assert.Equal(2, s7f26[3].Count);
-        Assert.Equal("STEP1", s7f26[3][0][0].GetString());
-        Assert.Equal(100u, s7f26[3][0][1][0].GetU4());
-        Assert.Equal(2.5, s7f26[3][0][1][1].GetF8());
+        s7f26.Count.ShouldBe(4);
+        s7f26[0].GetString().ShouldBe("FMT_RECIPE");
+        s7f26[1].GetString().ShouldBe("ETCH-9");
+        s7f26[2].GetString().ShouldBe("1.2.3");
+        s7f26[3].Count.ShouldBe(2);
+        s7f26[3][0][0].GetString().ShouldBe("STEP1");
+        s7f26[3][0][1][0].GetU4().ShouldBe(100u);
+        s7f26[3][0][1][1].GetF8().ShouldBe(2.5);
 
         await store.SaveAsync(new GemRecipe("RAW_ONLY", new byte[] { 0x01 }, IsFormatted: false));
         SecsItem unformattedUpload = await manager.HandleS7F25Async(SecsItem.A("RAW_ONLY"));
-        Assert.Equal(0, unformattedUpload.Count);
+        unformattedUpload.Count.ShouldBe(0);
     }
 
     [Fact]
@@ -146,15 +142,15 @@ public sealed class GemRecipeManagerTests : IDisposable
 
         var s7f3Msg = HsmsMessage.CreateData(0, 7, 3, true, 1, SecsItem.L(SecsItem.A("M1"), SecsItem.B(0x55)));
         SecsItem? s7f4 = await manager.HandleMessageAsync(s7f3Msg);
-        Assert.NotNull(s7f4);
-        Assert.Equal((byte)0, s7f4.GetBytes()[0]);
+        s7f4.ShouldNotBeNull();
+        s7f4.GetBytes()[0].ShouldBe((byte)0);
 
         var s7f19Msg = HsmsMessage.CreateData(0, 7, 19, true, 2);
         SecsItem? s7f20 = await manager.HandleMessageAsync(s7f19Msg);
-        Assert.NotNull(s7f20);
-        Assert.Equal("M1", Assert.Single(s7f20.Items).GetString());
+        s7f20.ShouldNotBeNull();
+        s7f20.Items.ShouldHaveSingleItem().GetString().ShouldBe("M1");
 
         var badS7F1 = HsmsMessage.CreateData(0, 7, 1, true, 3, SecsItem.A("NOT_A_LIST"));
-        await Assert.ThrowsAsync<FormatException>(() => manager.HandleMessageAsync(badS7F1));
+        await Should.ThrowAsync<FormatException>(() => manager.HandleMessageAsync(badS7F1));
     }
 }

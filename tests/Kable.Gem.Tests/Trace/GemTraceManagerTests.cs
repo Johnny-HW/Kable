@@ -10,8 +10,11 @@ using Kable.Gem.Models;
 using Kable.Gem.Trace;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemTraceManagerTests
 {
     private static (
@@ -89,7 +92,7 @@ public sealed class GemTraceManagerTests
                 SecsItem.U4(repgsz),
                 SecsItem.L(svItems)));
 
-            Assert.Equal((byte)expectedAck, s2f24.GetBytes()[0]);
+            s2f24.GetBytes()[0].ShouldBe((byte)expectedAck);
         }
     }
 
@@ -103,22 +106,22 @@ public sealed class GemTraceManagerTests
 
             SecsItem first = handlers.HandleS2F23(SecsItem.L(
                 SecsItem.U4(1), SecsItem.A("000001"), SecsItem.U4(5), SecsItem.U4(1), SecsItem.L(SecsItem.U4(100))));
-            Assert.Equal((byte)GemTraceAck.Ok, first.GetBytes()[0]);
+            first.GetBytes()[0].ShouldBe((byte)GemTraceAck.Ok);
 
             // Distinct TRID exceeds MaxActiveTraces -> TooManyTraces (2)
             SecsItem second = handlers.HandleS2F23(SecsItem.L(
                 SecsItem.U4(2), SecsItem.A("000001"), SecsItem.U4(5), SecsItem.U4(1), SecsItem.L(SecsItem.U4(100))));
-            Assert.Equal((byte)GemTraceAck.TooManyTraces, second.GetBytes()[0]);
+            second.GetBytes()[0].ShouldBe((byte)GemTraceAck.TooManyTraces);
 
             // Replacing existing TRID=1 is allowed even at MaxActiveTraces
             SecsItem replace = handlers.HandleS2F23(SecsItem.L(
                 SecsItem.U4(1), SecsItem.A("000002"), SecsItem.U4(4), SecsItem.U4(1), SecsItem.L(SecsItem.U4(100))));
-            Assert.Equal((byte)GemTraceAck.Ok, replace.GetBytes()[0]);
+            replace.GetBytes()[0].ShouldBe((byte)GemTraceAck.Ok);
 
             // Negative signed REPGSZ -> InvalidRepgsz (5)
             SecsItem negRepgsz = handlers.HandleS2F23(SecsItem.L(
                 SecsItem.U4(3), SecsItem.A("000001"), SecsItem.U4(2), SecsItem.I4(-1), SecsItem.L(SecsItem.U4(100))));
-            Assert.Equal((byte)GemTraceAck.InvalidRepgsz, negRepgsz.GetBytes()[0]);
+            negRepgsz.GetBytes()[0].ShouldBe((byte)GemTraceAck.InvalidRepgsz);
         }
     }
 
@@ -146,8 +149,8 @@ public sealed class GemTraceManagerTests
                 SecsItem.U4(totsmp),
                 SecsItem.U4(repgsz),
                 SecsItem.L(SecsItem.U4(100), SecsItem.U4(101))));
-            Assert.Equal((byte)GemTraceAck.Ok, ack.GetBytes()[0]);
-            Assert.Equal(1, manager.ActiveTraceCount);
+            ack.GetBytes()[0].ShouldBe((byte)GemTraceAck.Ok);
+            manager.ActiveTraceCount.ShouldBe(1);
 
             for (uint i = 0; i < totsmp; i++)
             {
@@ -156,17 +159,17 @@ public sealed class GemTraceManagerTests
             }
 
             SpinWait.SpinUntil(() => manager.ActiveTraceCount == 0, TimeSpan.FromSeconds(2));
-            Assert.Equal(0, manager.ActiveTraceCount);
-            Assert.Equal(expectedSmplns.Length, sent.Count);
+            manager.ActiveTraceCount.ShouldBe(0);
+            sent.Count.ShouldBe(expectedSmplns.Length);
 
             for (int i = 0; i < sent.Count; i++)
             {
                 SecsItem s6f1 = sent[i];
-                Assert.Equal(4, s6f1.Count);
-                Assert.Equal(7u, s6f1[0].GetU4());
-                Assert.Equal(expectedSmplns[i], s6f1[1].GetU4());
-                Assert.Equal(expectedStimeLength, s6f1[2].GetString().Length);
-                Assert.Equal(expectedValueCounts[i], s6f1[3].Count);
+                s6f1.Count.ShouldBe(4);
+                s6f1[0].GetU4().ShouldBe(7u);
+                s6f1[1].GetU4().ShouldBe(expectedSmplns[i]);
+                s6f1[2].GetString().Length.ShouldBe(expectedStimeLength);
+                s6f1[3].Count.ShouldBe(expectedValueCounts[i]);
             }
         }
     }
@@ -177,30 +180,30 @@ public sealed class GemTraceManagerTests
         var (clock, _, _, sent, manager, handlers) = CreateContext();
         await using (manager)
         {
-            Assert.Equal((byte)GemTraceAck.Ok, handlers.HandleS2F23(SecsItem.L(
-                SecsItem.U4(10), SecsItem.A("000001"), SecsItem.U4(10), SecsItem.U4(1), SecsItem.L(SecsItem.U4(100)))).GetBytes()[0]);
+            (handlers.HandleS2F23(SecsItem.L(
+                SecsItem.U4(10), SecsItem.A("000001"), SecsItem.U4(10), SecsItem.U4(1), SecsItem.L(SecsItem.U4(100)))).GetBytes()[0]).ShouldBe((byte)GemTraceAck.Ok);
 
             clock.Advance(TimeSpan.FromSeconds(1));
             await Task.Yield();
-            Assert.Single(sent);
+            sent.ShouldHaveSingleItem();
 
             // TOTSMP == 0 with zero DSPER/REPGSZ/empty SVIDs cancels trace 10
             SecsItem cancelAck = handlers.HandleS2F23(SecsItem.L(
                 SecsItem.U4(10), SecsItem.A("000000"), SecsItem.U4(0), SecsItem.U4(0), SecsItem.L()));
-            Assert.Equal((byte)GemTraceAck.Ok, cancelAck.GetBytes()[0]);
-            Assert.Equal(0, manager.ActiveTraceCount);
+            cancelAck.GetBytes()[0].ShouldBe((byte)GemTraceAck.Ok);
+            manager.ActiveTraceCount.ShouldBe(0);
 
             clock.Advance(TimeSpan.FromSeconds(5));
             await Task.Yield();
-            Assert.Single(sent);
+            sent.ShouldHaveSingleItem();
 
             // Start another trace and verify StopAllAsync cancels cleanly
-            Assert.Equal((byte)GemTraceAck.Ok, handlers.HandleS2F23(SecsItem.L(
-                SecsItem.U4(11), SecsItem.A("000001"), SecsItem.U4(10), SecsItem.U4(1), SecsItem.L(SecsItem.U4(100)))).GetBytes()[0]);
-            Assert.Equal(1, manager.ActiveTraceCount);
+            (handlers.HandleS2F23(SecsItem.L(
+                SecsItem.U4(11), SecsItem.A("000001"), SecsItem.U4(10), SecsItem.U4(1), SecsItem.L(SecsItem.U4(100)))).GetBytes()[0]).ShouldBe((byte)GemTraceAck.Ok);
+            manager.ActiveTraceCount.ShouldBe(1);
 
             await manager.StopAllAsync();
-            Assert.Equal(0, manager.ActiveTraceCount);
+            manager.ActiveTraceCount.ShouldBe(0);
         }
     }
 }

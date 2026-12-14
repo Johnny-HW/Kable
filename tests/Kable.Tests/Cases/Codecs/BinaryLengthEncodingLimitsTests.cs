@@ -2,8 +2,11 @@ namespace Kable.Tests.Cases.Codecs;
 
 using System.Buffers;
 using Kable.Codecs;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class BinaryLengthEncodingLimitsTests
 {
     [Theory]
@@ -15,9 +18,9 @@ public class BinaryLengthEncodingLimitsTests
         var writer = new ArrayBufferWriter<byte>();
         codec.Encode(new byte[65535], writer);
         var input = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref input, out var decoded));
-        Assert.Equal(65535, decoded.Length);
-        Assert.True(input.IsEmpty);
+        codec.TryDecode(ref input, out var decoded).ShouldBeTrue();
+        decoded.Length.ShouldBe(65535);
+        input.IsEmpty.ShouldBeTrue();
     }
 
     [Theory]
@@ -27,7 +30,7 @@ public class BinaryLengthEncodingLimitsTests
     {
         var codec = new BinaryLengthPrefixedCodec(header, maxFrameSize: limit);
         var writer = new ArrayBufferWriter<byte>();
-        Assert.Throws<ArgumentOutOfRangeException>(() => codec.Encode(new byte[size], writer));
-        Assert.Equal(0, writer.WrittenCount);
+        Should.Throw<ArgumentOutOfRangeException>(() => codec.Encode(new byte[size], writer));
+        writer.WrittenCount.ShouldBe(0);
     }
 }

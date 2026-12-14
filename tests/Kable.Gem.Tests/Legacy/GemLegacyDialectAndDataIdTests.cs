@@ -17,8 +17,11 @@ using Kable.Gem.Modeling;
 using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemLegacyDialectAndDataIdTests
 {
     public static TheoryData<SecsItem, uint> NumericDataIdMatrix() => new()
@@ -36,7 +39,7 @@ public sealed class GemLegacyDialectAndDataIdTests
 
     public static TheoryData<SecsItem?> InvalidDataIdMatrix() => new()
     {
-        null,
+        (SecsItem?)null,
         SecsItem.A(string.Empty),
         SecsItem.I4(-1),
         SecsItem.U8(ulong.MaxValue),
@@ -62,16 +65,16 @@ public sealed class GemLegacyDialectAndDataIdTests
         var id = new GemId(rawId);
         SecsItem encoded = GemIdCodec.Encode(id, format);
 
-        Assert.Equal(expectedWireFormat, encoded.Format);
+        encoded.Format.ShouldBe(expectedWireFormat);
         GemId decoded = GemIdCodec.Decode(encoded);
         if (format == GemIdFormat.Ascii)
         {
-            Assert.False(decoded.IsNumeric);
-            Assert.Equal(rawId.ToString(System.Globalization.CultureInfo.InvariantCulture), decoded.Text);
+            decoded.IsNumeric.ShouldBeFalse();
+            decoded.Text.ShouldBe(rawId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
         else
         {
-            Assert.Equal(id, decoded);
+            decoded.ShouldBe(id);
         }
     }
 
@@ -81,7 +84,7 @@ public sealed class GemLegacyDialectAndDataIdTests
     [InlineData(65_536u, GemIdFormat.U2)]
     [InlineData(2_147_483_648u, GemIdFormat.I4)]
     public void GemIdCodec_Encode_ThrowsOverflowWhenOutOfRange(uint rawId, GemIdFormat format)
-        => Assert.Throws<OverflowException>(() => GemIdCodec.Encode(new GemId(rawId), format));
+        => Should.Throw<OverflowException>(() => GemIdCodec.Encode(new GemId(rawId), format));
 
     [Theory]
     [InlineData("U1", "255", true, null)]
@@ -112,10 +115,10 @@ public sealed class GemLegacyDialectAndDataIdTests
         GemModelDocument doc = GemModelYamlLoader.Load(yaml);
         GemModelValidationResult result = GemModelValidator.Validate(doc);
 
-        Assert.Equal(expectedValid, result.IsValid);
+        result.IsValid.ShouldBe(expectedValid);
         if (expectedCode is not null)
         {
-            Assert.Contains(result.Diagnostics, d => string.Equals(d.Code, expectedCode, StringComparison.Ordinal));
+            result.Diagnostics.ShouldContain(d => string.Equals(d.Code, expectedCode, StringComparison.Ordinal));
         }
     }
 
@@ -123,43 +126,43 @@ public sealed class GemLegacyDialectAndDataIdTests
     public async Task Fab200mmLegacy_PresetTemplateAndSchema_AreValidAndIsolated()
     {
         GemOptions preset = GemFabProfiles.Fab200mmLegacy();
-        Assert.Equal(GemIdFormat.U2, preset.Dialect.IdFormat);
-        Assert.Equal(GemClockFormat.Format12, preset.Dialect.ClockFormat);
-        Assert.True(preset.Dialect.EnableLegacyMessages);
-        Assert.False(preset.Dialect.EnableGem300);
-        Assert.False(preset.Dialect.EnableFormattedRecipes);
-        Assert.False(preset.Dialect.EnableEnhancedRemoteCommands);
-        Assert.False(preset.Dialect.EnableFdcTrace);
+        preset.Dialect.IdFormat.ShouldBe(GemIdFormat.U2);
+        preset.Dialect.ClockFormat.ShouldBe(GemClockFormat.Format12);
+        preset.Dialect.EnableLegacyMessages.ShouldBeTrue();
+        preset.Dialect.EnableGem300.ShouldBeFalse();
+        preset.Dialect.EnableFormattedRecipes.ShouldBeFalse();
+        preset.Dialect.EnableEnhancedRemoteCommands.ShouldBeFalse();
+        preset.Dialect.EnableFdcTrace.ShouldBeFalse();
 
         var defaultDialect = new GemDialectOptions();
-        Assert.False(defaultDialect.EnableLegacyMessages);
+        defaultDialect.EnableLegacyMessages.ShouldBeFalse();
         GemDialectOptions snap = defaultDialect.Snapshot();
         defaultDialect.EnableLegacyMessages = true;
-        Assert.False(snap.EnableLegacyMessages);
+        snap.EnableLegacyMessages.ShouldBeFalse();
 
         string repoRoot = FindRepoRoot();
         string templatePath = Path.Combine(repoRoot, "schemas", "templates", "fab200mm-legacy.gem-model.yaml");
         GemModelDocument doc = await GemModelYamlLoader.LoadFromFileAsync(templatePath);
         GemModelValidationResult validation = GemModelValidator.Validate(doc);
 
-        Assert.Equal(GemModelProfile.Fab200mmLegacy, doc.Profile);
-        Assert.True(validation.IsValid, string.Join("; ", validation.Diagnostics));
+        doc.Profile.ShouldBe(GemModelProfile.Fab200mmLegacy);
+        validation.IsValid.ShouldBeTrue(string.Join("; ", validation.Diagnostics));
         GemOptions appliedOpts = GemModelApplier.CreateOptions(doc);
-        Assert.True(appliedOpts.Dialect.EnableLegacyMessages);
-        Assert.False(appliedOpts.Dialect.EnableGem300);
+        appliedOpts.Dialect.EnableLegacyMessages.ShouldBeTrue();
+        appliedOpts.Dialect.EnableGem300.ShouldBeFalse();
 
         string schemaPath = Path.Combine(repoRoot, "schemas", "gem-model.schema.json");
         using JsonDocument json = JsonDocument.Parse(await File.ReadAllTextAsync(schemaPath));
         JsonElement root = json.RootElement;
         string[] profiles = [.. root.GetProperty("properties").GetProperty("profile").GetProperty("enum").EnumerateArray().Select(e => e.GetString()!)];
-        Assert.Contains("Fab200mmLegacy", profiles);
+        profiles.ShouldContain("Fab200mmLegacy");
 
         JsonElement dialectProps = root.GetProperty("$defs").GetProperty("dialectOverride").GetProperty("properties");
-        Assert.True(dialectProps.TryGetProperty("enableLegacyMessages", out _));
+        (dialectProps.TryGetProperty("enableLegacyMessages", out _)).ShouldBeTrue();
         string[] idFormats = [.. dialectProps.GetProperty("idFormat").GetProperty("enum").EnumerateArray().Select(e => e.GetString()!)];
-        Assert.Contains("U1", idFormats);
-        Assert.Contains("I2", idFormats);
-        Assert.Contains("I4", idFormats);
+        idFormats.ShouldContain("U1");
+        idFormats.ShouldContain("I2");
+        idFormats.ShouldContain("I4");
     }
 
     [Theory]
@@ -186,20 +189,20 @@ public sealed class GemLegacyDialectAndDataIdTests
         router.RegisterHandler("START", (_, _) => Task.FromResult(new GemRemoteCommandResult(GemHcack.Acknowledge)));
 
         GemId decoded = GemVariableHandlers.ReadDataIdOrThrow(dataIdItem, "Test DATAID");
-        Assert.Equal(expectedDataId, decoded.IsNumeric ? decoded.NumericValue : uint.Parse(decoded.Text!, System.Globalization.CultureInfo.InvariantCulture));
+        (decoded.IsNumeric ? decoded.NumericValue : uint.Parse(decoded.Text!, System.Globalization.CultureInfo.InvariantCulture)).ShouldBe(expectedDataId);
 
         SecsItem s2f34 = eventHandlers.HandleS2F33(SecsItem.L(dataIdItem, SecsItem.L(SecsItem.L(SecsItem.U4(20), SecsItem.L(SecsItem.U4(10))))));
-        Assert.Equal((byte)0, s2f34.GetBytes()[0]);
+        s2f34.GetBytes()[0].ShouldBe((byte)0);
 
         SecsItem s2f36 = eventHandlers.HandleS2F35(SecsItem.L(dataIdItem, SecsItem.L(SecsItem.L(SecsItem.U4(100), SecsItem.L(SecsItem.U4(20))))));
-        Assert.Equal((byte)0, s2f36.GetBytes()[0]);
+        s2f36.GetBytes()[0].ShouldBe((byte)0);
 
         SecsItem s2f40 = diag.HandleS2F39(SecsItem.L(dataIdItem, SecsItem.U4(128)));
-        Assert.Equal((byte)GemMultiBlockGrant.Ok, s2f40.GetBytes()[0]);
-        Assert.Equal(expectedDataId, capturedS2F39DataId);
+        s2f40.GetBytes()[0].ShouldBe((byte)GemMultiBlockGrant.Ok);
+        capturedS2F39DataId.ShouldBe(expectedDataId);
 
         SecsItem s2f50 = await router.HandleS2F49Async(SecsItem.L(dataIdItem, SecsItem.A("OBJ"), SecsItem.A("START"), SecsItem.L()));
-        Assert.Equal((byte)GemHcack.Acknowledge, s2f50[0].GetBytes()[0]);
+        s2f50[0].GetBytes()[0].ShouldBe((byte)GemHcack.Acknowledge);
     }
 
     [Fact]
@@ -214,17 +217,17 @@ public sealed class GemLegacyDialectAndDataIdTests
         var router = new GemRemoteCommandRouter();
         router.RegisterHandler("GO", (_, _) => Task.FromResult(new GemRemoteCommandResult(GemHcack.Acknowledge)));
 
-        Assert.Equal(new GemId("BATCH_001"), GemVariableHandlers.ReadDataIdOrThrow(asciiDataId, "DATAID"));
+        (GemVariableHandlers.ReadDataIdOrThrow(asciiDataId, "DATAID")).ShouldBe(new GemId("BATCH_001"));
 
         SecsItem s2f34 = eventHandlers.HandleS2F33(
             SecsItem.L(asciiDataId, SecsItem.L(SecsItem.L(SecsItem.U4(20), SecsItem.L(SecsItem.U4(10))))));
-        Assert.Equal((byte)0, s2f34.GetBytes()[0]);
+        s2f34.GetBytes()[0].ShouldBe((byte)0);
 
         SecsItem s2f36 = eventHandlers.HandleS2F35(
             SecsItem.L(asciiDataId, SecsItem.L(SecsItem.L(SecsItem.U4(100), SecsItem.L(SecsItem.U4(20))))));
-        Assert.Equal((byte)0, s2f36.GetBytes()[0]);
+        s2f36.GetBytes()[0].ShouldBe((byte)0);
         SecsItem s2f50 = await router.HandleS2F49Async(SecsItem.L(asciiDataId, SecsItem.A("OBJ"), SecsItem.A("GO"), SecsItem.L()));
-        Assert.Equal((byte)GemHcack.Acknowledge, s2f50[0].GetBytes()[0]);
+        s2f50[0].GetBytes()[0].ShouldBe((byte)GemHcack.Acknowledge);
     }
 
     [Theory]
@@ -235,21 +238,21 @@ public sealed class GemLegacyDialectAndDataIdTests
         var router = new GemRemoteCommandRouter();
         var diag = new GemDiagnosticHandlers();
 
-        Assert.Throws<FormatException>(() => GemVariableHandlers.ReadDataIdOrThrow(badItem, "DATAID"));
+        Should.Throw<FormatException>(() => GemVariableHandlers.ReadDataIdOrThrow(badItem, "DATAID"));
         if (badItem is not null)
         {
-            Assert.Throws<FormatException>(() => events.HandleS2F33(SecsItem.L(badItem, SecsItem.L())));
-            Assert.Throws<FormatException>(() => events.HandleS2F35(SecsItem.L(badItem, SecsItem.L())));
-            await Assert.ThrowsAsync<FormatException>(() => router.HandleS2F49Async(SecsItem.L(badItem, SecsItem.A("O"), SecsItem.A("C"), SecsItem.L())));
+            Should.Throw<FormatException>(() => events.HandleS2F33(SecsItem.L(badItem, SecsItem.L())));
+            Should.Throw<FormatException>(() => events.HandleS2F35(SecsItem.L(badItem, SecsItem.L())));
+            await Should.ThrowAsync<FormatException>(() => router.HandleS2F49Async(SecsItem.L(badItem, SecsItem.A("O"), SecsItem.A("C"), SecsItem.L())));
 
             if (badItem.Count == 1 && badItem.Format is SecsItemFormat.I4 or SecsItemFormat.U8)
             {
                 SecsItem grant = diag.HandleS2F39(SecsItem.L(badItem, SecsItem.U4(64)));
-                Assert.Equal((byte)GemMultiBlockGrant.InvalidDataId, grant.GetBytes()[0]);
+                grant.GetBytes()[0].ShouldBe((byte)GemMultiBlockGrant.InvalidDataId);
             }
             else
             {
-                Assert.Throws<FormatException>(() => diag.HandleS2F39(SecsItem.L(badItem, SecsItem.U4(64))));
+                Should.Throw<FormatException>(() => diag.HandleS2F39(SecsItem.L(badItem, SecsItem.U4(64))));
             }
         }
     }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Core.Plc;
 using Kable.Engine;
 using Kable.Exceptions;
@@ -11,8 +12,10 @@ using Kable.Testing.Faults;
 using Kable.Xgt;
 using Kable.Xgt.Codecs;
 using Kable.Xgt.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class XgtFaultRegressionTests
 {
     [Theory]
@@ -31,11 +34,11 @@ public sealed class XgtFaultRegressionTests
         for (int i = 0; i < byteCount; i++) data[i] = (byte)(i & 0xFF);
 
         await client.WriteBytesAsync("%DB100", data);
-        Assert.Equal(expectedFramesPerOp, responder.ReceivedFrames.Count);
+        responder.ReceivedFrames.Count.ShouldBe(expectedFramesPerOp);
 
         byte[] actual = await client.ReadBytesAsync("%DB100", byteCount);
-        Assert.Equal(expectedFramesPerOp * 2, responder.ReceivedFrames.Count);
-        Assert.Equal(data, actual);
+        responder.ReceivedFrames.Count.ShouldBe(expectedFramesPerOp * 2);
+        actual.ShouldBe(data);
     }
 
     [Fact]
@@ -51,28 +54,28 @@ public sealed class XgtFaultRegressionTests
         for (int i = 0; i < words.Length; i++) words[i] = (ushort)(i + 100);
 
         await client.WriteWordsAsync("%MW100", words);
-        Assert.Equal(2, responder.ReceivedFrames.Count);
+        responder.ReceivedFrames.Count.ShouldBe(2);
 
         ushort[] readBack = await client.ReadWordsAsync("%MW100", words.Length);
-        Assert.Equal(4, responder.ReceivedFrames.Count);
-        Assert.Equal(words, readBack);
+        responder.ReceivedFrames.Count.ShouldBe(4);
+        readBack.ShouldBe(words);
     }
 
     [Fact]
     public void XgtVariable_OffsetArithmetic_HandlesBitByteWordDWordLWord()
     {
-        Assert.Equal("%MB105", XgtVariable.Parse("%MB100").AddBytes(5).ToByteDeviceString());
-        Assert.Equal("%MB1600", XgtVariable.Parse("%MW100").AddBytes(1400).ToByteDeviceString());
-        Assert.Equal("%MW103", XgtVariable.Parse("%MW100").AddWords(3).ToVariableString());
-        Assert.Equal("%DB1440", XgtVariable.Parse("%DD10").AddBytes(1400).ToByteDeviceString());
-        Assert.Equal("%DB1440", XgtVariable.Parse("%DL5").AddBytes(1400).ToByteDeviceString());
-        Assert.Equal("%MB1402", XgtVariable.Parse("%MX16").AddBytes(1400).ToByteDeviceString());
+        XgtVariable.Parse("%MB100").AddBytes(5).ToByteDeviceString().ShouldBe("%MB105");
+        XgtVariable.Parse("%MW100").AddBytes(1400).ToByteDeviceString().ShouldBe("%MB1600");
+        XgtVariable.Parse("%MW100").AddWords(3).ToVariableString().ShouldBe("%MW103");
+        XgtVariable.Parse("%DD10").AddBytes(1400).ToByteDeviceString().ShouldBe("%DB1440");
+        XgtVariable.Parse("%DL5").AddBytes(1400).ToByteDeviceString().ShouldBe("%DB1440");
+        XgtVariable.Parse("%MX16").AddBytes(1400).ToByteDeviceString().ShouldBe("%MB1402");
     }
 
     [Theory]
     [InlineData(16, 1)]
     [InlineData(17, 2)]
-    public async Task IndividualReadWrite_BatchesAtMax16Blocks(int blockCount, int expectedFramesPerOp)
+    public async Task IndividualReadWrite_Exceeding16Blocks_BatchesAtMax16(int blockCount, int expectedFramesPerOp)
     {
         await using var ctx = new FaultInjectionConnectionContext();
         await using var responder = new MockXgtFaultResponder(ctx);
@@ -90,14 +93,14 @@ public sealed class XgtFaultRegressionTests
         }
 
         await client.WriteIndividualAsync(items);
-        Assert.Equal(expectedFramesPerOp, responder.ReceivedFrames.Count);
+        responder.ReceivedFrames.Count.ShouldBe(expectedFramesPerOp);
 
         byte[][] results = await client.ReadIndividualAsync(variables);
-        Assert.Equal(expectedFramesPerOp * 2, responder.ReceivedFrames.Count);
-        Assert.Equal(blockCount, results.Length);
+        responder.ReceivedFrames.Count.ShouldBe(expectedFramesPerOp * 2);
+        results.Length.ShouldBe(blockCount);
         for (int i = 0; i < blockCount; i++)
         {
-            Assert.Equal(items[i].Data.ToArray(), results[i]);
+            results[i].ShouldBe(items[i].Data.ToArray());
         }
     }
 
@@ -112,8 +115,8 @@ public sealed class XgtFaultRegressionTests
         {
             await client.ConnectAsync();
             await client.WriteWordsAsync("%MW50", new ushort[] { 0x1234, 0xABCD });
-            Assert.Equal([0x1234, 0xABCD], await client.ReadWordsAsync("%MW50", 2));
-            Assert.True(dribble.InboundChunksEmitted > 4);
+            (await client.ReadWordsAsync("%MW50", 2)).ShouldBe(new ushort[] { 0x1234, 0xABCD });
+            dribble.InboundChunksEmitted.ShouldBeGreaterThan(4);
         }
 
         var coalesce = new CoalesceFaultPlan(frameCount: 2, targetDirection: FaultDirection.Inbound);
@@ -130,9 +133,9 @@ public sealed class XgtFaultRegressionTests
             Task<ushort[]> r1 = client.ReadWordsAsync("%MW0", 2);
             Task<ushort[]> r2 = client.ReadWordsAsync("%MW10", 2);
             ushort[][] readResults = await Task.WhenAll(r1, r2);
-            Assert.True(coalesce.CoalescedFlushes >= 2);
-            Assert.Equal([11, 22], readResults[0]);
-            Assert.Equal([33, 44], readResults[1]);
+            coalesce.CoalescedFlushes.ShouldBeGreaterThanOrEqualTo(2);
+            readResults[0].ShouldBe(new ushort[] { 11, 22 });
+            readResults[1].ShouldBe(new ushort[] { 33, 44 });
         }
 
         var tcpReset = HalfOpenBlackholeFaultPlan.TcpResetAfterFrames(frames: 0, midFrameBytes: 8);
@@ -142,8 +145,8 @@ public sealed class XgtFaultRegressionTests
         await using (var client = new XgtClient(session, new XgtOptions { Timeout = TimeSpan.FromSeconds(2) }))
         {
             await client.ConnectAsync();
-            await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.ReadWordsAsync("%MW0", 1));
-            Assert.True(tcpReset.ResetInjected);
+            await Should.ThrowAsync<DeviceDisconnectedException>(() => client.ReadWordsAsync("%MW0", 1));
+            tcpReset.ResetInjected.ShouldBeTrue();
         }
 
         var lateReply = new LateReplyFaultPlan(TimeSpan.FromMilliseconds(250), deliverAfterDelay: true, triggerOnWrite: 1);
@@ -153,15 +156,15 @@ public sealed class XgtFaultRegressionTests
         await using (var client = new XgtClient(session, new XgtOptions { Timeout = TimeSpan.FromMilliseconds(60) }))
         {
             await client.ConnectAsync();
-            await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadWordsAsync("%MW0", 1));
+            await Should.ThrowAsync<DeviceTimeoutException>(() => client.ReadWordsAsync("%MW0", 1));
             client.DefaultTimeout = TimeSpan.FromSeconds(2);
             await client.WriteWordsAsync("%MW1", new ushort[] { 77 });
-            Assert.Equal([77], await client.ReadWordsAsync("%MW1", 1));
+            (await client.ReadWordsAsync("%MW1", 1)).ShouldBe(new ushort[] { 77 });
         }
     }
 
     [Fact]
-    public async Task XgtPlcTagAccessor_ImplementsNonThrowingContract()
+    public async Task XgtPlcTagAccessor_ValidAndErrorTargets_ImplementsNonThrowingContract()
     {
         await using var ctx = new FaultInjectionConnectionContext();
         await using var responder = new MockXgtFaultResponder(ctx);
@@ -172,20 +175,20 @@ public sealed class XgtFaultRegressionTests
         await client.ConnectAsync();
 
         IPlcTagAccessor accessor = new XgtPlcTagAccessor(client);
-        Assert.True((await accessor.TryWriteAsync("%MW10", 0x12345678)).IsSuccess);
+        (await accessor.TryWriteAsync("%MW10", 0x12345678)).IsSuccess.ShouldBeTrue();
         PlcReadResult<int> readInt = await accessor.TryReadAsync<int>("%MW10");
-        Assert.True(readInt.IsSuccess);
-        Assert.Equal(0x12345678, readInt.Value);
+        readInt.IsSuccess.ShouldBeTrue();
+        readInt.Value.ShouldBe(0x12345678);
 
-        Assert.True((await accessor.TryWriteAsync("%MX20", true)).IsSuccess);
-        Assert.True((await accessor.TryReadAsync<bool>("%MX20")).Value);
+        (await accessor.TryWriteAsync("%MX20", true)).IsSuccess.ShouldBeTrue();
+        (await accessor.TryReadAsync<bool>("%MX20")).Value.ShouldBeTrue();
 
         PlcReadResult<byte[]> bytes = await accessor.TryReadBytesAsync("%MW10", 4);
-        Assert.True(bytes.IsSuccess);
-        Assert.Equal([0x78, 0x56, 0x34, 0x12], bytes.Value);
+        bytes.IsSuccess.ShouldBeTrue();
+        bytes.Value.ShouldBe(new byte[] { 0x78, 0x56, 0x34, 0x12 });
 
         PlcReadResult<ushort> err = await accessor.TryReadAsync<ushort>("%MW999");
-        Assert.False(err.IsSuccess);
-        Assert.Equal("0x0011", err.ErrorCode);
+        err.IsSuccess.ShouldBeFalse();
+        err.ErrorCode.ShouldBe("0x0011");
     }
 }

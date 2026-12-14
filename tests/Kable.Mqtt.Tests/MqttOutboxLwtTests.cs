@@ -2,14 +2,17 @@ namespace Kable.Mqtt.Tests;
 
 using System.Text;
 using System.Text.Json;
+using Common.Testing.Traits;
 using Kable.Mqtt.Outbox;
 using Kable.Mqtt.Telemetry;
 using Microsoft.Extensions.Options;
 using MQTTnet;
 using MQTTnet.Client;
 using MQTTnet.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class MqttOutboxLwtTests
 {
     private static readonly byte[] WillOnlinePayload = Encoding.UTF8.GetBytes("{\"status\":\"offline\"}");
@@ -18,38 +21,38 @@ public sealed class MqttOutboxLwtTests
     public void Options_DefaultsAndValidation_EnforceOutboxAndReconnectBounds()
     {
         var defaults = new MqttOptions();
-        Assert.Null(defaults.WillTopic);
-        Assert.Null(defaults.WillPayload);
-        Assert.Equal(MqttQualityOfServiceLevel.AtMostOnce, defaults.WillQos);
-        Assert.False(defaults.WillRetain);
-        Assert.Equal(0, defaults.OutboxCapacity);
-        Assert.Equal(MqttOutboxFullMode.DropOldest, defaults.OutboxFullMode);
-        Assert.True(defaults.EnableAutoReconnect);
-        Assert.Equal(TimeSpan.FromMilliseconds(500), defaults.ReconnectInitialDelay);
-        Assert.Equal(TimeSpan.FromSeconds(30), defaults.ReconnectMaxDelay);
-        Assert.Null(defaults.TimeProvider);
+        defaults.WillTopic.ShouldBeNull();
+        defaults.WillPayload.ShouldBeNull();
+        defaults.WillQos.ShouldBe(MqttQualityOfServiceLevel.AtMostOnce);
+        defaults.WillRetain.ShouldBeFalse();
+        defaults.OutboxCapacity.ShouldBe(0);
+        defaults.OutboxFullMode.ShouldBe(MqttOutboxFullMode.DropOldest);
+        defaults.EnableAutoReconnect.ShouldBeTrue();
+        defaults.ReconnectInitialDelay.ShouldBe(TimeSpan.FromMilliseconds(500));
+        defaults.ReconnectMaxDelay.ShouldBe(TimeSpan.FromSeconds(30));
+        defaults.TimeProvider.ShouldBeNull();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new MqttTelemetryPublisher(new FakeMqttClient(), Options.Create(new MqttOptions { OutboxCapacity = -1 })));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new MqttTelemetryPublisher(new FakeMqttClient(), Options.Create(new MqttOptions { ReconnectInitialDelay = TimeSpan.Zero })));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new MqttTelemetryPublisher(new FakeMqttClient(), Options.Create(new MqttOptions
             {
                 ReconnectInitialDelay = TimeSpan.FromSeconds(5),
                 ReconnectMaxDelay = TimeSpan.FromSeconds(2)
             })));
-        Assert.Throws<ArgumentException>(() =>
+        Should.Throw<ArgumentException>(() =>
             MqttTelemetryPublisher.BuildClientOptions(new MqttOptions { WillTopic = "bad/+/will" }));
-        Assert.Throws<ArgumentException>(() =>
+        Should.Throw<ArgumentException>(() =>
             MqttTelemetryPublisher.BuildClientOptions(new MqttOptions { WillTopic = "   " }));
     }
 
     [Fact]
-    public void BuildClientOptions_MapsLastWillAndTestamentSettings()
+    public void BuildClientOptions_WithWillSettings_MapsLastWillAndTestament()
     {
         var withoutWill = MqttTelemetryPublisher.BuildClientOptions(new MqttOptions());
-        Assert.Null(withoutWill.WillTopic);
+        withoutWill.WillTopic.ShouldBeNull();
 
         var withWill = MqttTelemetryPublisher.BuildClientOptions(new MqttOptions
         {
@@ -62,10 +65,10 @@ public sealed class MqttOutboxLwtTests
             WillRetain = true
         });
 
-        Assert.Equal("devices/plc-edge-1/lwt", withWill.WillTopic);
-        Assert.Equal(WillOnlinePayload, withWill.WillPayload);
-        Assert.Equal(MqttQualityOfServiceLevel.ExactlyOnce, withWill.WillQualityOfServiceLevel);
-        Assert.True(withWill.WillRetain);
+        withWill.WillTopic.ShouldBe("devices/plc-edge-1/lwt");
+        withWill.WillPayload.ShouldBe(WillOnlinePayload);
+        withWill.WillQualityOfServiceLevel.ShouldBe(MqttQualityOfServiceLevel.ExactlyOnce);
+        withWill.WillRetain.ShouldBeTrue();
     }
 
     [Fact]
@@ -74,11 +77,11 @@ public sealed class MqttOutboxLwtTests
         var dropOldest = new MqttOfflineOutbox(capacity: 3, MqttOutboxFullMode.DropOldest);
         for (int i = 1; i <= 5; i++)
         {
-            Assert.True(dropOldest.TryEnqueue(BuildMsg($"t/{i}")));
+            dropOldest.TryEnqueue(BuildMsg($"t/{i}")).ShouldBeTrue();
         }
 
-        Assert.Equal(3, dropOldest.Count);
-        Assert.Equal(2, dropOldest.DroppedFromOutbox);
+        dropOldest.Count.ShouldBe(3);
+        dropOldest.DroppedFromOutbox.ShouldBe(2);
 
         var drained = new List<string>();
         int count = await dropOldest.DrainAsync((msg, _) =>
@@ -87,22 +90,22 @@ public sealed class MqttOutboxLwtTests
             return Task.CompletedTask;
         });
 
-        Assert.Equal(3, count);
-        Assert.Equal(0, dropOldest.Count);
-        Assert.Equal(["t/3", "t/4", "t/5"], drained);
+        count.ShouldBe(3);
+        dropOldest.Count.ShouldBe(0);
+        drained.ShouldBe(["t/3", "t/4", "t/5"]);
 
         var rejectNew = new MqttOfflineOutbox(capacity: 3, MqttOutboxFullMode.RejectNew);
-        Assert.True(rejectNew.TryEnqueue(BuildMsg("r/1")));
-        Assert.True(rejectNew.TryEnqueue(BuildMsg("r/2")));
-        Assert.True(rejectNew.TryEnqueue(BuildMsg("r/3")));
-        Assert.False(rejectNew.TryEnqueue(BuildMsg("r/4")));
-        Assert.False(rejectNew.TryEnqueue(BuildMsg("r/5")));
-        Assert.Equal(3, rejectNew.Count);
-        Assert.Equal(2, rejectNew.DroppedFromOutbox);
+        rejectNew.TryEnqueue(BuildMsg("r/1")).ShouldBeTrue();
+        rejectNew.TryEnqueue(BuildMsg("r/2")).ShouldBeTrue();
+        rejectNew.TryEnqueue(BuildMsg("r/3")).ShouldBeTrue();
+        rejectNew.TryEnqueue(BuildMsg("r/4")).ShouldBeFalse();
+        rejectNew.TryEnqueue(BuildMsg("r/5")).ShouldBeFalse();
+        rejectNew.Count.ShouldBe(3);
+        rejectNew.DroppedFromOutbox.ShouldBe(2);
 
         var rejectDrained = new List<string>();
         int call = 0;
-        await Assert.ThrowsAsync<IOException>(() => rejectNew.DrainAsync((msg, _) =>
+        await Should.ThrowAsync<IOException>(() => rejectNew.DrainAsync((msg, _) =>
         {
             call++;
             if (call == 2)
@@ -114,14 +117,14 @@ public sealed class MqttOutboxLwtTests
         }));
 
         // First item succeeded and drained; items 2 and 3 remain in FIFO order.
-        Assert.Equal(["r/1"], rejectDrained);
-        Assert.Equal(2, rejectNew.Count);
+        rejectDrained.ShouldBe(["r/1"]);
+        rejectNew.Count.ShouldBe(2);
         await rejectNew.DrainAsync((msg, _) =>
         {
             rejectDrained.Add(msg.Topic);
             return Task.CompletedTask;
         });
-        Assert.Equal(["r/1", "r/2", "r/3"], rejectDrained);
+        rejectDrained.ShouldBe(["r/1", "r/2", "r/3"]);
     }
 
     [Fact]
@@ -142,14 +145,14 @@ public sealed class MqttOutboxLwtTests
                 i % 2 == 0 ? MqttQualityOfServiceLevel.AtLeastOnce : MqttQualityOfServiceLevel.AtMostOnce);
         }
 
-        Assert.Equal(3, dropPublisher.OutboxCount);
-        Assert.Equal(2, dropPublisher.DroppedFromOutbox);
-        Assert.Equal(0, dropPublisher.DroppedWhileDisconnected);
+        dropPublisher.OutboxCount.ShouldBe(3);
+        dropPublisher.DroppedFromOutbox.ShouldBe(2);
+        dropPublisher.DroppedWhileDisconnected.ShouldBe(0);
 
         await dropPublisher.StartAsync();
-        Assert.Equal(0, dropPublisher.OutboxCount);
+        dropPublisher.OutboxCount.ShouldBe(0);
         var flushed = client.PublishedMessages.Select(m => JsonDocument.Parse(m.PayloadSegment).RootElement.GetProperty("name").GetString()!).ToArray();
-        Assert.Equal(["m3", "m4", "m5"], flushed);
+        flushed.ShouldBe(["m3", "m4", "m5"]);
 
         var rejectClient = new FakeMqttClient();
         await using var rejectPublisher = new MqttTelemetryPublisher(rejectClient, Options.Create(new MqttOptions
@@ -163,11 +166,11 @@ public sealed class MqttOutboxLwtTests
         await rejectPublisher.PublishRawAsync("raw/2", new byte[] { 2 }, MqttQualityOfServiceLevel.AtLeastOnce);
         await rejectPublisher.PublishRawAsync("raw/3", new byte[] { 3 }, MqttQualityOfServiceLevel.AtLeastOnce);
 
-        Assert.Equal(2, rejectPublisher.OutboxCount);
-        Assert.Equal(1, rejectPublisher.DroppedFromOutbox);
+        rejectPublisher.OutboxCount.ShouldBe(2);
+        rejectPublisher.DroppedFromOutbox.ShouldBe(1);
 
         await rejectPublisher.StartAsync();
-        Assert.Equal(["kable/telemetry/raw/1", "kable/telemetry/raw/2"], rejectClient.PublishedMessages.Select(m => m.Topic).ToArray());
+        rejectClient.PublishedMessages.Select(m => m.Topic).ToArray().ShouldBe(["kable/telemetry/raw/1", "kable/telemetry/raw/2"]);
     }
 
     [Fact]
@@ -204,47 +207,43 @@ public sealed class MqttOutboxLwtTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await publisher.StartAsync(timeout.Token);
         await attemptSignal.WaitAsync(timeout.Token);
-        Assert.Equal(1, attempts);
+        attempts.ShouldBe(1);
 
         await client.SimulateDropAsync();
-        await WaitUntilAsync(() => clock.RecordedDelays.Count >= 1, timeout.Token);
+        await clock.WaitForDelayCountAsync(1, timeout.Token);
 
         await publisher.PublishRawAsync("seq/1", new byte[] { 10 }, MqttQualityOfServiceLevel.AtLeastOnce, timeout.Token);
         await publisher.PublishRawAsync("seq/2", new byte[] { 20 }, MqttQualityOfServiceLevel.AtLeastOnce, timeout.Token);
-        Assert.Equal(2, publisher.OutboxCount);
+        publisher.OutboxCount.ShouldBe(2);
 
         clock.Advance(TimeSpan.FromMilliseconds(500));
         await attemptSignal.WaitAsync(timeout.Token);
-        await WaitUntilAsync(() => clock.RecordedDelays.Count >= 2, timeout.Token);
+        await clock.WaitForDelayCountAsync(2, timeout.Token);
 
         clock.Advance(TimeSpan.FromMilliseconds(1000));
         await attemptSignal.WaitAsync(timeout.Token);
-        await WaitUntilAsync(() => clock.RecordedDelays.Count >= 3, timeout.Token);
+        await clock.WaitForDelayCountAsync(3, timeout.Token);
 
         clock.Advance(TimeSpan.FromMilliseconds(2000));
         await attemptSignal.WaitAsync(timeout.Token);
-        await WaitUntilAsync(() => clock.RecordedDelays.Count >= 4, timeout.Token);
+        await clock.WaitForDelayCountAsync(4, timeout.Token);
 
         clock.Advance(TimeSpan.FromMilliseconds(2000));
         await attemptSignal.WaitAsync(timeout.Token);
-        await WaitUntilAsync(() => publisher.IsConnected && publisher.OutboxCount == 0, timeout.Token);
+        while (!(publisher.IsConnected && publisher.OutboxCount == 0))
+        {
+            timeout.Token.ThrowIfCancellationRequested();
+            await Task.Yield();
+        }
 
-        Assert.Equal(5, attempts);
-        Assert.InRange(clock.RecordedDelays[0], TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(500));
-        Assert.InRange(clock.RecordedDelays[1], TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(1000));
-        Assert.InRange(clock.RecordedDelays[2], TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
-        Assert.InRange(clock.RecordedDelays[3], TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
-        Assert.Equal(["kable/telemetry/seq/1", "kable/telemetry/seq/2"], client.PublishedMessages.Select(m => m.Topic).ToArray());
+        attempts.ShouldBe(5);
+        clock.RecordedDelays[0].ShouldBeInRange(TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(500));
+        clock.RecordedDelays[1].ShouldBeInRange(TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(1000));
+        clock.RecordedDelays[2].ShouldBeInRange(TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
+        clock.RecordedDelays[3].ShouldBeInRange(TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
+        client.PublishedMessages.Select(m => m.Topic).ToArray().ShouldBe(["kable/telemetry/seq/1", "kable/telemetry/seq/2"]);
     }
 
     private static MqttApplicationMessage BuildMsg(string topic) =>
         new MqttApplicationMessageBuilder().WithTopic(topic).WithPayload([1]).Build();
-
-    private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken ct)
-    {
-        while (!condition())
-        {
-            await Task.Delay(20, ct);
-        }
-    }
 }

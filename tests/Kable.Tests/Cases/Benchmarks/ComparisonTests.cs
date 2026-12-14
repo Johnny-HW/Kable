@@ -1,10 +1,13 @@
 using Kable.Comparison.Adapters;
 using Kable.Comparison.Infrastructure;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Benchmarks;
 
 [Collection("SessionSoakTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class ComparisonTests
 {
     [Fact]
@@ -13,9 +16,9 @@ public class ComparisonTests
         var inbox = new LineInbox();
         inbox.Receive("ONE\nTWO\nTH"u8);
         inbox.Receive("REE\n"u8);
-        Assert.Equal("ONE", await inbox.ReadAsync(CancellationToken.None));
-        Assert.Equal("TWO", await inbox.ReadAsync(CancellationToken.None));
-        Assert.Equal("THREE", await inbox.ReadAsync(CancellationToken.None));
+        (await inbox.ReadAsync(CancellationToken.None)).ShouldBe("ONE");
+        (await inbox.ReadAsync(CancellationToken.None)).ShouldBe("TWO");
+        (await inbox.ReadAsync(CancellationToken.None)).ShouldBe("THREE");
     }
 
     [Theory]
@@ -35,7 +38,7 @@ public class ComparisonTests
         var query = client.QueryAsync("STALL", cancel.Token);
         var error = await Record.ExceptionAsync(async () =>
             await query.WaitAsync(TimeSpan.FromSeconds(3)));
-        Assert.IsAssignableFrom<OperationCanceledException>(error);
+        error.ShouldBeAssignableTo<OperationCanceledException>();
     }
 
     [Theory]
@@ -48,11 +51,11 @@ public class ComparisonTests
     public async Task Concurrent_connections_produce_valid_measurements(string name)
     {
         var result = await Kable.Comparison.Scenarios.Measure.RunAsync(name, 1, 32, 16, 33, 2);
-        Assert.Equal(48, result.Operations);
-        Assert.True(result.P50Us <= result.P95Us);
-        Assert.True(result.P95Us <= result.P99Us);
-        Assert.True(result.RequestsPerSecond > 0);
-        Assert.True(result.AllocatedBytesPerOperation > 0);
+        result.Operations.ShouldBe(48);
+        (result.P50Us <= result.P95Us).ShouldBeTrue();
+        (result.P95Us <= result.P99Us).ShouldBeTrue();
+        (result.RequestsPerSecond > 0).ShouldBeTrue();
+        (result.AllocatedBytesPerOperation > 0).ShouldBeTrue();
     }
 
     [Theory]
@@ -71,7 +74,7 @@ public class ComparisonTests
         foreach (int size in new[] { 32, 256, 1024 })
         {
             string request = new('Q', size);
-            Assert.Equal(request, await client.QueryAsync(request, deadline.Token));
+            (await client.QueryAsync(request, deadline.Token)).ShouldBe(request);
         }
     }
 
@@ -90,7 +93,7 @@ public class ComparisonTests
         await client.ConnectAsync(server.Port, deadline.Token);
         var error = await Record.ExceptionAsync(async () =>
             await client.QueryAsync("CLOSE", deadline.Token));
-        Assert.NotNull(error);
-        Assert.False(deadline.IsCancellationRequested, "Peer close must fail before the watchdog.");
+        error.ShouldNotBeNull();
+        deadline.IsCancellationRequested.ShouldBeFalse("Peer close must fail before the watchdog.");
     }
 }

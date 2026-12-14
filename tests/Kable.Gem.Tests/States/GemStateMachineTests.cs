@@ -4,8 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Kable.Gem.States;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemStateMachineTests
 {
     private static GemStateMachine CreateMachine(
@@ -24,13 +27,13 @@ public sealed class GemStateMachineTests
     {
         var sm = CreateMachine(commDelay: TimeSpan.FromSeconds(15));
 
-        Assert.Equal(GemCommState.Disabled, sm.CommState);
-        Assert.Equal(GemControlState.EquipmentOffline, sm.ControlState);
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
-        Assert.Equal(GemProcessState.Init, sm.ProcessState);
-        Assert.Equal(TimeSpan.FromSeconds(15), sm.CommDelay);
-        Assert.False(sm.IsCommunicating);
-        Assert.False(sm.IsOnline);
+        sm.CommState.ShouldBe(GemCommState.Disabled);
+        sm.ControlState.ShouldBe(GemControlState.EquipmentOffline);
+        sm.SpoolState.ShouldBe(GemSpoolState.Inactive);
+        sm.ProcessState.ShouldBe(GemProcessState.Init);
+        sm.CommDelay.ShouldBe(TimeSpan.FromSeconds(15));
+        sm.IsCommunicating.ShouldBeFalse();
+        sm.IsOnline.ShouldBeFalse();
     }
 
     [Fact]
@@ -40,38 +43,36 @@ public sealed class GemStateMachineTests
         var transitions = new List<(GemCommState Prev, GemCommState Curr)>();
         sm.CommStateChanged += (_, e) => transitions.Add((e.PreviousState, e.CurrentState));
 
-        Assert.False(sm.EstablishComm());
-        Assert.True(sm.EnableComm());
-        Assert.False(sm.EnableComm());
-        Assert.Equal(GemCommState.WaitCrFromHost, sm.CommState);
+        sm.EstablishComm().ShouldBeFalse();
+        sm.EnableComm().ShouldBeTrue();
+        sm.EnableComm().ShouldBeFalse();
+        sm.CommState.ShouldBe(GemCommState.WaitCrFromHost);
 
-        Assert.True(sm.OnTransportSelected());
-        Assert.Equal(GemCommState.WaitCra, sm.CommState);
+        sm.OnTransportSelected().ShouldBeTrue();
+        sm.CommState.ShouldBe(GemCommState.WaitCra);
 
-        Assert.True(sm.EstablishComm());
-        Assert.Equal(GemCommState.Communicating, sm.CommState);
-        Assert.True(sm.IsCommunicating);
+        sm.EstablishComm().ShouldBeTrue();
+        sm.CommState.ShouldBe(GemCommState.Communicating);
+        sm.IsCommunicating.ShouldBeTrue();
 
-        Assert.True(sm.GoRemote());
-        Assert.Equal(GemControlState.OnlineRemote, sm.ControlState);
+        sm.GoRemote().ShouldBeTrue();
+        sm.ControlState.ShouldBe(GemControlState.OnlineRemote);
 
-        Assert.True(sm.OnTransportDisconnected());
-        Assert.Equal(GemCommState.WaitCrFromHost, sm.CommState);
-        Assert.Equal(GemControlState.OnlineRemote, sm.ControlState);
+        sm.OnTransportDisconnected().ShouldBeTrue();
+        sm.CommState.ShouldBe(GemCommState.WaitCrFromHost);
+        sm.ControlState.ShouldBe(GemControlState.OnlineRemote);
 
-        Assert.True(sm.DisableComm());
-        Assert.Equal(GemCommState.Disabled, sm.CommState);
-        Assert.False(sm.DisableComm());
+        sm.DisableComm().ShouldBeTrue();
+        sm.CommState.ShouldBe(GemCommState.Disabled);
+        sm.DisableComm().ShouldBeFalse();
 
-        Assert.Equal(
-            [
+        transitions.ShouldBe([
                 (GemCommState.Disabled, GemCommState.WaitCrFromHost),
                 (GemCommState.WaitCrFromHost, GemCommState.WaitCra),
                 (GemCommState.WaitCra, GemCommState.Communicating),
                 (GemCommState.Communicating, GemCommState.WaitCrFromHost),
                 (GemCommState.WaitCrFromHost, GemCommState.Disabled)
-            ],
-            transitions);
+            ]);
     }
 
     [Fact]
@@ -80,13 +81,13 @@ public sealed class GemStateMachineTests
         var sm = CreateMachine();
         sm.OnTransportSelected();
         sm.EnableComm();
-        Assert.Equal(GemCommState.WaitCra, sm.CommState);
+        sm.CommState.ShouldBe(GemCommState.WaitCra);
 
-        Assert.True(sm.TriggerCommDelay());
-        Assert.Equal(GemCommState.WaitDelay, sm.CommState);
+        sm.TriggerCommDelay().ShouldBeTrue();
+        sm.CommState.ShouldBe(GemCommState.WaitDelay);
 
-        Assert.True(sm.OnCommDelayElapsed());
-        Assert.Equal(GemCommState.WaitCra, sm.CommState);
+        sm.OnCommDelayElapsed().ShouldBeTrue();
+        sm.CommState.ShouldBe(GemCommState.WaitCra);
     }
 
     [Theory]
@@ -101,12 +102,12 @@ public sealed class GemStateMachineTests
 
         if (shouldThrow)
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => sm.CommDelay = value);
+            Should.Throw<ArgumentOutOfRangeException>(() => sm.CommDelay = value);
         }
         else
         {
             sm.CommDelay = value;
-            Assert.Equal(value, sm.CommDelay);
+            sm.CommDelay.ShouldBe(value);
         }
     }
 
@@ -125,10 +126,10 @@ public sealed class GemStateMachineTests
         sm.EstablishComm();
         ApplyControlTarget(sm, startState);
 
-        Assert.True(ApplyControlTarget(sm, targetState));
-        Assert.Equal(targetState, sm.ControlState);
-        Assert.Equal(expectedOnline, sm.IsOnline);
-        Assert.False(ApplyControlTarget(sm, targetState));
+        (ApplyControlTarget(sm, targetState)).ShouldBeTrue();
+        sm.ControlState.ShouldBe(targetState);
+        sm.IsOnline.ShouldBe(expectedOnline);
+        (ApplyControlTarget(sm, targetState)).ShouldBeFalse();
     }
 
     [Theory]
@@ -148,20 +149,20 @@ public sealed class GemStateMachineTests
             sm.OnTransportSelected();
         }
 
-        Assert.True(targetLocal ? sm.GoLocal() : sm.GoRemote());
-        Assert.Equal(GemControlState.AttemptOnline, sm.ControlState);
+        (targetLocal ? sm.GoLocal() : sm.GoRemote()).ShouldBeTrue();
+        sm.ControlState.ShouldBe(GemControlState.AttemptOnline);
 
         if (completeViaEstablish)
         {
             sm.OnTransportSelected();
-            Assert.True(sm.EstablishComm());
+            sm.EstablishComm().ShouldBeTrue();
         }
         else
         {
             sm.OnTransportDisconnected();
         }
 
-        Assert.Equal(expectedState, sm.ControlState);
+        sm.ControlState.ShouldBe(expectedState);
     }
 
     [Theory]
@@ -188,8 +189,8 @@ public sealed class GemStateMachineTests
 
         bool accepted = requestOnline ? sm.HostRequestOnline() : sm.HostRequestOffline();
 
-        Assert.Equal(expectedAccepted, accepted);
-        Assert.Equal(expectedState, sm.ControlState);
+        accepted.ShouldBe(expectedAccepted);
+        sm.ControlState.ShouldBe(expectedState);
     }
 
     [Fact]
@@ -200,13 +201,13 @@ public sealed class GemStateMachineTests
         sm.ProcessStateChanged += (_, e) =>
         {
             observedInsideCallback = sm.ProcessState;
-            Assert.Equal(GemProcessState.Init, e.PreviousState);
-            Assert.Equal(GemProcessState.Executing, e.CurrentState);
+            e.PreviousState.ShouldBe(GemProcessState.Init);
+            e.CurrentState.ShouldBe(GemProcessState.Executing);
         };
 
-        Assert.True(sm.SetProcessState(GemProcessState.Executing, "StartLot"));
-        Assert.False(sm.SetProcessState(GemProcessState.Executing));
-        Assert.Equal(GemProcessState.Executing, observedInsideCallback);
+        (sm.SetProcessState(GemProcessState.Executing, "StartLot")).ShouldBeTrue();
+        sm.SetProcessState(GemProcessState.Executing).ShouldBeFalse();
+        observedInsideCallback.ShouldBe(GemProcessState.Executing);
     }
 
     [Theory]
@@ -225,8 +226,8 @@ public sealed class GemStateMachineTests
             sm.SetSpoolState(initialState, "Setup");
         }
 
-        Assert.Equal(expectedChanged, sm.SetSpoolState(targetState, "Transition"));
-        Assert.Equal(targetState, sm.SpoolState);
+        (sm.SetSpoolState(targetState, "Transition")).ShouldBe(expectedChanged);
+        sm.SpoolState.ShouldBe(targetState);
     }
 
     private static bool ApplyControlTarget(GemStateMachine sm, GemControlState target) => target switch
@@ -269,7 +270,7 @@ public sealed class GemStateMachineTests
         }
 
         await Task.WhenAll(workers);
-        Assert.True(sm.IsCommunicating);
-        Assert.True(sm.IsOnline);
+        sm.IsCommunicating.ShouldBeTrue();
+        sm.IsOnline.ShouldBeTrue();
     }
 }

@@ -3,21 +3,25 @@ namespace Kable.Tests.Cases;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class TelemetryRingBufferTests
 {
     [Fact]
     public void CommObserver_OverCapacity_DropsOldestAndMaintainsLatestTelemetry()
     {
+        var now = TestClock.Create().GetUtcNow().UtcDateTime;
         var observer = new CommObserver(bufferCapacity: 5);
 
         for (int i = 0; i < 10; i++)
         {
             observer.OnPacketTrace(new PacketTraceRecord(
-                DateTime.UtcNow,
+                now,
                 PacketDirection.Rx,
                 TrafficKind.PeriodicTelemetry,
                 "STREAM",
@@ -38,13 +42,14 @@ public sealed class TelemetryRingBufferTests
             }
         }
 
-        count.Should().Be(5);
-        lastIndex.Should().Be(9);
+        count.ShouldBe(5);
+        lastIndex.ShouldBe(9);
     }
 
     [Fact]
     public void TC_OBS_101_CommObserver_MultiThreadedBursts_MaintainsZeroLossInCommands()
     {
+        var now = TestClock.Create().GetUtcNow().UtcDateTime;
         var observer = new CommObserver(bufferCapacity: 2000);
         int tasksCount = 50;
         int perTaskCount = 20;
@@ -54,7 +59,7 @@ public sealed class TelemetryRingBufferTests
             for (int i = 0; i < perTaskCount; i++)
             {
                 observer.OnPacketTrace(new PacketTraceRecord(
-                    DateTime.UtcNow,
+                    now,
                     PacketDirection.Tx,
                     TrafficKind.AperiodicCommand,
                     "CMD",
@@ -75,19 +80,20 @@ public sealed class TelemetryRingBufferTests
             }
         }
 
-        totalRead.Should().Be(tasksCount * perTaskCount);
-        received.Count.Should().Be(tasksCount * perTaskCount);
+        totalRead.ShouldBe(tasksCount * perTaskCount);
+        received.Count.ShouldBe(tasksCount * perTaskCount);
     }
 
     [Fact]
     public void TC_OBS_201_CommObserver_TelemetryBufferSaturation_MaintainsZeroLossInAlarmAndCommandStreams()
     {
+        var now = TestClock.Create().GetUtcNow().UtcDateTime;
         var observer = new CommObserver(bufferCapacity: 10);
 
         for (int i = 0; i < 100; i++)
         {
             observer.OnPacketTrace(new PacketTraceRecord(
-                DateTime.UtcNow,
+                now,
                 PacketDirection.Rx,
                 TrafficKind.PeriodicTelemetry,
                 "SENSOR_STREAM",
@@ -98,7 +104,7 @@ public sealed class TelemetryRingBufferTests
         }
 
         observer.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow,
+            now,
             PacketDirection.Rx,
             TrafficKind.SpontaneousAlarm,
             "CRITICAL_INTERLOCK",
@@ -108,7 +114,7 @@ public sealed class TelemetryRingBufferTests
             LogLevel.Critical));
 
         observer.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow,
+            now,
             PacketDirection.Tx,
             TrafficKind.AperiodicCommand,
             "CMD_SHUTDOWN",
@@ -119,13 +125,13 @@ public sealed class TelemetryRingBufferTests
 
         int telemetryCount = 0;
         while (observer.PeriodicStream.TryRead(out _)) telemetryCount++;
-        telemetryCount.Should().Be(10);
+        telemetryCount.ShouldBe(10);
 
-        observer.AlarmStream.TryRead(out var alarm).Should().BeTrue();
-        alarm.ParsedText.Should().Be("ALARM_FIRE_DETECTED");
-        alarm.Level.Should().Be(LogLevel.Critical);
+        observer.AlarmStream.TryRead(out var alarm).ShouldBeTrue();
+        alarm.ParsedText.ShouldBe("ALARM_FIRE_DETECTED");
+        alarm.Level.ShouldBe(LogLevel.Critical);
 
-        observer.CommandStream.TryRead(out var cmd).Should().BeTrue();
-        cmd.ParsedText.Should().Be("STOP_ALL");
+        observer.CommandStream.TryRead(out var cmd).ShouldBeTrue();
+        cmd.ParsedText.ShouldBe("STOP_ALL");
     }
 }

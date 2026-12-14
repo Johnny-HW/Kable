@@ -1,10 +1,13 @@
 namespace Kable.OpcUa.Tests;
 
 using System;
+using Common.Testing.Traits;
 using Kable.OpcUa.Models;
+using Shouldly;
 using Xunit;
 
-public class OpcUaModelTests
+[Trait(TestCategories.Category, TestCategories.Unit)]
+public sealed class OpcUaModelTests
 {
     [Fact]
     public void OpcUaDataValue_PropertyInitialization_PreservesValuesAndTypes()
@@ -15,11 +18,11 @@ public class OpcUaModelTests
 
         var dataValue = new OpcUaDataValue(nodeId, expectedValue, statusCode);
 
-        Assert.Equal(nodeId, dataValue.NodeId);
-        Assert.Equal(expectedValue, dataValue.Value);
-        Assert.Equal(statusCode, dataValue.StatusCode);
-        Assert.True(dataValue.IsGood);
-        Assert.Equal(101.325, dataValue.GetValue<double>());
+        dataValue.NodeId.ShouldBe(nodeId);
+        dataValue.Value.ShouldBe(expectedValue);
+        dataValue.StatusCode.ShouldBe(statusCode);
+        dataValue.IsGood.ShouldBeTrue();
+        dataValue.GetValue<double>().ShouldBe(101.325);
     }
 
     [Fact]
@@ -30,7 +33,7 @@ public class OpcUaModelTests
 
         var dataValue = new OpcUaDataValue(nodeId, null, badStatusCode);
 
-        Assert.False(dataValue.IsGood);
-        Assert.Null(dataValue.Value);
+        dataValue.IsGood.ShouldBeFalse();
+        dataValue.Value.ShouldBeNull();
     }
 }

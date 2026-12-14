@@ -6,7 +6,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -14,9 +13,12 @@ using Kable.Exceptions;
 using Kable.Extensions;
 using Kable.Tests.Fixtures;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class PipeBackpressureTests
 {
     [Fact]
@@ -42,7 +44,7 @@ public sealed class PipeBackpressureTests
             if (count >= 1000) break;
         }
 
-        count.Should().Be(1000);
+        count.ShouldBe(1000);
     }
 
     [Fact]
@@ -68,6 +70,6 @@ public sealed class PipeBackpressureTests
             if (drained >= 500) break;
         }
 
-        drained.Should().Be(500);
+        drained.ShouldBe(500);
     }
 }

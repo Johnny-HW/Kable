@@ -1,16 +1,19 @@
 namespace Kable.Tests.Cases.Channels;
 
 using System.Buffers;
+using Common.Testing.Traits;
 using Kable.Channels;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class RtuNoiseRegressionTests
 {
     [Fact]
-    public async Task NoiseAndResponseInSameReadDoesNotRequireAnotherWrite()
+    public async Task SendAndReceiveFrame_NoiseAndResponseInSameRead_DecodesWithoutAnotherWrite()
     {
         var (connection, peer) = InMemoryConnectionContext.CreatePair();
         await using var peerScope = peer;
@@ -24,7 +27,7 @@ public sealed class RtuNoiseRegressionTests
         var writer = new ArrayBufferWriter<byte>();
         new ModbusRtuCodec().Encode(pdu, writer);
         await peer.Output.WriteAsync(new byte[] { 255 }.Concat(writer.WrittenMemory.ToArray()).ToArray(), deadline.Token);
-        Assert.Equal(writer.WrittenMemory.ToArray(), await request);
+        (await request).ShouldBe(writer.WrittenMemory.ToArray());
     }
     private sealed class Factory(IConnectionContext context) : IConnectionFactory
     {

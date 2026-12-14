@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -13,9 +12,12 @@ using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using Kable.Tests.Fixtures.Engine;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class AlarmSpoolRoutingTests
 {
     [Fact]
@@ -47,7 +49,7 @@ public sealed class AlarmSpoolRoutingTests
         var reqTask = session.RequestAsync<string>("CID_PING:REQ", TimeSpan.FromSeconds(2));
         await factory.Context.WriteAsciiLineAsync("CID_PING:PONG", 0x0A);
         var resp = await reqTask;
-        resp.Should().Be("CID_PING:PONG");
+        resp.ShouldBe("CID_PING:PONG");
 
         // 3. 6번째 알람 도착 시 AlarmBufferOverflowException에 의해 세션 페일패스트 중단 트리거
         await factory.Context.WriteAsciiLineAsync("$ALARM_LEVEL_6_OVERFLOW", 0x0A);
@@ -59,11 +61,11 @@ public sealed class AlarmSpoolRoutingTests
             await Task.Delay(20);
         }
 
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         // 페일패스트로 중단된 세션의 DisposeAsync()는 정리 예외를 삼키지 않고 그대로 전파
         Func<Task> disposeAct = async () => await session.DisposeAsync();
-        await disposeAct.Should().ThrowAsync<AlarmBufferOverflowException>();
+        await Should.ThrowAsync<AlarmBufferOverflowException>(disposeAct);
     }
 
     [Fact]
@@ -99,8 +101,9 @@ public sealed class AlarmSpoolRoutingTests
         await factory.Context.WriteAsciiLineAsync("$ALARM_04", 0x0A);
         await Task.Delay(50);
 
-        session.IsConnected.Should().BeTrue();
-        spooledAlarms.Should().Contain(new[] { "$ALARM_03", "$ALARM_04" });
+        session.IsConnected.ShouldBeTrue();
+        spooledAlarms.ShouldContain("$ALARM_03");
+        spooledAlarms.ShouldContain("$ALARM_04");
     }
 
     [Fact(Timeout = 5000)]
@@ -138,7 +141,7 @@ public sealed class AlarmSpoolRoutingTests
         var reqTask = session.RequestAsync<string>("CID_PING:REQ", TimeSpan.FromSeconds(2));
         await factory.Context.WriteAsciiLineAsync("CID_PING:PONG", 0x0A);
         var resp = await reqTask;
-        resp.Should().Be("CID_PING:PONG");
+        resp.ShouldBe("CID_PING:PONG");
 
         // 3. 지연되었던 저장소 완료 허용
         tcsHoldStorage.TrySetResult(true);
@@ -182,12 +185,12 @@ public sealed class AlarmSpoolRoutingTests
             await Task.Delay(20);
         }
 
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
         tcsHoldStorage.TrySetResult(true);
 
         // 페일패스트로 중단된 세션의 DisposeAsync()는 정리 예외를 삼키지 않고 그대로 전파
         Func<Task> disposeAct = async () => await session.DisposeAsync();
-        await disposeAct.Should().ThrowAsync<AlarmBufferOverflowException>();
+        await Should.ThrowAsync<AlarmBufferOverflowException>(disposeAct);
     }
 
     [Fact]
@@ -203,7 +206,7 @@ public sealed class AlarmSpoolRoutingTests
         };
 
         var act = () => new KableSession<string>(factory, codec, options);
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*OnAlarmOverflowAsync*");
+        var ex = Should.Throw<InvalidOperationException>(act);
+        ex.Message.ShouldContain("OnAlarmOverflowAsync");
     }
 }

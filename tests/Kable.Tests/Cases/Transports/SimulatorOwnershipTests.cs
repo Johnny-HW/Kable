@@ -4,8 +4,11 @@ using System.Reflection;
 using Kable.Codecs;
 using Kable.Extensions;
 using Kable.Transports.Simulators;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SimulatorOwnershipTests
 {
     [Fact]
@@ -14,15 +17,15 @@ public sealed class SimulatorOwnershipTests
         MockHardwareSimulator? simulator = null;
         var builder = new KableClientBuilder<string>().UseCodec(new AsciiLineCodec())
             .UseSimulator(sim => simulator = sim.OnCommand("PING", "PONG"));
-        Assert.Null(simulator);
+        simulator.ShouldBeNull();
         await using var session = builder.Build();
-        Assert.Null(simulator);
+        simulator.ShouldBeNull();
         await session.StartAsync();
-        Assert.NotNull(simulator);
-        Assert.Equal("PONG", await session.RequestAsync<string>("PING", TimeSpan.FromSeconds(3)));
+        simulator.ShouldNotBeNull();
+        (await session.RequestAsync<string>("PING", TimeSpan.FromSeconds(3))).ShouldBe("PONG");
         var loop = (Task)typeof(MockHardwareSimulator).GetField("_processingLoopTask", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(simulator)!;
         await session.DisposeAsync();
-        Assert.True(loop.IsCompleted);
+        loop.IsCompleted.ShouldBeTrue();
     }
 
     [Fact]
@@ -35,6 +38,6 @@ public sealed class SimulatorOwnershipTests
         await first.StartAsync();
         await second.StartAsync();
         await first.DisposeAsync();
-        Assert.Equal("PONG", await second.RequestAsync<string>("PING", TimeSpan.FromSeconds(3)));
+        (await second.RequestAsync<string>("PING", TimeSpan.FromSeconds(3))).ShouldBe("PONG");
     }
 }

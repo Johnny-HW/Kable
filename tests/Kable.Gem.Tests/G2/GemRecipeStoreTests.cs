@@ -3,30 +3,26 @@ namespace Kable.Gem.Tests.G2;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using Common.Testing.IO;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Recipes;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemRecipeStoreTests : IDisposable
 {
+    private readonly TempDirectoryScope _tempScope = new("kable-gem-recipe");
     private readonly string _tempRoot;
 
     public GemRecipeStoreTests()
     {
-        _tempRoot = Path.Combine(
-            Path.GetTempPath(),
-            "KableGemRecipeTests",
-            Guid.NewGuid().ToString("N"));
+        _tempRoot = _tempScope.DirectoryPath;
     }
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempRoot))
-        {
-            Directory.Delete(_tempRoot, recursive: true);
-        }
-    }
+    public void Dispose() => _tempScope.Dispose();
 
     [Fact]
     public async Task InMemoryStore_SaveLoadOverwriteListDelete_BehavesAsExpected()
@@ -55,18 +51,18 @@ public sealed class GemRecipeStoreTests : IDisposable
         var store2 = new FileSystemGemRecipeStore(_tempRoot);
         var loaded = await store2.LoadAsync("FMT_01");
 
-        Assert.NotNull(loaded);
-        Assert.Equal("FMT_01", loaded.Ppid);
-        Assert.Equal(new byte[] { 0x10, 0x20 }, loaded.Body.ToArray());
-        Assert.True(loaded.IsFormatted);
-        Assert.NotNull(loaded.CcodeCommands);
-        Assert.Equal(2, loaded.CcodeCommands.Count);
-        Assert.Equal("HEAT", loaded.CcodeCommands[0].Code);
-        Assert.Equal(350.5, loaded.CcodeCommands[0].Parameters[0].GetF8());
-        Assert.Equal(60u, loaded.CcodeCommands[0].Parameters[1].GetU4());
-        Assert.Equal("PURGE", loaded.CcodeCommands[1].Code);
-        Assert.Equal("N2", loaded.CcodeCommands[1].Parameters[0].GetString());
-        Assert.True(loaded.CcodeCommands[1].Parameters[1].GetBoolean());
+        loaded.ShouldNotBeNull();
+        loaded.Ppid.ShouldBe("FMT_01");
+        loaded.Body.ToArray().ShouldBe(new byte[] { 0x10, 0x20 });
+        loaded.IsFormatted.ShouldBeTrue();
+        loaded.CcodeCommands.ShouldNotBeNull();
+        loaded.CcodeCommands.Count.ShouldBe(2);
+        loaded.CcodeCommands[0].Code.ShouldBe("HEAT");
+        loaded.CcodeCommands[0].Parameters[0].GetF8().ShouldBe(350.5);
+        loaded.CcodeCommands[0].Parameters[1].GetU4().ShouldBe(60u);
+        loaded.CcodeCommands[1].Code.ShouldBe("PURGE");
+        loaded.CcodeCommands[1].Parameters[0].GetString().ShouldBe("N2");
+        loaded.CcodeCommands[1].Parameters[1].GetBoolean().ShouldBeTrue();
     }
 
     [Fact]
@@ -76,7 +72,7 @@ public sealed class GemRecipeStoreTests : IDisposable
         await store.SaveAsync(new GemRecipe("CLEAN_01", new byte[] { 1, 2, 3, 4 }));
 
         string[] tmpFiles = Directory.GetFiles(_tempRoot, "*.tmp");
-        Assert.Empty(tmpFiles);
+        tmpFiles.ShouldBeEmpty();
     }
 
     [Theory]
@@ -100,10 +96,10 @@ public sealed class GemRecipeStoreTests : IDisposable
         var store = new FileSystemGemRecipeStore(_tempRoot);
         var recipe = new GemRecipe(invalidPpid, new byte[] { 0x01 });
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => store.SaveAsync(recipe));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => store.LoadAsync(invalidPpid));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => store.DeleteAsync(invalidPpid));
-        await Assert.ThrowsAnyAsync<ArgumentException>(() => store.ExistsAsync(invalidPpid));
+        await Should.ThrowAsync<ArgumentException>(() => store.SaveAsync(recipe));
+        await Should.ThrowAsync<ArgumentException>(() => store.LoadAsync(invalidPpid));
+        await Should.ThrowAsync<ArgumentException>(() => store.DeleteAsync(invalidPpid));
+        await Should.ThrowAsync<ArgumentException>(() => store.ExistsAsync(invalidPpid));
     }
 
     [Fact]
@@ -111,10 +107,10 @@ public sealed class GemRecipeStoreTests : IDisposable
     {
         var store = new FileSystemGemRecipeStore(_tempRoot);
 
-        Assert.Empty(await store.ListPpidsAsync());
-        Assert.False(await store.ExistsAsync("MISSING"));
-        Assert.Null(await store.LoadAsync("MISSING"));
-        Assert.False(await store.DeleteAsync("MISSING"));
+        (await store.ListPpidsAsync()).ShouldBeEmpty();
+        (await store.ExistsAsync("MISSING")).ShouldBeFalse();
+        (await store.LoadAsync("MISSING")).ShouldBeNull();
+        (await store.DeleteAsync("MISSING")).ShouldBeFalse();
     }
 
     private static async Task VerifyCrudAndIsolationAsync(IGemRecipeStore store)
@@ -125,24 +121,24 @@ public sealed class GemRecipeStoreTests : IDisposable
 
         await store.SaveAsync(new GemRecipe("RECIPE_A", new byte[] { 0x0A, 0x0B }));
 
-        Assert.True(await store.ExistsAsync("RECIPE_A"));
-        Assert.False(await store.ExistsAsync("NO_SUCH"));
+        (await store.ExistsAsync("RECIPE_A")).ShouldBeTrue();
+        (await store.ExistsAsync("NO_SUCH")).ShouldBeFalse();
 
         var list = await store.ListPpidsAsync();
-        Assert.Equal(["RECIPE_A", "RECIPE_B"], list);
+        list.ShouldBe(["RECIPE_A", "RECIPE_B"]);
 
         var loadedB = await store.LoadAsync("RECIPE_B");
-        Assert.NotNull(loadedB);
-        Assert.Equal(new byte[] { 0x01, 0x02, 0x03 }, loadedB.Body.ToArray());
+        loadedB.ShouldNotBeNull();
+        loadedB.Body.ToArray().ShouldBe(new byte[] { 0x01, 0x02, 0x03 });
 
         await store.SaveAsync(new GemRecipe("RECIPE_B", new byte[] { 0x99 }));
         var overwritten = await store.LoadAsync("RECIPE_B");
-        Assert.NotNull(overwritten);
-        Assert.Equal(new byte[] { 0x99 }, overwritten.Body.ToArray());
+        overwritten.ShouldNotBeNull();
+        overwritten.Body.ToArray().ShouldBe(new byte[] { 0x99 });
 
-        Assert.True(await store.DeleteAsync("RECIPE_A"));
-        Assert.False(await store.DeleteAsync("RECIPE_A"));
-        Assert.Null(await store.LoadAsync("RECIPE_A"));
-        Assert.Equal(["RECIPE_B"], await store.ListPpidsAsync());
+        (await store.DeleteAsync("RECIPE_A")).ShouldBeTrue();
+        (await store.DeleteAsync("RECIPE_A")).ShouldBeFalse();
+        (await store.LoadAsync("RECIPE_A")).ShouldBeNull();
+        (await store.ListPpidsAsync()).ShouldBe(["RECIPE_B"]);
     }
 }

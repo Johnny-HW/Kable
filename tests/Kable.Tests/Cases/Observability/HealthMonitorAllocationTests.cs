@@ -2,8 +2,11 @@ namespace Kable.Tests.Cases.Observability;
 
 using Kable.Alarms;
 using Kable.Observability;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class HealthMonitorAllocationTests
 {
     [Fact]
@@ -13,7 +16,7 @@ public sealed class HealthMonitorAllocationTests
         for (int i = 0; i < 100; i++) monitor.RecordRtt(i % 10);
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++) monitor.RecordRtt(i % 10);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.True(monitor.GetSnapshot().JitterMs > 0);
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBe(0);
+        (monitor.GetSnapshot().JitterMs > 0).ShouldBeTrue();
     }
 }

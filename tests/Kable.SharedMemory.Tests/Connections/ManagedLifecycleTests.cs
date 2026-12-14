@@ -1,17 +1,20 @@
 namespace Kable.SharedMemory.Tests.Connections;
 
 using System.Diagnostics;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Connections;
+using Shouldly;
 using Xunit;
 
 [CollectionDefinition("SharedMemory resource measurements", DisableParallelization = true)]
 public class ManagedResourceCollection;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 [Collection("SharedMemory resource measurements")]
 public class ManagedLifecycleTests
 {
     [Fact]
-    public async Task RepeatedReconnects_DoNotAccumulateNativeHandles()
+    public async Task RepeatedReconnects_UnderLoad_DoNotAccumulateNativeHandles()
     {
         string name = "cycle_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name);
@@ -31,7 +34,7 @@ public class ManagedLifecycleTests
         GC.WaitForPendingFinalizers();
         process.Refresh();
         int after = process.HandleCount;
-        Assert.True(after - before < 16,
+        (after - before).ShouldBeLessThan(16,
             $"Native handles {before} -> {beforeCollection} -> {after} (after finalizers); threads {threadsBefore} -> {process.Threads.Count}.");
 
         async Task ConnectAndCloseAsync()
@@ -43,7 +46,7 @@ public class ManagedLifecycleTests
     }
 
     [Fact]
-    public async Task ListenerStopsWhileRequestAndAcceptArePending_OnlyIpcEnds()
+    public async Task ListenerStops_WhileRequestAndAcceptPending_OnlyIpcEnds()
     {
         string name = "pending_stop_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name, 256);
@@ -52,10 +55,10 @@ public class ManagedLifecycleTests
         var pendingRead = client.Input.ReadAsync().AsTask();
         Task nextAccept = listener.AcceptAsync().AsTask();
         await listener.DisposeAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => nextAccept);
+        await Should.ThrowAsync<OperationCanceledException>(() => nextAccept);
         var ended = await pendingRead.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(ended.IsCompleted);
+        ended.IsCompleted.ShouldBeTrue();
         client.Input.AdvanceTo(ended.Buffer.End);
-        Assert.True(server.ConnectionClosed.IsCancellationRequested);
+        server.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
     }
 }

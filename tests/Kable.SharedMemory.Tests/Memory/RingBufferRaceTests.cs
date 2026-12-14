@@ -1,23 +1,27 @@
 namespace Kable.SharedMemory.Tests.Memory;
 
+using Common.Testing.Async;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class RingBufferRaceTests
 {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PublicationRacingWaitRegistration_NeverLosesReadiness(bool space)
+    public async Task Publication_RacingWaitRegistration_NeverLosesReadiness(bool space)
     {
         for (int iteration = 0; iteration < 300; iteration++)
         {
             using var pair = new RingBufferPair();
             pair.Prepare(space);
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Task producer = Task.Run(async () => { await start.Task; pair.Signal(space); });
-            start.SetResult();
+            var start = new AsyncTestSignal();
+            Task producer = Task.Run(async () => { await start.WaitAsync(); pair.Signal(space); });
+            start.Set();
             Task<bool> wait = pair.WaitAsync(space).AsTask();
-            Assert.True(await wait.WaitAsync(TimeSpan.FromSeconds(5)));
+            (await wait.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBeTrue();
             await producer;
         }
     }
@@ -25,7 +29,7 @@ public class RingBufferRaceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SignalCancellationAndDisposeRace_AlwaysFinishesSafely(bool space)
+    public async Task SignalCancellationAndDispose_UnderRace_AlwaysFinishesSafely(bool space)
     {
         for (int iteration = 0; iteration < 200; iteration++)
         {
@@ -37,21 +41,27 @@ public class RingBufferRaceTests
                 Task.Run(() => pair.Signal(space)),
                 Task.Run(() => cancellation.Cancel()),
                 Task.Run(() => pair.DisposeWaiter(space)));
-            try { Assert.True(await wait.WaitAsync(TimeSpan.FromSeconds(5))); }
-            catch (OperationCanceledException error) { Assert.Equal(cancellation.Token, error.CancellationToken); }
+            try
+            {
+                (await wait.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBeTrue();
+            }
+            catch (OperationCanceledException error)
+            {
+                error.CancellationToken.ShouldBe(cancellation.Token);
+            }
         }
     }
 
     [Fact]
-    public async Task ConcurrentPointerQueriesAndDispose_KeepMemoryAliveUntilAccessEnds()
+    public async Task PointerQueriesAndDispose_ConcurrentAccess_KeepMemoryAliveUntilAccessEnds()
     {
         for (int iteration = 0; iteration < 100; iteration++)
         {
             using var pair = new RingBufferPair();
-            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = new AsyncTestSignal();
             Task access = Task.Run(() =>
             {
-                started.SetResult();
+                started.Set();
                 for (int i = 0; i < 1000; i++)
                 {
                     _ = pair.Writer.IsClosed;
@@ -59,13 +69,13 @@ public class RingBufferRaceTests
                     pair.Reader.Read(new byte[1]);
                 }
             });
-            await started.Task;
+            await started.WaitAsync();
             pair.Writer.Dispose();
             pair.Reader.Dispose();
             await access.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.True(pair.Writer.IsClosed);
-            Assert.Equal(0, pair.Writer.Write(new byte[1]));
-            Assert.Equal(0, pair.Reader.Read(new byte[1]));
+            pair.Writer.IsClosed.ShouldBeTrue();
+            pair.Writer.Write(new byte[1]).ShouldBe(0);
+            pair.Reader.Read(new byte[1]).ShouldBe(0);
             pair.Writer.Close();
             pair.Reader.Close();
         }

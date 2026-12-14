@@ -1,27 +1,29 @@
 namespace Kable.Generators.Tests.ProtocolPack;
 
 using System.Collections.Immutable;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Microsoft.CodeAnalysis;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class EndpointOptionsGenerationTests
 {
     [Fact]
     public void MassHunter_CreateDeviceOptions_UsesEndpointPort9000()
     {
         var run = PackGeneratorTestHost.Run(PackGeneratorTestHost.LoadMassHunter());
-        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
         var assembly = PackGeneratorTestHost.Emit(run);
         var type = assembly.GetType("Icpms.MassHunter.Protocol.MassHunter7700Protocol");
-        type.Should().NotBeNull();
+        type.ShouldNotBeNull();
 
         var options = type!.GetMethod("CreateDeviceOptions")!.Invoke(null, null);
-        options.Should().NotBeNull();
-        options!.GetType().GetProperty("Port")!.GetValue(options).Should().Be(9000);
-        options.GetType().GetProperty("Host")!.GetValue(options).Should().Be("127.0.0.1");
-        options.GetType().GetProperty("Transport")!.GetValue(options).Should().Be("Tcp");
+        options.ShouldNotBeNull();
+        options!.GetType().GetProperty("Port")!.GetValue(options).ShouldBe(9000);
+        options.GetType().GetProperty("Host")!.GetValue(options).ShouldBe("127.0.0.1");
+        options.GetType().GetProperty("Transport")!.GetValue(options).ShouldBe("Tcp");
     }
 
     [Fact]
@@ -29,13 +31,12 @@ public class EndpointOptionsGenerationTests
     {
         var run = PackGeneratorTestHost.Run(PackGeneratorTestHost.LoadMassHunter());
         PackGeneratorTestHost.GeneratedSources(run)
-            .Should()
-            .Contain(s => s.Contains("class MassHunter7700Protocol") &&
+            .ShouldContain(s => s.Contains("class MassHunter7700Protocol") &&
                           s.Contains("public const string Codec = \"AsciiLine\""));
     }
 
     [Fact]
-    public void SerialEndpoint_SeedsSerialFields()
+    public void SerialEndpoint_ProtocolPackYaml_SeedsSerialFields()
     {
         var files = ImmutableArray.Create<AdditionalText>(
             new InMemoryAdditionalText(
@@ -59,16 +60,16 @@ csharp:
         var assembly = PackGeneratorTestHost.Emit(run);
         var type = assembly.GetType("Serial.Protocol.SerialPackProtocol");
         var options = type!.GetMethod("CreateDeviceOptions")!.Invoke(null, null);
-        options!.GetType().GetProperty("Transport")!.GetValue(options).Should().Be("Serial");
-        options.GetType().GetProperty("PortName")!.GetValue(options).Should().Be("COM4");
-        options.GetType().GetProperty("BaudRate")!.GetValue(options).Should().Be(115200);
-        options.GetType().GetProperty("Parity")!.GetValue(options).Should().Be("Even");
-        options.GetType().GetProperty("DataBits")!.GetValue(options).Should().Be(7);
-        options.GetType().GetProperty("StopBits")!.GetValue(options).Should().Be("Two");
+        options!.GetType().GetProperty("Transport")!.GetValue(options).ShouldBe("Serial");
+        options.GetType().GetProperty("PortName")!.GetValue(options).ShouldBe("COM4");
+        options.GetType().GetProperty("BaudRate")!.GetValue(options).ShouldBe(115200);
+        options.GetType().GetProperty("Parity")!.GetValue(options).ShouldBe("Even");
+        options.GetType().GetProperty("DataBits")!.GetValue(options).ShouldBe(7);
+        options.GetType().GetProperty("StopBits")!.GetValue(options).ShouldBe("Two");
     }
 
     [Fact]
-    public void NamedPipeEndpoint_SeedsPipeFields()
+    public void NamedPipeEndpoint_ProtocolPackYaml_SeedsPipeFields()
     {
         var files = ImmutableArray.Create<AdditionalText>(
             new InMemoryAdditionalText(
@@ -89,8 +90,8 @@ csharp:
         var assembly = PackGeneratorTestHost.Emit(run);
         var type = assembly.GetType("Pipe.Protocol.PipePackProtocol");
         var options = type!.GetMethod("CreateDeviceOptions")!.Invoke(null, null);
-        options!.GetType().GetProperty("Transport")!.GetValue(options).Should().Be("NamedPipe");
-        options.GetType().GetProperty("PipeName")!.GetValue(options).Should().Be("kable_pipe");
-        options.GetType().GetProperty("ServerName")!.GetValue(options).Should().Be(".");
+        options!.GetType().GetProperty("Transport")!.GetValue(options).ShouldBe("NamedPipe");
+        options.GetType().GetProperty("PipeName")!.GetValue(options).ShouldBe("kable_pipe");
+        options.GetType().GetProperty("ServerName")!.GetValue(options).ShouldBe(".");
     }
 }

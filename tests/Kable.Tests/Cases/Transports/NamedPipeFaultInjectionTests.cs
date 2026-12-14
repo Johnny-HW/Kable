@@ -5,16 +5,18 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Extensions;
 using Kable.Transport.Ipc;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class NamedPipeFaultInjectionTests
 {
     private static async Task WaitUntilDisconnectedAsync(IDeviceSession<string> session, TimeSpan timeout)
@@ -50,7 +52,7 @@ public sealed class NamedPipeFaultInjectionTests
             await session.StartAsync();
             await serverAcceptTask;
 
-            session.IsConnected.Should().BeTrue();
+            session.IsConnected.ShouldBeTrue();
 
             serverPipe.Dispose();
 
@@ -58,9 +60,9 @@ public sealed class NamedPipeFaultInjectionTests
             var pendingReq = session.RequestAsync<string>("PING_CRASH", TimeSpan.FromSeconds(3)).AsTask();
 
             Func<Task> act = async () => await pendingReq;
-            await act.Should().ThrowAsync<DeviceDisconnectedException>();
+            await Should.ThrowAsync<DeviceDisconnectedException>(act);
 
-            session.IsConnected.Should().BeFalse();
+            session.IsConnected.ShouldBeFalse();
         }
         finally
         {
@@ -75,7 +77,7 @@ public sealed class NamedPipeFaultInjectionTests
         var factory = new IpcNamedPipeClientFactory(nonExistentPipe, timeoutMs: 100);
 
         Func<Task> act = async () => await factory.ConnectAsync();
-        await act.Should().ThrowAsync<TimeoutException>();
+        await Should.ThrowAsync<TimeoutException>(act);
     }
 
     [Fact]
@@ -101,16 +103,16 @@ public sealed class NamedPipeFaultInjectionTests
             await session.StartAsync();
             await serverWait;
 
-            session.IsConnected.Should().BeTrue();
+            session.IsConnected.ShouldBeTrue();
 
             serverPipe.Dispose();
 
             await WaitUntilDisconnectedAsync(session, TimeSpan.FromSeconds(3));
             var pendingReq = session.RequestAsync<string>("SHOULD_FAIL", TimeSpan.FromSeconds(3)).AsTask();
             Func<Task> act = async () => await pendingReq;
-            await act.Should().ThrowAsync<DeviceDisconnectedException>();
+            await Should.ThrowAsync<DeviceDisconnectedException>(act);
 
-            session.IsConnected.Should().BeFalse();
+            session.IsConnected.ShouldBeFalse();
         }
         finally
         {
@@ -127,6 +129,6 @@ public sealed class NamedPipeFaultInjectionTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         Func<Task> act = async () => await factory.ConnectAsync(cts.Token);
 
-        await act.Should().ThrowAsync<TimeoutException>();
+        await Should.ThrowAsync<TimeoutException>(act);
     }
 }

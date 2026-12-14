@@ -3,33 +3,32 @@ namespace Kable.Gem.Tests.Spooling;
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using Common.Testing.IO;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Spooling;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
 {
-    private readonly string _tempDir;
+    private readonly TempDirectoryScope _tempScope = new("kable-gem-spool-tests");
     private readonly string _dbPath;
 
     public SqliteGemSpoolStoreTests()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), "kable-gem-spool-tests", Guid.NewGuid().ToString("N"));
-        _dbPath = Path.Combine(_tempDir, "nested", "spool.db");
+        _dbPath = _tempScope.GetPath(Path.Combine("nested", "spool.db"));
     }
 
-    public Task InitializeAsync() => Task.CompletedTask;
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (Directory.Exists(_tempDir))
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-
-        return Task.CompletedTask;
+        _tempScope.Dispose();
+        return ValueTask.CompletedTask;
     }
 
     [Fact]
@@ -40,14 +39,14 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
 
         await using (var store1 = new SqliteGemSpoolStore(_dbPath, maxSpoolCount: 100, GemSpoolFullPolicy.Overwrite, clock))
         {
-            Assert.True(await store1.EnqueueAsync(6, 11, new byte[] { 0x10, 0x20 }, replyExpected: true));
+            (await store1.EnqueueAsync(6, 11, new byte[] { 0x10, 0x20 }, replyExpected: true)).ShouldBeTrue();
             clock.Advance(TimeSpan.FromSeconds(2));
-            Assert.True(await store1.EnqueueAsync(5, 1, new byte[] { 0x30 }, replyExpected: false));
+            (await store1.EnqueueAsync(5, 1, new byte[] { 0x30 }, replyExpected: false)).ShouldBeTrue();
             clock.Advance(TimeSpan.FromSeconds(2));
-            Assert.True(await store1.EnqueueAsync(6, 13, ReadOnlyMemory<byte>.Empty, replyExpected: true));
+            (await store1.EnqueueAsync(6, 13, ReadOnlyMemory<byte>.Empty, replyExpected: true)).ShouldBeTrue();
 
             var initial = await store1.PeekBatchAsync(1);
-            Assert.Single(initial);
+            initial.ShouldHaveSingleItem();
             firstSeqId = initial[0].SequenceId;
             await store1.DeleteUpToAsync(firstSeqId);
         }
@@ -55,25 +54,25 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
         await using var store2 = new SqliteGemSpoolStore(_dbPath, maxSpoolCount: 100, GemSpoolFullPolicy.Overwrite, clock);
         var recovered = await store2.PeekBatchAsync(10);
 
-        Assert.Equal(2, recovered.Count);
-        Assert.True(recovered[0].SequenceId > firstSeqId);
-        Assert.True(recovered[0].SequenceId < recovered[1].SequenceId);
-        Assert.Equal((byte)5, recovered[0].Stream);
-        Assert.Equal((byte)1, recovered[0].Function);
-        Assert.False(recovered[0].ReplyExpected);
-        Assert.Equal(new byte[] { 0x30 }, recovered[0].Body.ToArray());
+        recovered.Count.ShouldBe(2);
+        (recovered[0].SequenceId > firstSeqId).ShouldBeTrue();
+        (recovered[0].SequenceId < recovered[1].SequenceId).ShouldBeTrue();
+        recovered[0].Stream.ShouldBe((byte)5);
+        recovered[0].Function.ShouldBe((byte)1);
+        recovered[0].ReplyExpected.ShouldBeFalse();
+        recovered[0].Body.ToArray().ShouldBe(new byte[] { 0x30 });
 
-        Assert.Equal((byte)6, recovered[1].Stream);
-        Assert.Equal((byte)13, recovered[1].Function);
-        Assert.True(recovered[1].ReplyExpected);
-        Assert.Empty(recovered[1].Body.ToArray());
+        recovered[1].Stream.ShouldBe((byte)6);
+        recovered[1].Function.ShouldBe((byte)13);
+        recovered[1].ReplyExpected.ShouldBeTrue();
+        recovered[1].Body.ToArray().ShouldBeEmpty();
 
         var stats = await store2.GetStatsAsync();
-        Assert.Equal(2, stats.Count);
-        Assert.Equal(3, stats.TotalEnqueued);
-        Assert.Equal(1, stats.TotalTransmitted);
-        Assert.Equal(0, stats.TotalDropped);
-        Assert.Equal(recovered[0].EnqueuedUtc, stats.OldestUtc);
+        stats.Count.ShouldBe(2);
+        stats.TotalEnqueued.ShouldBe(3);
+        stats.TotalTransmitted.ShouldBe(1);
+        stats.TotalDropped.ShouldBe(0);
+        stats.OldestUtc.ShouldBe(recovered[0].EnqueuedUtc);
     }
 
     [Fact]
@@ -81,19 +80,19 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
     {
         await using var store = new SqliteGemSpoolStore(_dbPath, maxSpoolCount: 2, GemSpoolFullPolicy.Overwrite);
 
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 1 }));
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 2 }));
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 3 }));
+        (await store.EnqueueAsync(6, 11, new byte[] { 1 })).ShouldBeTrue();
+        (await store.EnqueueAsync(6, 11, new byte[] { 2 })).ShouldBeTrue();
+        (await store.EnqueueAsync(6, 11, new byte[] { 3 })).ShouldBeTrue();
 
         var batch = await store.PeekBatchAsync(10);
-        Assert.Equal(2, batch.Count);
-        Assert.Equal(new byte[] { 2 }, batch[0].Body.ToArray());
-        Assert.Equal(new byte[] { 3 }, batch[1].Body.ToArray());
+        batch.Count.ShouldBe(2);
+        batch[0].Body.ToArray().ShouldBe(new byte[] { 2 });
+        batch[1].Body.ToArray().ShouldBe(new byte[] { 3 });
 
         var stats = await store.GetStatsAsync();
-        Assert.Equal(2, stats.Count);
-        Assert.Equal(3, stats.TotalEnqueued);
-        Assert.Equal(1, stats.TotalDropped);
+        stats.Count.ShouldBe(2);
+        stats.TotalEnqueued.ShouldBe(3);
+        stats.TotalDropped.ShouldBe(1);
     }
 
     [Fact]
@@ -101,21 +100,21 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
     {
         await using (var store1 = new SqliteGemSpoolStore(_dbPath, maxSpoolCount: 2, GemSpoolFullPolicy.DiscardNew))
         {
-            Assert.True(await store1.EnqueueAsync(6, 11, new byte[] { 1 }));
-            Assert.True(await store1.EnqueueAsync(6, 11, new byte[] { 2 }));
-            Assert.False(await store1.EnqueueAsync(6, 11, new byte[] { 3 }));
+            (await store1.EnqueueAsync(6, 11, new byte[] { 1 })).ShouldBeTrue();
+            (await store1.EnqueueAsync(6, 11, new byte[] { 2 })).ShouldBeTrue();
+            (await store1.EnqueueAsync(6, 11, new byte[] { 3 })).ShouldBeFalse();
         }
 
         await using var store2 = new SqliteGemSpoolStore(_dbPath, maxSpoolCount: 2, GemSpoolFullPolicy.DiscardNew);
         var batch = await store2.PeekBatchAsync(10);
-        Assert.Equal(2, batch.Count);
-        Assert.Equal(new byte[] { 1 }, batch[0].Body.ToArray());
-        Assert.Equal(new byte[] { 2 }, batch[1].Body.ToArray());
+        batch.Count.ShouldBe(2);
+        batch[0].Body.ToArray().ShouldBe(new byte[] { 1 });
+        batch[1].Body.ToArray().ShouldBe(new byte[] { 2 });
 
         var stats = await store2.GetStatsAsync();
-        Assert.Equal(2, stats.Count);
-        Assert.Equal(2, stats.TotalEnqueued);
-        Assert.Equal(1, stats.TotalDropped);
+        stats.Count.ShouldBe(2);
+        stats.TotalEnqueued.ShouldBe(2);
+        stats.TotalDropped.ShouldBe(1);
     }
 
     [Fact]
@@ -127,10 +126,10 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
 
         await store.PurgeAsync();
 
-        Assert.Empty(await store.PeekBatchAsync(10));
+        (await store.PeekBatchAsync(10)).ShouldBeEmpty();
         var stats = await store.GetStatsAsync();
-        Assert.Equal(0, stats.Count);
-        Assert.Null(stats.OldestUtc);
+        stats.Count.ShouldBe(0);
+        stats.OldestUtc.ShouldBeNull();
     }
 
     [Fact]
@@ -145,11 +144,11 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
         }
 
         bool[] results = await Task.WhenAll(tasks);
-        Assert.All(results, Assert.True);
+        results.ShouldAllBe(x => x);
 
         var stats = await store.GetStatsAsync();
-        Assert.Equal(16, stats.Count);
-        Assert.Equal(16, stats.TotalEnqueued);
+        stats.Count.ShouldBe(16);
+        stats.TotalEnqueued.ShouldBe(16);
     }
 
     [Fact]
@@ -163,13 +162,13 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
         };
 
         var store = new SqliteGemSpoolStore(options);
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 0x55 }));
+        (await store.EnqueueAsync(6, 11, new byte[] { 0x55 })).ShouldBeTrue();
         await store.DisposeAsync();
         await store.DisposeAsync();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.EnqueueAsync(6, 11, ReadOnlyMemory<byte>.Empty));
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.PeekBatchAsync(1));
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.GetStatsAsync());
+        await Should.ThrowAsync<ObjectDisposedException>(() => store.EnqueueAsync(6, 11, ReadOnlyMemory<byte>.Empty));
+        await Should.ThrowAsync<ObjectDisposedException>(() => store.PeekBatchAsync(1));
+        await Should.ThrowAsync<ObjectDisposedException>(() => store.GetStatsAsync());
     }
 
     [Fact]
@@ -180,27 +179,27 @@ public sealed class SqliteGemSpoolStoreTests : IAsyncLifetime
 
         await using (var unownedStore = new SqliteGemSpoolStore(() => sharedConn, ownsConnection: false, maxSpoolCount: 10))
         {
-            Assert.True(await unownedStore.EnqueueAsync(6, 11, new byte[] { 0x11, 0x22 }));
+            (await unownedStore.EnqueueAsync(6, 11, new byte[] { 0x11, 0x22 })).ShouldBeTrue();
             var stats = await unownedStore.GetStatsAsync();
-            Assert.Equal(1, stats.Count);
+            stats.Count.ShouldBe(1);
         }
 
         // External connection remains open when ownsConnection is false
-        Assert.Equal(System.Data.ConnectionState.Open, sharedConn.State);
+        sharedConn.State.ShouldBe(System.Data.ConnectionState.Open);
 
         await using (var verifyStore = new SqliteGemSpoolStore(() => sharedConn, ownsConnection: false, maxSpoolCount: 10))
         {
             var batch = await verifyStore.PeekBatchAsync(5);
-            var record = Assert.Single(batch);
-            Assert.Equal(new byte[] { 0x11, 0x22 }, record.Body.ToArray());
+            var record = batch.ShouldHaveSingleItem();
+            record.Body.ToArray().ShouldBe(new byte[] { 0x11, 0x22 });
         }
 
         var ownedConn = new SqliteConnection("Data Source=:memory:");
         await using (var ownedStore = new SqliteGemSpoolStore(() => ownedConn, ownsConnection: true, maxSpoolCount: 10))
         {
-            Assert.True(await ownedStore.EnqueueAsync(5, 1, new byte[] { 0x33 }));
+            (await ownedStore.EnqueueAsync(5, 1, new byte[] { 0x33 })).ShouldBeTrue();
         }
 
-        Assert.Equal(System.Data.ConnectionState.Closed, ownedConn.State);
+        ownedConn.State.ShouldBe(System.Data.ConnectionState.Closed);
     }
 }

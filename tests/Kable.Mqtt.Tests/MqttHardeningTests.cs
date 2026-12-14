@@ -1,8 +1,8 @@
 namespace Kable.Mqtt.Tests;
 
 using System;
-using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.Mqtt;
 using Kable.Mqtt.Subscriptions;
@@ -12,32 +12,34 @@ using MQTTnet;
 using MQTTnet.Client;
 using MQTTnet.Packets;
 using MQTTnet.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class MqttHardeningTests
 {
     [Theory]
     [InlineData(MqttQualityOfServiceLevel.AtLeastOnce)]
     [InlineData(MqttQualityOfServiceLevel.ExactlyOnce)]
-    public async Task PublishMetricAndRaw_Disconnected_Qos1Or2_ThrowsDeviceDisconnected(MqttQualityOfServiceLevel qos)
+    public async Task PublishMetricAndRaw_DisconnectedQos1Or2_ThrowsDeviceDisconnected(MqttQualityOfServiceLevel qos)
     {
         await using var publisher = MqttTelemetryPublisher.CreateTcp("127.0.0.1", 1883);
 
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() =>
+        await Should.ThrowAsync<DeviceDisconnectedException>(() =>
             publisher.PublishMetricAsync(new TelemetryMetric("temp", 25.0), qos));
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() =>
+        await Should.ThrowAsync<DeviceDisconnectedException>(() =>
             publisher.PublishRawAsync("raw/bin", new byte[] { 1, 2, 3 }, qos));
     }
 
     [Fact]
-    public async Task PublishMetricAndRaw_Disconnected_Qos0_DropsAndIncrementsCounter()
+    public async Task PublishMetricAndRaw_DisconnectedQos0_DropsAndIncrementsCounter()
     {
         await using var publisher = MqttTelemetryPublisher.CreateTcp("127.0.0.1", 1883);
 
         await publisher.PublishMetricAsync(new TelemetryMetric("temp", 25.0), MqttQualityOfServiceLevel.AtMostOnce);
         await publisher.PublishRawAsync("raw/bin", new byte[] { 1, 2, 3 }, MqttQualityOfServiceLevel.AtMostOnce);
 
-        Assert.Equal(2, publisher.DroppedWhileDisconnected);
+        publisher.DroppedWhileDisconnected.ShouldBe(2);
     }
 
     [Theory]
@@ -48,7 +50,7 @@ public sealed class MqttHardeningTests
     {
         await using var publisher = MqttTelemetryPublisher.CreateTcp("127.0.0.1", 1883);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() =>
             publisher.PublishMetricAsync(new TelemetryMetric("temp", badValue)));
     }
 
@@ -62,9 +64,9 @@ public sealed class MqttHardeningTests
     {
         await using var publisher = MqttTelemetryPublisher.CreateTcp("127.0.0.1", 1883);
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             publisher.PublishRawAsync(badSegment, new byte[] { 1 }));
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             publisher.PublishMetricAsync(new TelemetryMetric(badSegment, 1.0)));
     }
 
@@ -86,12 +88,12 @@ public sealed class MqttHardeningTests
         var publisher = new MqttTelemetryPublisher(externalClient, options);
         var dispose1 = publisher.DisposeAsync().AsTask();
         var dispose2 = publisher.DisposeAsync().AsTask();
-        Assert.Same(dispose1, dispose2);
+        dispose2.ShouldBeSameAs(dispose1);
         await dispose1;
 
         // Caller-owned client must remain usable (not disposed by publisher).
-        Assert.False(externalClient.IsConnected);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => publisher.StartAsync());
+        externalClient.IsConnected.ShouldBeFalse();
+        await Should.ThrowAsync<ObjectDisposedException>(() => publisher.StartAsync());
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public sealed class MqttHardeningTests
         var subscriber = new MqttSubscriber(opts, Array.Empty<MqttTopicFilter>());
         await subscriber.DisposeAsync();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => subscriber.StartAsync());
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => subscriber.UnsubscribeAsync("a/b"));
+        await Should.ThrowAsync<ObjectDisposedException>(() => subscriber.StartAsync());
+        await Should.ThrowAsync<ObjectDisposedException>(() => subscriber.UnsubscribeAsync("a/b"));
     }
 }

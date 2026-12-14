@@ -5,13 +5,15 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Exceptions;
 using Kable.Simple;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Simple;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class KableSimpleRoutingTests
 {
     [Fact]
@@ -63,12 +65,12 @@ public sealed class KableSimpleRoutingTests
 
             // 1. Query RUN -> must receive "!OK" as response within timeout
             string response = await client.QueryAsync("RUN", ct: cts.Token);
-            response.Should().Be("!OK");
+            response.ShouldBe("!OK");
 
             // 2. Trigger autonomous event -> must be routed to LineReceived
             await client.SendLineAsync("TRIGGER_EVT", cts.Token);
             string receivedEvent = await eventReceivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(2), cts.Token);
-            receivedEvent.Should().Be("$EVT:ALARM");
+            receivedEvent.ShouldBe("$EVT:ALARM");
         }
         finally
         {
@@ -111,11 +113,11 @@ public sealed class KableSimpleRoutingTests
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Func<Task> act = async () => await client.QueryAsync("HANG_CMD", ct: cts.Token);
-            await act.Should().ThrowAsync<DeviceTimeoutException>();
+            await Should.ThrowAsync<DeviceTimeoutException>(act);
             sw.Stop();
 
             // Should time out around 400ms (+ margin), much less than default 3000ms
-            sw.ElapsedMilliseconds.Should().BeInRange(300, 2000);
+            sw.ElapsedMilliseconds.ShouldBeInRange(300, 2000);
         }
         finally
         {

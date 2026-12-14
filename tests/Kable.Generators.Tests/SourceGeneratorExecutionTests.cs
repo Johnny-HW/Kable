@@ -5,10 +5,11 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 using Xunit;
 
 [DeviceCommand("oPON")]
@@ -26,55 +27,77 @@ public readonly partial record struct TestEmergencyCommand;
 [DeviceCommand("oVALVE.{ValveId}:{State}")]
 public readonly partial record struct TestValveCommand(string ValveId, int State);
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class SourceGeneratorExecutionTests
 {
     [Fact]
     public void GeneratedCommand_StaticWireTemplate_FormatsCorrectly()
     {
         var cmd = new TestIgniteCommand();
-        cmd.FormatWireMessage().Should().Be("oPON");
-        cmd.IsUrgent.Should().BeFalse();
+        cmd.FormatWireMessage().ShouldBe("oPON");
+        cmd.IsUrgent.ShouldBeFalse();
         IDeviceWireCommand iface = cmd;
-        iface.Should().NotBeNull();
+        iface.ShouldNotBeNull();
     }
 
     [Fact]
     public void GeneratedCommand_WithParameters_InterpolatesCorrectly()
     {
         var batchCmd = new TestBatchCommand(@"C:\scripts\batch.script");
-        batchCmd.FormatWireMessage().Should().Be(@"oBATCH.C:\scripts\batch.script");
+        batchCmd.FormatWireMessage().ShouldBe(@"oBATCH.C:\scripts\batch.script");
 
         var appendCmd = new TestAppendCommand(10);
-        appendCmd.FormatWireMessage().Should().Be("oAPPEND10");
+        appendCmd.FormatWireMessage().ShouldBe("oAPPEND10");
     }
 
     [Fact]
     public void GeneratedCommand_UrgentMarker_SetsIsUrgentTrue()
     {
         var emergencyCmd = new TestEmergencyCommand();
-        emergencyCmd.FormatWireMessage().Should().Be("oRESUME");
-        emergencyCmd.IsUrgent.Should().BeTrue();
+        emergencyCmd.FormatWireMessage().ShouldBe("oRESUME");
+        emergencyCmd.IsUrgent.ShouldBeTrue();
     }
 
     [Fact]
     public void TC_GEN_102_Generator_MultiParamRecords_InterpolatesAllParametersCorrectly()
     {
         var cmd = new TestValveCommand("V12", 1);
-        cmd.FormatWireMessage().Should().Be("oVALVE.V12:1");
-        cmd.IsUrgent.Should().BeFalse();
+        cmd.FormatWireMessage().ShouldBe("oVALVE.V12:1");
+        cmd.IsUrgent.ShouldBeFalse();
     }
 
-    [Fact]
-    public void TC_GEN_101_Generator_DriverExecution_GeneratesExpectedSourcesWithoutDiagnostics()
+    [Theory]
+    [InlineData(
+        "TestCompilation",
+        "namespace TestApp;\nusing Kable.Generators;\n[DeviceCommand(\"SAMPLE.{Id}:{Volume}\")]\npublic readonly partial record struct MeasureSampleCommand(string Id, double Volume);",
+        "MeasureSampleCommand",
+        "$\"SAMPLE.{Id}:{Volume}\"",
+        true)]
+    [InlineData(
+        "TestCompilationEscaped",
+        "namespace TestApp;\nusing Kable.Generators;\n[DeviceCommand(\"SET_CONFIG:{{{Key}:{Value}}}\")]\npublic readonly partial record struct ConfigCommand(string Key, string Value);",
+        "ConfigCommand",
+        "$\"SET_CONFIG:{{{Key}:{Value}}}\"",
+        false)]
+    [InlineData(
+        "TestCompilationSpecialNs",
+        "namespace Special_App.Sub_Module.V1_0;\nusing Kable.Generators;\n[DeviceCommand(\"CMD_SPECIAL\")]\npublic readonly partial record struct SpecialNamespaceCommand;",
+        "SpecialNamespaceCommand",
+        "namespace Special_App.Sub_Module.V1_0",
+        false)]
+    [InlineData(
+        "TestCompilationClass",
+        "namespace TestApp;\nusing Kable.Generators;\n[DeviceCommand(\"RESET_CONTROLLER\")]\npublic partial class ResetControllerClassCommand;",
+        "ResetControllerClassCommand",
+        "partial class ResetControllerClassCommand : global::Kable.Generators.IDeviceWireCommand",
+        false)]
+    public void Generator_DriverExecution_GeneratesExpectedCodeSnippet(
+        string compilationName,
+        string userSource,
+        string expectedTypeToken,
+        string expectedSnippet,
+        bool assertTreeCount)
     {
-        string userSource = @"
-namespace TestApp;
-using Kable.Generators;
-
-[DeviceCommand(""SAMPLE.{Id}:{Volume}"")]
-public readonly partial record struct MeasureSampleCommand(string Id, double Volume);
-";
-
         var syntaxTree = CSharpSyntaxTree.ParseText(userSource);
         var references = new[]
         {
@@ -82,7 +105,7 @@ public readonly partial record struct MeasureSampleCommand(string Id, double Vol
             MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location)
         };
 
-        var compilation = CSharpCompilation.Create("TestCompilation",
+        var compilation = CSharpCompilation.Create(compilationName,
             new[] { syntaxTree },
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -90,135 +113,22 @@ public readonly partial record struct MeasureSampleCommand(string Id, double Vol
         var generator = new ProtocolSourceGenerator();
         GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
 
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
 
-        diagnostics.Should().BeEmpty();
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         var runResult = driver.GetRunResult();
-        runResult.GeneratedTrees.Length.Should().BeGreaterThanOrEqualTo(2); // KableAttributes.g.cs + MeasureSampleCommand.g.cs
-
-        var generatedCode = runResult.GeneratedTrees
-            .Select(t => t.ToString())
-            .FirstOrDefault(s => s.Contains("MeasureSampleCommand"));
-
-        generatedCode.Should().NotBeNull();
-        generatedCode.Should().Contain("$\"SAMPLE.{Id}:{Volume}\"");
-    }
-
-    [Fact]
-    public void TC_GEN_201_Generator_EscapedBracesInTemplate_GeneratesValidInterpolation()
-    {
-        string userSource = @"
-namespace TestApp;
-using Kable.Generators;
-
-[DeviceCommand(""SET_CONFIG:{{{Key}:{Value}}}"")]
-public readonly partial record struct ConfigCommand(string Key, string Value);
-";
-        var syntaxTree = CSharpSyntaxTree.ParseText(userSource);
-        var references = new[]
+        if (assertTreeCount)
         {
-            MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location)
-        };
+            diagnostics.ShouldBeEmpty();
+            runResult.GeneratedTrees.Length.ShouldBeGreaterThanOrEqualTo(2);
+        }
 
-        var compilation = CSharpCompilation.Create("TestCompilationEscaped",
-            new[] { syntaxTree },
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        var generator = new ProtocolSourceGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
-
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
-
-        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        errors.Should().BeEmpty();
-
-        var runResult = driver.GetRunResult();
         var generatedCode = runResult.GeneratedTrees
             .Select(t => t.ToString())
-            .FirstOrDefault(s => s.Contains("ConfigCommand"));
+            .FirstOrDefault(s => s.Contains(expectedTypeToken));
 
-        generatedCode.Should().NotBeNull();
-        generatedCode.Should().Contain("$\"SET_CONFIG:{{{Key}:{Value}}}\"");
-    }
-
-    [Fact]
-    public void TC_GEN_202_Generator_SpecialCharactersInNamespace_GeneratesValidCode()
-    {
-        string userSource = @"
-namespace Special_App.Sub_Module.V1_0;
-using Kable.Generators;
-
-[DeviceCommand(""CMD_SPECIAL"")]
-public readonly partial record struct SpecialNamespaceCommand;
-";
-        var syntaxTree = CSharpSyntaxTree.ParseText(userSource);
-        var references = new[]
-        {
-            MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location)
-        };
-
-        var compilation = CSharpCompilation.Create("TestCompilationSpecialNs",
-            new[] { syntaxTree },
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        var generator = new ProtocolSourceGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
-
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
-
-        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        errors.Should().BeEmpty();
-
-        var runResult = driver.GetRunResult();
-        var generatedCode = runResult.GeneratedTrees
-            .Select(t => t.ToString())
-            .FirstOrDefault(s => s.Contains("SpecialNamespaceCommand"));
-
-        generatedCode.Should().NotBeNull();
-        generatedCode.Should().Contain("namespace Special_App.Sub_Module.V1_0");
-    }
-
-    [Fact]
-    public void TC_GEN_203_Generator_ClassInsteadOfStruct_ImplementsInterfaceCorrectly()
-    {
-        string userSource = @"
-namespace TestApp;
-using Kable.Generators;
-
-[DeviceCommand(""RESET_CONTROLLER"")]
-public partial class ResetControllerClassCommand;
-";
-        var syntaxTree = CSharpSyntaxTree.ParseText(userSource);
-        var references = new[]
-        {
-            MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location)
-        };
-
-        var compilation = CSharpCompilation.Create("TestCompilationClass",
-            new[] { syntaxTree },
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        var generator = new ProtocolSourceGenerator();
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
-
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
-
-        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        errors.Should().BeEmpty();
-
-        var runResult = driver.GetRunResult();
-        var generatedCode = runResult.GeneratedTrees
-            .Select(t => t.ToString())
-            .FirstOrDefault(s => s.Contains("ResetControllerClassCommand"));
-
-        generatedCode.Should().NotBeNull();
-        generatedCode.Should().Contain("partial class ResetControllerClassCommand : global::Kable.Generators.IDeviceWireCommand");
+        generatedCode.ShouldNotBeNull();
+        generatedCode.ShouldContain(expectedSnippet);
     }
 }
 

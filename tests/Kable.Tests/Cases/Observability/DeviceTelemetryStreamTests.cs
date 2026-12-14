@@ -1,22 +1,26 @@
 namespace Kable.Tests.Cases.Observability;
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class DeviceTelemetryStreamTests
 {
     [Fact]
-    public async Task PublishAndSubscribe_TransfersDataCleanly()
+    public async Task PublishAndSubscribe_WhenMessagesPublished_TransfersDataCleanly()
     {
         using var stream = new DeviceTelemetryStream<int>(bufferCapacity: 10);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
 
         var consumerTask = Task.Run(async () =>
         {
-            var received = new System.Collections.Generic.List<int>();
+            var received = new List<int>();
             await foreach (var item in stream.Subscribe(cts.Token))
             {
                 received.Add(item);
@@ -25,30 +29,27 @@ public class DeviceTelemetryStreamTests
             return received;
         });
 
-        // 구독 채널 등록 대기 (최대 1초)
-        for (int i = 0; i < 20 && stream.SubscriberCount == 0; i++)
+        while (stream.SubscriberCount == 0 && !cts.IsCancellationRequested)
         {
-            await Task.Delay(25);
+            await Task.Yield();
         }
-        Assert.Equal(1, stream.SubscriberCount);
+        stream.SubscriberCount.ShouldBe(1);
 
         stream.Publish(10);
         stream.Publish(20);
         stream.Publish(30);
 
         var result = await consumerTask;
-        Assert.Equal([10, 20, 30], result);
+        result.ShouldBe(new[] { 10, 20, 30 });
 
-        // 컨슈머 루프 종료 후 구독자 자동 정리 검증
-        await Task.Delay(50);
-        Assert.Equal(0, stream.SubscriberCount);
+        stream.SubscriberCount.ShouldBe(0);
     }
 
     [Fact]
-    public void PublishWithoutSubscribers_IsNonBlockingAndNoOp()
+    public void Publish_WithoutSubscribers_IsNonBlockingAndNoOp()
     {
         using var stream = new DeviceTelemetryStream<string>();
         stream.Publish("LostInEther");
-        Assert.Equal(0, stream.SubscriberCount);
+        stream.SubscriberCount.ShouldBe(0);
     }
 }

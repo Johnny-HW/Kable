@@ -6,13 +6,15 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableSessionBufferLifecycleTests
 {
     private sealed class MultiSegmentBufferCodec : IProtocolCodec<string>
@@ -45,7 +47,7 @@ public sealed class KableSessionBufferLifecycleTests
     }
 
     [Fact]
-    public async Task KableSession_MultiSegmentArrival_ShouldConsumeCleanlyWithoutBufferLeak()
+    public async Task KableSession_MultiSegmentArrival_ConsumesCleanlyWithoutBufferLeak()
     {
         var (client, server) = InMemoryConnectionContext.CreatePair();
         var session = new KableSession<string>(new DirectFactory(client), new MultiSegmentBufferCodec());
@@ -54,17 +56,19 @@ public sealed class KableSessionBufferLifecycleTests
 
         try
         {
-            // Write partial frame 1
+            // Write partial frame 1 and flush separately so the reader observes fragmented delivery
             await server.Output.WriteAsync(Encoding.UTF8.GetBytes("Part1_"));
-            await Task.Delay(20);
+            await server.Output.FlushAsync();
+            await Task.Yield();
 
             // Write partial frame 2 completing the line
             await server.Output.WriteAsync(Encoding.UTF8.GetBytes("Part2_Completed\n"));
+            await server.Output.FlushAsync();
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             await foreach (var item in session.GetStreamAsync(cts.Token))
             {
-                item.Should().Be("Part1_Part2_Completed");
+                item.ShouldBe("Part1_Part2_Completed");
                 break;
             }
         }

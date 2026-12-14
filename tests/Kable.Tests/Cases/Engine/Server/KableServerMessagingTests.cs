@@ -6,13 +6,15 @@ using System.Collections.Generic;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableServerMessagingTests
 {
     private sealed class TrackingCodec : IProtocolCodec<string>
@@ -61,8 +63,8 @@ public sealed class KableServerMessagingTests
         await clientSide.WriteAsciiLineAsync("HELLO_SERVER", 0x0A);
 
         var (connId, msg) = await receivedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        connId.Should().Be(serverSide.ConnectionId);
-        msg.Should().Be("HELLO_SERVER");
+        connId.ShouldBe(serverSide.ConnectionId);
+        msg.ShouldBe("HELLO_SERVER");
     }
 
     [Fact]
@@ -84,7 +86,7 @@ public sealed class KableServerMessagingTests
 
         var readResult = await clientSide.Input.ReadAsync();
         var text = Encoding.UTF8.GetString(readResult.Buffer.ToArray());
-        text.Should().Be("WELCOME_CLIENT\n");
+        text.ShouldBe("WELCOME_CLIENT\n");
     }
 
     [Fact]
@@ -118,8 +120,8 @@ public sealed class KableServerMessagingTests
         await clientSide.WriteAsciiLineAsync("MSG_2", 0x0A);
 
         var secondMsg = await secondMessageTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        secondMsg.Should().Be("MSG_2");
-        server.IsRunning.Should().BeTrue();
+        secondMsg.ShouldBe("MSG_2");
+        server.IsRunning.ShouldBeTrue();
     }
 
     [Fact]
@@ -149,7 +151,7 @@ public sealed class KableServerMessagingTests
         await tcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
 
         // Each session should have received a separate codec instance
-        (TrackingCodec.InstanceCounter - initialCounter).Should().BeGreaterOrEqualTo(2);
+        (TrackingCodec.InstanceCounter - initialCounter).ShouldBeGreaterThanOrEqualTo(2);
     }
 
     [Fact]
@@ -185,6 +187,6 @@ public sealed class KableServerMessagingTests
 
         await tcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
 
-        receivedList.Should().Equal("SEQ_1", "SEQ_2", "SEQ_3", "SEQ_4", "SEQ_5");
+        receivedList.ShouldBe(new[] { "SEQ_1", "SEQ_2", "SEQ_3", "SEQ_4", "SEQ_5" });
     }
 }

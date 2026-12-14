@@ -3,7 +3,8 @@ namespace Kable.Gem300.Tests.E94;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem.Models;
@@ -16,6 +17,7 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E94ControlJobManagerTests
 {
     private static async Task<SecsItem> SendAsync(
@@ -28,7 +30,7 @@ public sealed class E94ControlJobManagerTests
         await engine.Router.DispatchAsync(
             transport,
             HsmsMessage.CreateData(1, stream, function, replyExpected: true, systemBytes: 200, body));
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         return reply.Body!;
     }
 
@@ -102,14 +104,14 @@ public sealed class E94ControlJobManagerTests
             PauseEvents: []));
 
         SecsItem s14f10 = await SendAsync(engine, transport, 14, 9, BuildCreateControlJobS14F9("CJ01", "CARR01", "PJ01", autoStart));
-        s14f10[0].GetString().Should().Be("ControlJob:CJ01");
-        s14f10[2][0].GetU1().Should().Be(0);
+        s14f10[0].GetString().ShouldBe("ControlJob:CJ01");
+        s14f10[2][0].GetU1().ShouldBe((byte)0);
 
-        cjManager.TryGetControlJob("CJ01", out E94ControlJob? cj).Should().BeTrue();
-        cj!.State.Should().Be(expectedCjState);
-        pjManager.TryGetJob("PJ01", out E40ProcessJob? pj).Should().BeTrue();
-        pj!.State.Should().Be(expectedPjState);
-        transport.SentPrimaries.Should().Contain(p => p.Stream == 6 && p.Function == 11);
+        cjManager.TryGetControlJob("CJ01", out E94ControlJob? cj).ShouldBeTrue();
+        cj!.State.ShouldBe(expectedCjState);
+        pjManager.TryGetJob("PJ01", out E40ProcessJob? pj).ShouldBeTrue();
+        pj!.State.ShouldBe(expectedPjState);
+        transport.SentPrimaries.ShouldContain(p => p.Stream == 6 && p.Function == 11);
     }
 
     [Theory]
@@ -151,9 +153,9 @@ public sealed class E94ControlJobManagerTests
             13,
             SecsItem.L(SecsItem.A("ControlJob:CJ01"), SecsItem.A(command), SecsItem.L()));
 
-        (s14f14[1][0].GetU1() == 0).Should().Be(expectSuccess);
-        cjManager.TryGetControlJob("CJ01", out E94ControlJob? cj).Should().BeTrue();
-        cj!.State.Should().Be(expectedState);
+        (s14f14[1][0].GetU1() == 0).ShouldBe(expectSuccess);
+        cjManager.TryGetControlJob("CJ01", out E94ControlJob? cj).ShouldBeTrue();
+        cj!.State.ShouldBe(expectedState);
     }
 
     [Fact]
@@ -194,39 +196,39 @@ public sealed class E94ControlJobManagerTests
         await SendAsync(engine, transport, 14, 9, BuildCreateControlJobS14F9("CJ02", "CARR01", "PJ02", autoStart: false));
         await SendAsync(engine, transport, 14, 9, BuildCreateControlJobS14F9("CJ03", "CARR01", "PJ03", autoStart: true));
 
-        carrier.AccessingStatus.Should().Be(E87AccessingStatus.InAccess);
+        carrier.AccessingStatus.ShouldBe(E87AccessingStatus.InAccess);
 
         // S14F11 DeleteObject must reject executing ControlJob
         SecsItem deleteFail = await SendAsync(engine, transport, 14, 11, SecsItem.L(SecsItem.A("ControlJob:CJ01"), SecsItem.L()));
-        deleteFail[1][0].GetU1().Should().Be(1);
+        deleteFail[1][0].GetU1().ShouldBe((byte)1);
 
         // S14F13 HOQ moves CJ03 ahead of CJ02 in queue
         SecsItem hoqAck = await SendAsync(engine, transport, 14, 13, SecsItem.L(SecsItem.A("ControlJob:CJ03"), SecsItem.A("HOQ"), SecsItem.L()));
-        hoqAck[1][0].GetU1().Should().Be(0);
-        cjManager.GetQueuedControlJobIds().Should().Equal("CJ03", "CJ02");
+        hoqAck[1][0].GetU1().ShouldBe((byte)0);
+        cjManager.GetQueuedControlJobIds().ShouldBe(["CJ03", "CJ02"]);
 
         // Pause & Resume CJ01 via S14F13 & S16F27
-        (await SendAsync(engine, transport, 14, 13, SecsItem.L(SecsItem.A("ControlJob:CJ01"), SecsItem.A("Pause"), SecsItem.L())))[1][0].GetU1().Should().Be(0);
-        pjManager.TryGetJob("PJ01", out E40ProcessJob? pj1).Should().BeTrue();
-        pj1!.State.Should().Be(E40ProcessJobState.Paused);
+        (await SendAsync(engine, transport, 14, 13, SecsItem.L(SecsItem.A("ControlJob:CJ01"), SecsItem.A("Pause"), SecsItem.L())))[1][0].GetU1().ShouldBe((byte)0);
+        pjManager.TryGetJob("PJ01", out E40ProcessJob? pj1).ShouldBeTrue();
+        pj1!.State.ShouldBe(E40ProcessJobState.Paused);
 
-        (await SendAsync(engine, transport, 16, 27, SecsItem.L(SecsItem.A("CJ01"), SecsItem.U1(3), SecsItem.L())))[1][0].GetBoolean().Should().BeTrue();
-        pj1.State.Should().Be(E40ProcessJobState.Processing);
+        (await SendAsync(engine, transport, 16, 27, SecsItem.L(SecsItem.A("CJ01"), SecsItem.U1(3), SecsItem.L())))[1][0].GetBoolean().ShouldBeTrue();
+        pj1.State.ShouldBe(E40ProcessJobState.Processing);
 
         // Completing PJ01 automatically completes CJ01, marks carrier complete, and auto-starts CJ03 (from HOQ)
-        (await pjManager.CompleteProcessAsync("PJ01")).Should().BeTrue();
-        cjManager.TryGetControlJob("CJ01", out E94ControlJob? cj1).Should().BeTrue();
-        cj1!.State.Should().Be(E94ControlJobState.Completed);
-        cj1.Outcome.Should().Be(E94CompletionOutcome.Completed);
-        carrier.AccessingStatus.Should().Be(E87AccessingStatus.CarrierComplete);
+        (await pjManager.CompleteProcessAsync("PJ01")).ShouldBeTrue();
+        cjManager.TryGetControlJob("CJ01", out E94ControlJob? cj1).ShouldBeTrue();
+        cj1!.State.ShouldBe(E94ControlJobState.Completed);
+        cj1.Outcome.ShouldBe(E94CompletionOutcome.Completed);
+        carrier.AccessingStatus.ShouldBe(E87AccessingStatus.CarrierComplete);
 
-        cjManager.TryGetControlJob("CJ03", out E94ControlJob? cj3).Should().BeTrue();
-        cj3!.State.Should().Be(E94ControlJobState.Executing);
+        cjManager.TryGetControlJob("CJ03", out E94ControlJob? cj3).ShouldBeTrue();
+        cj3!.State.ShouldBe(E94ControlJobState.Executing);
 
         // S14F11 DeleteObject succeeds on Completed CJ01
         SecsItem deleteOk = await SendAsync(engine, transport, 14, 11, SecsItem.L(SecsItem.A("ControlJob:CJ01"), SecsItem.L()));
-        deleteOk[1][0].GetU1().Should().Be(0);
-        cjManager.TryGetControlJob("CJ01", out _).Should().BeFalse();
+        deleteOk[1][0].GetU1().ShouldBe((byte)0);
+        cjManager.TryGetControlJob("CJ01", out _).ShouldBeFalse();
     }
 
     [Theory]
@@ -260,7 +262,7 @@ public sealed class E94ControlJobManagerTests
         await SendAsync(engine, transport, 14, 9, BuildCreateControlJobS14F9("CJ-TERM", "CARR01", "PJ-TERM", autoStart: true));
         // Duplicate S14F9 fails
         SecsItem dupAck = await SendAsync(engine, transport, 14, 9, BuildCreateControlJobS14F9("CJ-TERM", "CARR01", "PJ-TERM", autoStart: true));
-        dupAck[2][0].GetU1().Should().Be(1);
+        dupAck[2][0].GetU1().ShouldBe((byte)1);
 
         SecsItem pauseReply = await SendAsync(
             engine,
@@ -268,7 +270,7 @@ public sealed class E94ControlJobManagerTests
             14,
             13,
             SecsItem.L(SecsItem.A("ControlJob:CJ-TERM"), SecsItem.A("Pause"), SecsItem.L()));
-        pauseReply[1][0].GetU1().Should().Be(0);
+        pauseReply[1][0].GetU1().ShouldBe((byte)0);
 
         SecsItem termReply = await SendAsync(
             engine,
@@ -276,13 +278,13 @@ public sealed class E94ControlJobManagerTests
             14,
             13,
             SecsItem.L(SecsItem.A("ControlJob:CJ-TERM"), SecsItem.A(terminateAction), SecsItem.L()));
-        termReply[1][0].GetU1().Should().Be(0);
+        termReply[1][0].GetU1().ShouldBe((byte)0);
 
-        cjManager.TryGetControlJob("CJ-TERM", out E94ControlJob? cj).Should().BeTrue();
-        cj!.State.Should().Be(E94ControlJobState.Completed);
-        cj.Outcome.Should().Be(expectedOutcome);
-        pjManager.TryGetJob("PJ-TERM", out E40ProcessJob? pj).Should().BeTrue();
-        pj!.State.Should().Be(E40ProcessJobState.Complete);
-        carrier.AccessingStatus.Should().Be(expectedCarrierStatus);
+        cjManager.TryGetControlJob("CJ-TERM", out E94ControlJob? cj).ShouldBeTrue();
+        cj!.State.ShouldBe(E94ControlJobState.Completed);
+        cj.Outcome.ShouldBe(expectedOutcome);
+        pjManager.TryGetJob("PJ-TERM", out E40ProcessJob? pj).ShouldBeTrue();
+        pj!.State.ShouldBe(E40ProcessJobState.Complete);
+        carrier.AccessingStatus.ShouldBe(expectedCarrierStatus);
     }
 }

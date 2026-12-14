@@ -8,7 +8,6 @@ using System.IO.Ports;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
@@ -16,9 +15,12 @@ using Kable.Simple;
 using Kable.Simple.Reconnecting;
 using Kable.Testing.Faults;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 using static Kable.Tests.Faults.TransportFaultTestHelpers;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class TransportFaultRegressionTests
 {
     [Fact]
@@ -40,11 +42,11 @@ public sealed class TransportFaultRegressionTests
         string read = await session.RequestAsync<string>("READ", TimeSpan.FromSeconds(3), cts.Token);
         WireReplayResult replay = await replayTask;
 
-        idn.Should().Be("KABLE-SIM");
-        read.Should().Be("VAL:42");
-        replay.ExchangesCompleted.Should().Be(2);
-        dribble.InboundChunksEmitted.Should().BeGreaterThan(2);
-        dribble.OutboundChunksEmitted.Should().BeGreaterThan(2);
+        idn.ShouldBe("KABLE-SIM");
+        read.ShouldBe("VAL:42");
+        replay.ExchangesCompleted.ShouldBe(2);
+        dribble.InboundChunksEmitted.ShouldBeGreaterThan(2);
+        dribble.OutboundChunksEmitted.ShouldBeGreaterThan(2);
     }
 
     [Fact]
@@ -72,7 +74,7 @@ public sealed class TransportFaultRegressionTests
         var peerTask = Task.Run(async () =>
         {
             string cmd = await ReadAsciiLineAsync(context.PeerInput, cts.Token);
-            cmd.Should().Be("STATUS?");
+            cmd.ShouldBe("STATUS?");
             await context.WriteInboundAsync(Encoding.ASCII.GetBytes("$ALARM:TEMP\n"), cts.Token);
             await context.WriteInboundAsync(Encoding.ASCII.GetBytes("OK:READY\n"), cts.Token);
         }, cts.Token);
@@ -80,9 +82,9 @@ public sealed class TransportFaultRegressionTests
         string reply = await session.RequestAsync<string>("STATUS?", TimeSpan.FromSeconds(3), cts.Token);
         await Task.WhenAll(peerTask, streamTask);
 
-        reply.Should().Be("OK:READY");
-        autonomous.Should().Equal("$ALARM:TEMP");
-        coalesce.CoalescedFlushes.Should().Be(1);
+        reply.ShouldBe("OK:READY");
+        autonomous.ShouldBe(new[] { "$ALARM:TEMP" });
+        coalesce.CoalescedFlushes.ShouldBe(1);
     }
 
     [Fact]
@@ -101,15 +103,15 @@ public sealed class TransportFaultRegressionTests
         }, cts.Token);
 
         Func<Task> firstAct = async () => await session.RequestAsync<string>("PING_1", TimeSpan.FromMilliseconds(50), cts.Token);
-        await firstAct.Should().ThrowAsync<DeviceTimeoutException>();
+        await Should.ThrowAsync<DeviceTimeoutException>(firstAct);
 
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         Func<Task> secondAct = async () => await session.RequestAsync<string>("PING_2", TimeSpan.FromMilliseconds(200), cts.Token);
-        await secondAct.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(secondAct);
 
         await peerTask;
-        latePlan.DelayedCount.Should().Be(1);
+        latePlan.DelayedCount.ShouldBe(1);
     }
 
     [Theory]
@@ -135,20 +137,20 @@ public sealed class TransportFaultRegressionTests
         Func<Task> act = async () => await session.RequestAsync<string>("CMD", TimeSpan.FromMilliseconds(80), cts.Token);
         if (tcpReset)
         {
-            var ex = await act.Should().ThrowAsync<DeviceDisconnectedException>();
-            ex.Which.InnerException.Should().BeOfType<IOException>()
-                .Which.Message.Should().Be("Simulated transport RST");
-            fault.ResetInjected.Should().BeTrue();
+            var ex = await Should.ThrowAsync<DeviceDisconnectedException>(act);
+            var ioEx = ex.InnerException.ShouldBeOfType<IOException>();
+            ioEx.Message.ShouldBe("Simulated transport RST");
+            fault.ResetInjected.ShouldBeTrue();
         }
         else
         {
-            await act.Should().ThrowAsync<DeviceTimeoutException>();
-            fault.BlackholeTriggered.Should().BeTrue();
-            fault.DroppedBytes.Should().BeGreaterThan(0);
+            await Should.ThrowAsync<DeviceTimeoutException>(act);
+            fault.BlackholeTriggered.ShouldBeTrue();
+            fault.DroppedBytes.ShouldBeGreaterThan(0);
         }
 
         await peerTask;
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
@@ -169,8 +171,8 @@ public sealed class TransportFaultRegressionTests
         Task requestTask = act();
         stream.TriggerReadFault();
 
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => requestTask);
-        session.IsConnected.Should().BeFalse();
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => requestTask);
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
@@ -216,17 +218,17 @@ public sealed class TransportFaultRegressionTests
         client.Reconnected += () => reconnected.TrySetResult();
 
         Func<Task> failedQuery = async () => await client.QueryAsync("LOST_CMD", TimeSpan.FromSeconds(2));
-        await failedQuery.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(failedQuery);
         await firstPeerTask;
-        resetFault.ResetInjected.Should().BeTrue();
+        resetFault.ResetInjected.ShouldBeTrue();
 
         await reconnected.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        client.IsConnected.Should().BeTrue();
+        client.IsConnected.ShouldBeTrue();
 
         string recoveredReply = await client.QueryAsync("PING", TimeSpan.FromSeconds(2));
-        recoveredReply.Should().Be("PONG");
-        secondReplayTask.Should().NotBeNull();
-        WireReplayResult replay = await secondReplayTask!;
-        replay.ExchangesCompleted.Should().Be(1);
+        recoveredReply.ShouldBe("PONG");
+        var replayTask = secondReplayTask.ShouldNotBeNull();
+        WireReplayResult replay = await replayTask;
+        replay.ExchangesCompleted.ShouldBe(1);
     }
 }

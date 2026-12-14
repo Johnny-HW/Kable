@@ -1,13 +1,15 @@
 namespace Kable.SharedMemory.Tests.Memory;
 
-using System.IO.MemoryMappedFiles;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Memory;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class RingBufferResourceTests
 {
     [Fact]
-    public void PartialAcquisition_DisposeClosesEveryOwnedHandleWithoutGc()
+    public void PartialAcquisition_Dispose_ClosesEveryOwnedHandleWithoutGc()
     {
         string name = "resources_" + Guid.NewGuid().ToString("N");
         using var resources = RingBufferResources.Create(name, 256);
@@ -16,9 +18,9 @@ public class RingBufferResourceTests
         var data = resources.Data!.SafeWaitHandle;
         var space = resources.Space!.SafeWaitHandle;
         resources.Dispose();
-        Assert.True(mapping.IsClosed);
-        Assert.True(view.IsClosed);
-        Assert.True(data.IsClosed);
-        Assert.True(space.IsClosed);
+        mapping.IsClosed.ShouldBeTrue();
+        view.IsClosed.ShouldBeTrue();
+        data.IsClosed.ShouldBeTrue();
+        space.IsClosed.ShouldBeTrue();
     }
 }

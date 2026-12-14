@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -13,9 +12,12 @@ using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using Kable.Tests.Fixtures.Engine;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionRequestReliabilityTests
 {
     [Fact]
@@ -30,10 +32,10 @@ public sealed class SessionRequestReliabilityTests
         Func<Task> actTimeout = async () =>
             await session.RequestAsync<string>("REQ_A", TimeSpan.FromMilliseconds(50));
 
-        await actTimeout.Should().ThrowAsync<DeviceTimeoutException>();
+        await Should.ThrowAsync<DeviceTimeoutException>(actTimeout);
 
         // 타임아웃 발생 시 장비 프로토콜 정합성을 위해 연결이 단절되어야 함
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
@@ -50,13 +52,13 @@ public sealed class SessionRequestReliabilityTests
         Func<Task> actDup = async () =>
             await session.RequestAsync<string>("CID_DUP:REQ_2", TimeSpan.FromSeconds(5));
 
-        await actDup.Should().ThrowAsync<InvalidOperationException>()
-            .WithMessage("*Duplicate in-flight Correlation ID*");
+        var ex = await Should.ThrowAsync<InvalidOperationException>(actDup);
+        ex.Message.ShouldContain("Duplicate in-flight Correlation ID");
 
         // 첫 번째 대기자는 손상 없이 응답을 정상 수신해야 함
         await factory.Context.WriteAsciiLineAsync("CID_DUP:RESP_1", 0x0A);
         var res1 = await task1;
-        res1.Should().Be("CID_DUP:RESP_1");
+        res1.ShouldBe("CID_DUP:RESP_1");
     }
 
     [Fact]
@@ -74,6 +76,6 @@ public sealed class SessionRequestReliabilityTests
         Func<Task> act = async () =>
             await session.RequestAsync<string>("REQ_AFTER_DISCONNECT", TimeSpan.FromSeconds(1));
 
-        await act.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(act);
     }
 }

@@ -3,9 +3,10 @@ namespace Kable.Generators.Tests.Binary;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Generators;
 using Microsoft.CodeAnalysis;
+using Shouldly;
 using Xunit;
 
 [BinaryPacket]
@@ -64,6 +65,7 @@ public readonly partial struct PaddedConstructorPacket
     }
 }
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class BinaryPacketGeneratorTests
 {
     public static IEnumerable<object[]> PrimitiveRoundTripCases()
@@ -132,31 +134,31 @@ public sealed class BinaryPacketGeneratorTests
         byte[] buffer = new byte[30];
         if (bigEndian)
         {
-            AllBigEndianPacket.WireSize.Should().Be(30);
+            AllBigEndianPacket.WireSize.ShouldBe(30);
             var input = new AllBigEndianPacket
             {
                 U8 = u8, I8 = i8, U16 = u16, I16 = i16,
                 U32 = u32, I32 = i32, U64 = u64, I64 = i64
             };
             input.Write(buffer);
-            buffer.Should().Equal(expectedBytes);
+            buffer.ShouldBe(expectedBytes);
 
-            AllBigEndianPacket.TryRead(buffer, out var decoded).Should().BeTrue();
-            decoded.Should().Be(input);
+            AllBigEndianPacket.TryRead(buffer, out var decoded).ShouldBeTrue();
+            decoded.ShouldBe(input);
         }
         else
         {
-            AllLittleEndianPacket.WireSize.Should().Be(30);
+            AllLittleEndianPacket.WireSize.ShouldBe(30);
             var input = new AllLittleEndianPacket
             {
                 U8 = u8, I8 = i8, U16 = u16, I16 = i16,
                 U32 = u32, I32 = i32, U64 = u64, I64 = i64
             };
             input.Write(buffer);
-            buffer.Should().Equal(expectedBytes);
+            buffer.ShouldBe(expectedBytes);
 
-            AllLittleEndianPacket.TryRead(buffer, out var decoded).Should().BeTrue();
-            decoded.Should().Be(input);
+            AllLittleEndianPacket.TryRead(buffer, out var decoded).ShouldBeTrue();
+            decoded.ShouldBe(input);
         }
     }
 
@@ -168,11 +170,11 @@ public sealed class BinaryPacketGeneratorTests
     public void TryRead_ShortBuffer_ReturnsFalseAndDefault(int length)
     {
         byte[] shortBuffer = new byte[length];
-        AllBigEndianPacket.TryRead(shortBuffer, out var bigVal).Should().BeFalse();
-        bigVal.Should().Be(default(AllBigEndianPacket));
+        AllBigEndianPacket.TryRead(shortBuffer, out var bigVal).ShouldBeFalse();
+        bigVal.ShouldBe(default(AllBigEndianPacket));
 
-        AllLittleEndianPacket.TryRead(shortBuffer, out var littleVal).Should().BeFalse();
-        littleVal.Should().Be(default(AllLittleEndianPacket));
+        AllLittleEndianPacket.TryRead(shortBuffer, out var littleVal).ShouldBeFalse();
+        littleVal.ShouldBe(default(AllLittleEndianPacket));
     }
 
     [Theory]
@@ -183,60 +185,59 @@ public sealed class BinaryPacketGeneratorTests
     {
         byte[] shortBuffer = new byte[length];
         var packet = new AllBigEndianPacket();
-        Action act = () => packet.Write(shortBuffer);
-        act.Should().Throw<ArgumentException>();
+        Should.Throw<ArgumentException>(() => packet.Write(shortBuffer));
     }
 
     [Fact]
-    public void PaddedConstructorPacket_ClearsPaddingBytesAndRoundTrips()
+    public void PaddedConstructorPacket_PaddingBytes_ClearsAndRoundTrips()
     {
-        PaddedConstructorPacket.WireSize.Should().Be(16);
+        PaddedConstructorPacket.WireSize.ShouldBe(16);
         byte[] buffer = Enumerable.Repeat((byte)0xFF, 16).ToArray();
         var input = new PaddedConstructorPacket(0xABCD, 0x11223344);
 
         input.Write(buffer);
 
-        buffer[0].Should().Be(0);
-        buffer[1].Should().Be(0);
-        buffer[2].Should().Be(0xAB);
-        buffer[3].Should().Be(0xCD);
-        buffer[4].Should().Be(0);
-        buffer[5].Should().Be(0);
-        buffer[6].Should().Be(0x44);
-        buffer[7].Should().Be(0x33);
-        buffer[8].Should().Be(0x22);
-        buffer[9].Should().Be(0x11);
+        buffer[0].ShouldBe((byte)0);
+        buffer[1].ShouldBe((byte)0);
+        buffer[2].ShouldBe((byte)0xAB);
+        buffer[3].ShouldBe((byte)0xCD);
+        buffer[4].ShouldBe((byte)0);
+        buffer[5].ShouldBe((byte)0);
+        buffer[6].ShouldBe((byte)0x44);
+        buffer[7].ShouldBe((byte)0x33);
+        buffer[8].ShouldBe((byte)0x22);
+        buffer[9].ShouldBe((byte)0x11);
         for (int i = 10; i < 16; i++)
         {
-            buffer[i].Should().Be(0);
+            buffer[i].ShouldBe((byte)0);
         }
 
-        PaddedConstructorPacket.TryRead(buffer, out var decoded).Should().BeTrue();
-        decoded.Should().Be(input);
+        PaddedConstructorPacket.TryRead(buffer, out var decoded).ShouldBeTrue();
+        decoded.ShouldBe(input);
     }
 
     [Fact]
-    public void FieldBackedAndNestedPackets_RoundTripCorrectly()
+    public void FieldBackedAndNestedPackets_RoundTrip_PreservesWireBytesAndValues()
     {
-        FieldBackedPacket.WireSize.Should().Be(3);
+        FieldBackedPacket.WireSize.ShouldBe(3);
         Span<byte> fieldBuf = stackalloc byte[FieldBackedPacket.WireSize];
         var fieldInput = new FieldBackedPacket { Tag = 0x7F, Value = 0x1234 };
         fieldInput.Write(fieldBuf);
-        fieldBuf.ToArray().Should().Equal(new byte[] { 0x7F, 0x34, 0x12 });
-        FieldBackedPacket.TryRead(fieldBuf, out var fieldOut).Should().BeTrue();
-        fieldOut.Should().Be(fieldInput);
+        fieldBuf.ToArray().ShouldBe(new byte[] { 0x7F, 0x34, 0x12 });
+        FieldBackedPacket.TryRead(fieldBuf, out var fieldOut).ShouldBeTrue();
+        fieldOut.ShouldBe(fieldInput);
 
-        OuterEnvelope.NestedPacket.WireSize.Should().Be(6);
+        OuterEnvelope.NestedPacket.WireSize.ShouldBe(6);
         Span<byte> nestedBuf = stackalloc byte[OuterEnvelope.NestedPacket.WireSize];
         var nestedInput = new OuterEnvelope.NestedPacket { Header = 0x01020304, Footer = 0xABCD };
         nestedInput.Write(nestedBuf);
-        nestedBuf.ToArray().Should().Equal(new byte[] { 0x01, 0x02, 0x03, 0x04, 0xCD, 0xAB });
-        OuterEnvelope.NestedPacket.TryRead(nestedBuf, out var nestedOut).Should().BeTrue();
-        nestedOut.Should().Be(nestedInput);
+        nestedBuf.ToArray().ShouldBe(new byte[] { 0x01, 0x02, 0x03, 0x04, 0xCD, 0xAB });
+        OuterEnvelope.NestedPacket.TryRead(nestedBuf, out var nestedOut).ShouldBeTrue();
+        nestedOut.ShouldBe(nestedInput);
     }
 
     [Fact]
-    public void TryReadAndWrite_AllocateZeroBytes()
+    public void TryReadAndWrite_HotLoop_AllocatesZeroBytes()
     {
         Span<byte> wire = stackalloc byte[AllBigEndianPacket.WireSize];
         var packet = new AllBigEndianPacket { U8 = 1, U16 = 2, U32 = 3, U64 = 4 };
@@ -254,6 +255,6 @@ public sealed class BinaryPacketGeneratorTests
             }
         }
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        allocated.Should().Be(0);
+        allocated.ShouldBe(0);
     }
 }

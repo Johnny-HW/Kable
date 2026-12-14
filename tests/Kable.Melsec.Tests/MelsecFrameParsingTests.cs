@@ -3,10 +3,13 @@ namespace Kable.Melsec.Tests;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Melsec.Codecs;
 using Kable.Melsec.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class MelsecFrameParsingTests
 {
     [Fact]
@@ -23,9 +26,9 @@ public class MelsecFrameParsingTests
         var seq = new ReadOnlySequence<byte>(raw);
         bool decoded = codec.TryDecode(ref seq, out var frame);
 
-        Assert.False(decoded);
-        Assert.Null(frame);
-        Assert.Equal(114, seq.Length); // 1 byte dropped for resync
+        decoded.ShouldBeFalse();
+        frame.ShouldBeNull();
+        seq.Length.ShouldBe(114); // 1 byte dropped for resync
     }
 
     [Fact]
@@ -49,14 +52,14 @@ public class MelsecFrameParsingTests
         var seq = new ReadOnlySequence<byte>(raw);
         bool decoded = codec.TryDecode(ref seq, out var frame);
 
-        Assert.True(decoded);
-        Assert.Equal(0x00D0, frame.Subheader);
-        Assert.Equal(1, frame.NetworkNo);
-        Assert.Equal(2, frame.PcNo);
-        Assert.Equal(0x03FF, frame.DestModuleIo);
-        Assert.Equal(3, frame.DestModuleStation);
-        Assert.Equal(0, frame.MonitoringTimer);
-        Assert.Equal(2, frame.Data.Length);
-        Assert.Equal(0x1234, BinaryPrimitives.ReadUInt16LittleEndian(frame.Data.Span));
+        decoded.ShouldBeTrue();
+        frame.Subheader.ShouldBe((ushort)0x00D0);
+        frame.NetworkNo.ShouldBe((byte)1);
+        frame.PcNo.ShouldBe((byte)2);
+        frame.DestModuleIo.ShouldBe((ushort)0x03FF);
+        frame.DestModuleStation.ShouldBe((byte)3);
+        frame.MonitoringTimer.ShouldBe((ushort)0);
+        frame.Data.Length.ShouldBe(2);
+        BinaryPrimitives.ReadUInt16LittleEndian(frame.Data.Span).ShouldBe((ushort)0x1234);
     }
 }

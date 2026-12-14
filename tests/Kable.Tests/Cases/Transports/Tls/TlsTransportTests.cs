@@ -7,9 +7,12 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Kable.Transports.Tls;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class TlsTransportTests
 {
     [Theory]
@@ -32,7 +35,7 @@ public sealed class TlsTransportTests
                 RemoteCertificateValidation = mutual ? (_, cert, _, _) => cert?.GetCertHashString() == clientCertificate.GetCertHashString() : null
             }, timeout.Token);
             var read = await connection.Input.ReadAsync(timeout.Token);
-            Assert.Equal(42, read.Buffer.FirstSpan[0]);
+            read.Buffer.FirstSpan[0].ShouldBe((byte)42);
             connection.Input.AdvanceTo(read.Buffer.End);
             await connection.Output.WriteAsync(new byte[] { 99 }, timeout.Token);
         });
@@ -47,7 +50,7 @@ public sealed class TlsTransportTests
             await using var client = await new TlsTcpConnectionFactory("127.0.0.1", port, options).ConnectAsync(timeout.Token);
             await client.Output.WriteAsync(new byte[] { 42 }, timeout.Token);
             var reply = await client.Input.ReadAsync(timeout.Token);
-            Assert.Equal(99, reply.Buffer.FirstSpan[0]);
+            reply.Buffer.FirstSpan[0].ShouldBe((byte)99);
             client.Input.AdvanceTo(reply.Buffer.End);
             client.Abort("done");
             await client.DisposeAsync();
@@ -77,7 +80,7 @@ public sealed class TlsTransportTests
             {
                 await using var connection = await TlsConnectionContext.AcceptAsync(tcp, new TlsServerOptions(certificate), timeout.Token);
             });
-            Assert.True(error == null || error is AuthenticationException or IOException);
+            (error == null || error is AuthenticationException or IOException).ShouldBeTrue();
         });
         try
         {
@@ -85,7 +88,7 @@ public sealed class TlsTransportTests
             if (wrongHost) options.RemoteCertificateValidation = (_, _, _, errors) =>
                 (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == 0;
             var factory = new TlsTcpConnectionFactory("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, options);
-            await Assert.ThrowsAsync<AuthenticationException>(() => factory.ConnectAsync(timeout.Token).AsTask());
+            await Should.ThrowAsync<AuthenticationException>(() => factory.ConnectAsync(timeout.Token).AsTask());
             await server;
         }
         finally
@@ -129,8 +132,8 @@ public sealed class TlsTransportTests
                 var read = await client.Input.ReadAsync(timeout.Token);
                 clientClosedWithoutData = read.IsCompleted && read.Buffer.IsEmpty;
             });
-            Assert.True((await server) is AuthenticationException or IOException);
-            Assert.True(clientError is AuthenticationException or IOException || clientClosedWithoutData);
+            ((await server) is AuthenticationException or IOException).ShouldBeTrue();
+            (clientError is AuthenticationException or IOException || clientClosedWithoutData).ShouldBeTrue();
         }
         finally
         {
@@ -150,7 +153,7 @@ public sealed class TlsTransportTests
             new TlsClientOptions("localhost")).ConnectAsync(cancel.Token).AsTask();
         using var peer = await listener.AcceptTcpClientAsync();
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting.WaitAsync(TimeSpan.FromSeconds(3)));
+        await Should.ThrowAsync<OperationCanceledException>(() => connecting.WaitAsync(TimeSpan.FromSeconds(3)));
     }
 
     private static async Task AwaitServerCleanupAsync(Task server)

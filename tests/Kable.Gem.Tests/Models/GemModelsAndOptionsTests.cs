@@ -7,20 +7,23 @@ using Kable.Gem.Models;
 using Kable.Gem.States;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemModelsAndOptionsTests
 {
     [Fact]
     public void GemOptions_DefaultsAndOverrides_ArePreserved()
     {
         var defaults = new GemOptions();
-        Assert.Equal("Kable.Gem", defaults.ModelName);
-        Assert.Equal(TimeSpan.FromSeconds(10), defaults.EstablishCommDelay);
-        Assert.Equal(GemControlState.OnlineRemote, defaults.DefaultControlState);
-        Assert.Equal(GemSpoolFullPolicy.Overwrite, defaults.SpoolFullPolicy);
-        Assert.Equal(10_000, defaults.MaxSpoolCount);
-        Assert.Equal(0, defaults.MaxSpoolTransmit);
+        defaults.ModelName.ShouldBe("Kable.Gem");
+        defaults.EstablishCommDelay.ShouldBe(TimeSpan.FromSeconds(10));
+        defaults.DefaultControlState.ShouldBe(GemControlState.OnlineRemote);
+        defaults.SpoolFullPolicy.ShouldBe(GemSpoolFullPolicy.Overwrite);
+        defaults.MaxSpoolCount.ShouldBe(10_000);
+        defaults.MaxSpoolTransmit.ShouldBe(0);
 
         var clock = new FakeTimeProvider();
         var custom = new GemOptions
@@ -37,16 +40,16 @@ public sealed class GemModelsAndOptionsTests
             TimeProvider = clock
         };
 
-        Assert.Equal("TOOL-X1", custom.ModelName);
-        Assert.Equal("2.1.0", custom.SoftwareRevision);
-        Assert.Equal((ushort)7, custom.DeviceId);
-        Assert.Equal(TimeSpan.FromSeconds(30), custom.EstablishCommDelay);
-        Assert.Equal(GemControlState.OnlineLocal, custom.DefaultControlState);
-        Assert.Equal(50, custom.MaxSpoolTransmit);
-        Assert.Equal(500, custom.MaxSpoolCount);
-        Assert.Equal(GemSpoolFullPolicy.DiscardNew, custom.SpoolFullPolicy);
-        Assert.Equal("spool.db", custom.SpoolDatabasePath);
-        Assert.Same(clock, custom.TimeProvider);
+        custom.ModelName.ShouldBe("TOOL-X1");
+        custom.SoftwareRevision.ShouldBe("2.1.0");
+        custom.DeviceId.ShouldBe((ushort)7);
+        custom.EstablishCommDelay.ShouldBe(TimeSpan.FromSeconds(30));
+        custom.DefaultControlState.ShouldBe(GemControlState.OnlineLocal);
+        custom.MaxSpoolTransmit.ShouldBe(50);
+        custom.MaxSpoolCount.ShouldBe(500);
+        custom.SpoolFullPolicy.ShouldBe(GemSpoolFullPolicy.DiscardNew);
+        custom.SpoolDatabasePath.ShouldBe("spool.db");
+        custom.TimeProvider.ShouldBeSameAs(clock);
     }
 
     [Fact]
@@ -59,16 +62,16 @@ public sealed class GemModelsAndOptionsTests
             Units: "Torr",
             Kind: GemVariableKind.Svid,
             DefaultValue: SecsItem.F8(0.0));
-        Assert.Equal(GemVariableKind.Svid, svid.Kind);
-        Assert.Equal("Torr", svid.Units);
+        svid.Kind.ShouldBe(GemVariableKind.Svid);
+        svid.Units.ShouldBe("Torr");
 
         var alarm = new GemAlarmDefinition(1, "OverTemp", Code: 0x05, SetEventId: 1001, ClearEventId: 1002);
-        Assert.Equal(new GemId(1001), alarm.SetEventId);
+        alarm.SetEventId.ShouldBe(new GemId(1001));
 
         var ceid = new GemEventDefinition(2001, "ProcessStarted", EnabledByDefault: true);
         var rpt = new GemReportDefinition(3001, [100, 101]);
-        Assert.Equal("ProcessStarted", ceid.Name);
-        Assert.Equal(2, rpt.VariableIds.Count);
+        ceid.Name.ShouldBe("ProcessStarted");
+        rpt.VariableIds.Count.ShouldBe(2);
 
         var cmd = new GemRemoteCommandRequest(
             "PP-SELECT",
@@ -76,13 +79,13 @@ public sealed class GemModelsAndOptionsTests
         var result = new GemRemoteCommandResult(
             GemHcack.InvalidParameter,
             [new GemRemoteCommandParameterAck("PPID", 3)]);
-        Assert.Equal(GemHcack.InvalidParameter, result.Hcack);
-        Assert.Equal("PP-SELECT", cmd.Command);
+        result.Hcack.ShouldBe(GemHcack.InvalidParameter);
+        cmd.Command.ShouldBe("PP-SELECT");
 
         var limit = new GemLimitDefinition(100, 1, SecsItem.F8(10.0), SecsItem.F8(1.0));
         var transition = new GemLimitTransition(100, 1, GemLimitZone.InLimits, GemLimitZone.AboveUpper, SecsItem.F8(11.5));
-        Assert.Equal(GemLimitZone.AboveUpper, transition.CurrentZone);
-        Assert.True(limit.Enabled);
+        transition.CurrentZone.ShouldBe(GemLimitZone.AboveUpper);
+        limit.Enabled.ShouldBeTrue();
     }
 
     [Fact]
@@ -97,9 +100,9 @@ public sealed class GemModelsAndOptionsTests
             IsFormatted: true,
             [new GemCcodeCommand("10", [SecsItem.A("HEAT")])]);
 
-        Assert.Equal(1, spoolRecord.SequenceId);
-        Assert.Equal(1, stats.Count);
-        Assert.True(recipe.IsFormatted);
-        Assert.Single(recipe.CcodeCommands!);
+        spoolRecord.SequenceId.ShouldBe(1);
+        stats.Count.ShouldBe(1);
+        recipe.IsFormatted.ShouldBeTrue();
+        recipe.CcodeCommands!.ShouldHaveSingleItem();
     }
 }

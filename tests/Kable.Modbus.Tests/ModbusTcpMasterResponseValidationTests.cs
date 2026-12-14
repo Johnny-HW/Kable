@@ -1,10 +1,13 @@
 namespace Kable.Modbus.Tests;
 
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Modbus.Messages;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusTcpMasterResponseValidationTests
 {
     public static TheoryData<byte[]> InvalidBitPayloads => new()
@@ -33,19 +36,19 @@ public sealed class ModbusTcpMasterResponseValidationTests
 
     [Theory]
     [MemberData(nameof(InvalidBitPayloads))]
-    public async Task ReadDiscreteInputs_RejectsMalformedPayload(byte[] payload)
+    public async Task ReadDiscreteInputs_MalformedPayload_ThrowsModbusException(byte[] payload)
     {
         await using var master = CreateMaster(payload);
-        await Assert.ThrowsAsync<ModbusException>(
+        await Should.ThrowAsync<ModbusException>(
             () => master.ReadDiscreteInputsAsync(0, 16));
     }
 
     [Theory]
     [MemberData(nameof(InvalidRegisterPayloads))]
-    public async Task ReadRegisters_RejectsMalformedPayload(byte function, byte[] payload)
+    public async Task ReadRegisters_MalformedPayload_ThrowsModbusException(byte function, byte[] payload)
     {
         await using var master = CreateMaster(payload);
-        await Assert.ThrowsAsync<ModbusException>(() => function == 3
+        await Should.ThrowAsync<ModbusException>(() => function == 3
             ? master.ReadHoldingRegistersAsync(0, 2)
             : master.ReadInputRegistersAsync(0, 2));
     }
@@ -56,43 +59,43 @@ public sealed class ModbusTcpMasterResponseValidationTests
     [InlineData(8)]
     [InlineData(9)]
     [InlineData(16)]
-    public async Task ReadDiscreteInputs_ReturnsOnlyRequestedBits(ushort count)
+    public async Task ReadDiscreteInputs_ValidPayload_ReturnsOnlyRequestedBits(ushort count)
     {
         var payload = Enumerable.Repeat((byte)0xFF, 1 + (count + 7) / 8).ToArray();
         payload[0] = (byte)(payload.Length - 1);
         await using var master = CreateMaster(payload);
         var bits = await master.ReadDiscreteInputsAsync(0, count);
-        Assert.Equal(count, bits.Length);
-        Assert.All(bits, bit => Assert.True(bit));
+        bits.Length.ShouldBe(count);
+        bits.ShouldAllBe(bit => bit);
     }
 
     [Theory]
     [InlineData(3)]
     [InlineData(4)]
-    public async Task ReadRegisters_PreservesBigEndianValues(byte function)
+    public async Task ReadRegisters_ValidPayload_PreservesBigEndianValues(byte function)
     {
         await using var master = CreateMaster([4, 0x12, 0x34, 0xAB, 0xCD]);
         var result = function == 3
             ? await master.ReadHoldingRegistersAsync(0, 2)
             : await master.ReadInputRegistersAsync(0, 2);
-        Assert.Equal(new ushort[] { 0x1234, 0xABCD }, result);
+        result.ShouldBe(new ushort[] { 0x1234, 0xABCD });
     }
 
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
-    public async Task Read_PreservesDeviceException(byte function)
+    public async Task Read_DeviceException_PreservesExceptionCodeAndMessage(byte function)
     {
         await using var master = new ModbusTcpMaster(new ResponseSession([2], true), new ModbusTcpOptions());
-        var error = await Assert.ThrowsAsync<ModbusException>(async () =>
+        var error = await Should.ThrowAsync<ModbusException>(async () =>
         {
             if (function == 2) await master.ReadDiscreteInputsAsync(0, 16);
             else if (function == 3) await master.ReadHoldingRegistersAsync(0, 2);
             else await master.ReadInputRegistersAsync(0, 2);
         });
-        Assert.Equal((byte)2, error.ExceptionCode);
-        Assert.Contains("Code 0x02", error.Message);
+        error.ExceptionCode.ShouldBe((byte)2);
+        error.Message.ShouldContain("Code 0x02");
     }
 
     private static ModbusTcpMaster CreateMaster(byte[] payload) =>

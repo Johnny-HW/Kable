@@ -1,7 +1,11 @@
 namespace Kable.SharedMemory.Tests.Transports;
 
+using Common.Testing.Async;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class InboundCopyTests
 {
     [Theory]
@@ -13,7 +17,7 @@ public class InboundCopyTests
     [InlineData(65536, 256, 997)]
     [InlineData(65536, 65536, 65536)]
     [InlineData(1048576, 1024, 8191)]
-    public async Task Transfer_PreservesEveryByteAcrossChunkAndRingBoundaries(
+    public async Task Transfer_AcrossChunkAndRingBoundaries_PreservesEveryByte(
         int length, int capacity, int chunkSize)
     {
         string name = "copy_" + Guid.NewGuid().ToString("N");
@@ -25,11 +29,11 @@ public class InboundCopyTests
         Task<byte[]> receive = TransportTestSupport.ReceiveAsync(server.Input, length, timeout.Token);
         await TransportTestSupport.SendAsync(client.Output, payload, chunkSize, timeout.Token);
 
-        Assert.Equal(payload, await receive);
+        (await receive).ShouldBe(payload);
     }
 
     [Fact]
-    public async Task FullDuplex_WrappedStreamsRemainIndependent()
+    public async Task FullDuplex_WrappedStreams_RemainIndependent()
     {
         string name = "duplex_" + Guid.NewGuid().ToString("N");
         await using var server = SharedMemoryTransport.CreateServerEndpoint(name, 1024);
@@ -44,32 +48,32 @@ public class InboundCopyTests
             TransportTestSupport.SendAsync(client.Output, upstream, 511, timeout.Token),
             TransportTestSupport.SendAsync(server.Output, downstream, 4097, timeout.Token));
 
-        Assert.Equal(upstream, await atServer);
-        Assert.Equal(downstream, await atClient);
+        (await atServer).ShouldBe(upstream);
+        (await atClient).ShouldBe(downstream);
     }
 
     [Fact]
-    public async Task SlowConsumer_BackpressureResumesWithoutLoss()
+    public async Task SlowConsumer_UnderBackpressure_ResumesWithoutLoss()
     {
         string name = "slow_" + Guid.NewGuid().ToString("N");
         await using var server = SharedMemoryTransport.CreateServerEndpoint(name, 256);
         await using var client = SharedMemoryTransport.ConnectClientEndpoint(name);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = new AsyncTestSignal();
+        var resume = new AsyncTestSignal();
         byte[] payload = TransportTestSupport.Pattern(1048576);
         Task<byte[]> receive = TransportTestSupport.ReceiveAsync(server.Input, payload.Length, timeout.Token,
-            async () => { held.SetResult(); await resume.Task.WaitAsync(timeout.Token); });
+            async () => { held.Set(); await resume.WaitAsync(timeout.Token); });
         Task send = TransportTestSupport.SendAsync(client.Output, payload, payload.Length, timeout.Token);
 
         try
         {
-            await held.Task.WaitAsync(timeout.Token);
-            Assert.False(send.IsCompleted);
+            await held.WaitAsync(timeout.Token);
+            send.IsCompleted.ShouldBeFalse();
         }
-        finally { resume.TrySetResult(); }
+        finally { resume.TrySet(); }
 
         await send;
-        Assert.Equal(payload, await receive);
+        (await receive).ShouldBe(payload);
     }
 }

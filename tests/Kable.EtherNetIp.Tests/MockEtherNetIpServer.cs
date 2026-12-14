@@ -65,7 +65,7 @@ internal sealed partial class MockEtherNetIpServer : IAsyncDisposable
         {
             while (!_cts.IsCancellationRequested)
             {
-                var client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
+                var client = await _listener.AcceptTcpClientAsync(_cts.Token);
                 _ = Task.Run(() => HandleClientAsync(client, _cts.Token));
             }
         }
@@ -83,14 +83,14 @@ internal sealed partial class MockEtherNetIpServer : IAsyncDisposable
         {
             while (!ct.IsCancellationRequested)
             {
-                if (!await ReadExactAsync(stream, headerBuf, ct).ConfigureAwait(false)) break;
+                if (!await ReadExactAsync(stream, headerBuf, ct)) break;
                 var header = EipEncapsulationHeader.ReadFrom(headerBuf);
                 byte[] payload = header.Length == 0 ? [] : new byte[header.Length];
-                if (header.Length > 0 && !await ReadExactAsync(stream, payload, ct).ConfigureAwait(false)) break;
+                if (header.Length > 0 && !await ReadExactAsync(stream, payload, ct)) break;
 
                 if (ResponseDelay > TimeSpan.Zero)
                 {
-                    await Task.Delay(ResponseDelay, ct).ConfigureAwait(false);
+                    await Task.Delay(ResponseDelay, ct);
                 }
 
                 var reply = DispatchRequest(header, payload);
@@ -99,8 +99,8 @@ internal sealed partial class MockEtherNetIpServer : IAsyncDisposable
                 byte[] outBytes = new byte[EipEncapsulationHeader.HeaderSize + reply.Payload.Length];
                 reply.Header.WriteTo(outBytes.AsSpan(0, EipEncapsulationHeader.HeaderSize));
                 reply.Payload.Span.CopyTo(outBytes.AsSpan(EipEncapsulationHeader.HeaderSize));
-                await stream.WriteAsync(outBytes, ct).ConfigureAwait(false);
-                await stream.FlushAsync(ct).ConfigureAwait(false);
+                await stream.WriteAsync(outBytes, ct);
+                await stream.FlushAsync(ct);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException) { }
@@ -262,7 +262,7 @@ internal sealed partial class MockEtherNetIpServer : IAsyncDisposable
         int readTotal = 0;
         while (readTotal < buffer.Length)
         {
-            int n = await stream.ReadAsync(buffer.AsMemory(readTotal), ct).ConfigureAwait(false);
+            int n = await stream.ReadAsync(buffer.AsMemory(readTotal), ct);
             if (n == 0) return false;
             readTotal += n;
         }
@@ -273,7 +273,7 @@ internal sealed partial class MockEtherNetIpServer : IAsyncDisposable
     {
         _cts.Cancel();
         _listener.Stop();
-        try { await _acceptTask.ConfigureAwait(false); }
+        try { await _acceptTask; }
         catch (OperationCanceledException) { }
         _cts.Dispose();
     }

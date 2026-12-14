@@ -6,8 +6,11 @@ using System.Net.Sockets;
 using Kable.Core;
 using Kable.Transport.Ipc;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class AbortDisposalTests
 {
     [Fact]
@@ -40,8 +43,8 @@ public sealed class AbortDisposalTests
         var first = context.DisposeAsync().AsTask();
         var second = context.DisposeAsync().AsTask();
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(context.ConnectionClosed.IsCancellationRequested);
-        Assert.Throws<InvalidOperationException>(() => context.Output.GetMemory(1));
+        context.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
+        Should.Throw<InvalidOperationException>(() => context.Output.GetMemory(1));
         context.Abort("already disposed");
     }
 }

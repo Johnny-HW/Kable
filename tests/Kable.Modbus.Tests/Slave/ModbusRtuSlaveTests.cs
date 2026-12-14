@@ -1,16 +1,19 @@
 namespace Kable.Modbus.Tests.Slave;
 
 using System.Net;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Modbus.Rtu;
 using Kable.Modbus.Slave;
 using Kable.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class ModbusRtuSlaveTests
 {
     [Fact]
-    public async Task RtuSlave_RoundTripsAndFiltersUnitId()
+    public async Task RtuSlave_SupportedFunctions_RoundTripAndFilterUnitId()
     {
         var (client, server) = InMemoryConnectionContext.CreatePair();
         var store = new InMemoryModbusRegisterStore();
@@ -18,7 +21,7 @@ public sealed class ModbusRtuSlaveTests
 
         await using var slave = new ModbusRtuSlave(store, server, unitId: 2);
         await slave.StartAsync();
-        Assert.True(slave.IsRunning);
+        slave.IsRunning.ShouldBeTrue();
 
         await using var master = new ModbusRtuMaster(
             new SingleContextFactory(client),
@@ -26,21 +29,21 @@ public sealed class ModbusRtuSlaveTests
         await master.ConnectAsync();
 
         ushort[] regs = await master.ReadHoldingRegistersAsync(5, 1, unitId: 2);
-        Assert.Equal(new ushort[] { 0x4321 }, regs);
+        regs.ShouldBe(new ushort[] { 0x4321 });
 
         await master.WriteSingleRegisterAsync(5, 0x9876, unitId: 2);
-        Assert.Equal((ushort)0x9876, store.GetHoldingRegister(5));
+        store.GetHoldingRegister(5).ShouldBe((ushort)0x9876);
 
         await master.MaskWriteRegisterAsync(5, 0x00FF, 0x1200, unitId: 2);
-        Assert.Equal((ushort)0x1276, store.GetHoldingRegister(5));
+        store.GetHoldingRegister(5).ShouldBe((ushort)0x1276);
 
         ushort[] rw = await master.ReadWriteMultipleRegistersAsync(5, 1, 6, new ushort[] { 0x5555 }, unitId: 2);
-        Assert.Equal(new ushort[] { 0x1276 }, rw);
-        Assert.Equal((ushort)0x5555, store.GetHoldingRegister(6));
+        rw.ShouldBe(new ushort[] { 0x1276 });
+        store.GetHoldingRegister(6).ShouldBe((ushort)0x5555);
     }
 
     [Fact]
-    public async Task RtuSlave_IgnoresOtherUnitIds()
+    public async Task RtuSlave_OtherUnitId_IgnoresRequestAndTimesOut()
     {
         var (client, server) = InMemoryConnectionContext.CreatePair();
         var store = new InMemoryModbusRegisterStore();
@@ -54,13 +57,13 @@ public sealed class ModbusRtuSlaveTests
             new ModbusRtuOptions { DefaultUnitId = 1, Timeout = TimeSpan.FromMilliseconds(120) });
         await master.ConnectAsync();
 
-        await Assert.ThrowsAsync<Kable.Exceptions.DeviceTimeoutException>(() =>
+        await Should.ThrowAsync<Kable.Exceptions.DeviceTimeoutException>(() =>
             master.WriteSingleRegisterAsync(0, 222, unitId: 1));
-        Assert.Equal((ushort)111, store.GetHoldingRegister(0));
+        store.GetHoldingRegister(0).ShouldBe((ushort)111);
     }
 
     [Fact]
-    public async Task RtuSlave_ExecutesBroadcastWritesAndSuppressesReply()
+    public async Task RtuSlave_BroadcastWrites_ExecutesAndSuppressesReply()
     {
         var (client, server) = InMemoryConnectionContext.CreatePair();
         var store = new InMemoryModbusRegisterStore();
@@ -86,12 +89,12 @@ public sealed class ModbusRtuSlaveTests
         // Immediately perform a unicast read; if the slave had sent a broadcast reply,
         // ModbusRtuMasterCodec would immediately fail with a response mismatch!
         ushort[] read = await master.ReadHoldingRegistersAsync(10, 4, unitId: 3);
-        Assert.Equal(new ushort[] { 0xCAFE, 0, 0x0001, 0x0002 }, read);
-        Assert.True(store.GetCoil(4));
+        read.ShouldBe(new ushort[] { 0xCAFE, 0, 0x0001, 0x0002 });
+        store.GetCoil(4).ShouldBeTrue();
     }
 
     [Fact]
-    public async Task RtuSlave_WorksOverTcpListenerWithCreateRtuOverTcp()
+    public async Task RtuSlave_TcpListener_WorksWithCreateRtuOverTcp()
     {
         var store = new InMemoryModbusRegisterStore();
         store.SetHoldingRegister(0, 42);
@@ -109,7 +112,7 @@ public sealed class ModbusRtuSlaveTests
         await master.ConnectAsync();
 
         await master.WriteSingleRegisterAsync(1, 99);
-        Assert.Equal(new ushort[] { 42, 99 }, await master.ReadHoldingRegistersAsync(0, 2));
+        (await master.ReadHoldingRegistersAsync(0, 2)).ShouldBe(new ushort[] { 42, 99 });
     }
 
     private sealed class SingleContextFactory(IConnectionContext context) : IConnectionFactory

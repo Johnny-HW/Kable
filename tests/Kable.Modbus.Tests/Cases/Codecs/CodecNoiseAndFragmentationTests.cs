@@ -2,11 +2,13 @@ namespace Kable.Tests.Cases.Codecs;
 
 using System;
 using System.Buffers;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core.Checksums;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class CodecNoiseAndFragmentationTests
 {
     [Fact]
@@ -38,14 +40,14 @@ public class CodecNoiseAndFragmentationTests
                 decoded = true;
                 break;
             }
-            seq.Length.Should().BeLessThan(previousLength,
+            seq.Length.ShouldBeLessThan(previousLength,
                 "noise recovery must consume bytes or decode a frame instead of retrying unchanged input");
         }
 
-        decoded.Should().BeTrue();
-        decodedMessage.Length.Should().Be(validFrame.Length);
-        decodedMessage.Span.SequenceEqual(validFrame).Should().BeTrue();
-        seq.Length.Should().Be(0);
+        decoded.ShouldBeTrue();
+        decodedMessage.Length.ShouldBe(validFrame.Length);
+        decodedMessage.Span.SequenceEqual(validFrame).ShouldBeTrue();
+        seq.Length.ShouldBe(0);
     }
 
     [Fact]
@@ -63,18 +65,18 @@ public class CodecNoiseAndFragmentationTests
             var partialSeq = new ReadOnlySequence<byte>(validFrame.AsMemory(0, len));
             bool success = codec.TryDecode(ref partialSeq, out var msg);
 
-            success.Should().BeFalse();
-            msg.IsEmpty.Should().BeTrue();
+            success.ShouldBeFalse();
+            msg.IsEmpty.ShouldBeTrue();
             // Should not drop bytes when packet is simply incomplete
-            partialSeq.Length.Should().Be(len);
+            partialSeq.Length.ShouldBe(len);
         }
 
         // Full arrival
         var completeSeq = new ReadOnlySequence<byte>(validFrame);
         bool finalSuccess = codec.TryDecode(ref completeSeq, out var completeMsg);
 
-        finalSuccess.Should().BeTrue();
-        completeMsg.Length.Should().Be(validFrame.Length);
-        completeSeq.Length.Should().Be(0);
+        finalSuccess.ShouldBeTrue();
+        completeMsg.Length.ShouldBe(validFrame.Length);
+        completeSeq.Length.ShouldBe(0);
     }
 }

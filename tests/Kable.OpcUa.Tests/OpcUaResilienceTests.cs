@@ -1,32 +1,36 @@
 namespace Kable.OpcUa.Tests;
 
 using System.Reflection;
+using Common.Testing.Traits;
 using Kable.OpcUa.Subscriptions;
 using Kable.OpcUa.Tests.Subscriptions;
 using Opc.Ua;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class OpcUaResilienceTests
 {
     private static readonly string[] MissingNode = ["ns=2;s=missing"];
+
     [Fact]
     public void Options_DefaultsAndValidation_EnforceResilienceBounds()
     {
         var defaults = new OpcUaOptions();
-        Assert.Equal(5000, defaults.KeepAliveIntervalMs);
-        Assert.Equal(3, defaults.MaxConsecutiveBadKeepAlives);
-        Assert.Equal(TimeSpan.FromMilliseconds(500), defaults.ReconnectInitialDelay);
-        Assert.Equal(TimeSpan.FromSeconds(30), defaults.ReconnectMaxDelay);
-        Assert.True(defaults.EnableAutoReconnect);
-        Assert.Null(defaults.TimeProvider);
+        defaults.KeepAliveIntervalMs.ShouldBe(5000);
+        defaults.MaxConsecutiveBadKeepAlives.ShouldBe(3);
+        defaults.ReconnectInitialDelay.ShouldBe(TimeSpan.FromMilliseconds(500));
+        defaults.ReconnectMaxDelay.ShouldBe(TimeSpan.FromSeconds(30));
+        defaults.EnableAutoReconnect.ShouldBeTrue();
+        defaults.TimeProvider.ShouldBeNull();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new OpcUaClientBridge(new OpcUaOptions { KeepAliveIntervalMs = 0 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new OpcUaClientBridge(new OpcUaOptions { MaxConsecutiveBadKeepAlives = 0 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new OpcUaClientBridge(new OpcUaOptions { ReconnectInitialDelay = TimeSpan.Zero }));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new OpcUaClientBridge(new OpcUaOptions
             {
                 ReconnectInitialDelay = TimeSpan.FromSeconds(5),
@@ -51,46 +55,46 @@ public sealed class OpcUaResilienceTests
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await bridge.ConnectAsync(timeout.Token);
-        Assert.True(bridge.IsConnected);
+        bridge.IsConnected.ShouldBeTrue();
 
         bridge.RecordKeepAliveStatus(isBad: true);
         bridge.RecordKeepAliveStatus(isBad: true);
-        Assert.Equal(2, bridge.ConsecutiveBadKeepAlives);
-        Assert.True(bridge.IsConnected);
+        bridge.ConsecutiveBadKeepAlives.ShouldBe(2);
+        bridge.IsConnected.ShouldBeTrue();
 
         // A single healthy keepalive clears the consecutive failure streak.
         bridge.RecordKeepAliveStatus(isBad: false);
-        Assert.Equal(0, bridge.ConsecutiveBadKeepAlives);
-        Assert.True(bridge.IsConnected);
+        bridge.ConsecutiveBadKeepAlives.ShouldBe(0);
+        bridge.IsConnected.ShouldBeTrue();
 
         bridge.RecordKeepAliveStatus(isBad: true);
         bridge.RecordKeepAliveStatus(isBad: true);
-        Assert.True(bridge.IsConnected);
+        bridge.IsConnected.ShouldBeTrue();
 
         bridge.RecordKeepAliveStatus(isBad: true);
-        Assert.Equal(3, bridge.ConsecutiveBadKeepAlives);
-        Assert.False(bridge.IsConnected);
+        bridge.ConsecutiveBadKeepAlives.ShouldBe(3);
+        bridge.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
-    public void ComputeReconnectDelay_AppliesExponentialBackoffAndBoundedJitter()
+    public void ComputeReconnectDelay_ValidAttempts_AppliesExponentialBackoffAndBoundedJitter()
     {
         var initial = TimeSpan.FromMilliseconds(500);
         var max = TimeSpan.FromSeconds(4);
 
-        Assert.Equal(TimeSpan.FromMilliseconds(400), OpcUaClientBridge.ComputeReconnectDelay(0, initial, max, () => 0.0));
-        Assert.Equal(TimeSpan.FromMilliseconds(500), OpcUaClientBridge.ComputeReconnectDelay(0, initial, max, () => 1.0));
-        Assert.Equal(TimeSpan.FromMilliseconds(800), OpcUaClientBridge.ComputeReconnectDelay(1, initial, max, () => 0.0));
-        Assert.Equal(TimeSpan.FromMilliseconds(1000), OpcUaClientBridge.ComputeReconnectDelay(1, initial, max, () => 1.0));
-        Assert.Equal(TimeSpan.FromMilliseconds(1600), OpcUaClientBridge.ComputeReconnectDelay(2, initial, max, () => 0.0));
-        Assert.Equal(TimeSpan.FromMilliseconds(2000), OpcUaClientBridge.ComputeReconnectDelay(2, initial, max, () => 1.0));
-        Assert.Equal(TimeSpan.FromMilliseconds(3200), OpcUaClientBridge.ComputeReconnectDelay(4, initial, max, () => 0.0));
-        Assert.Equal(TimeSpan.FromMilliseconds(4000), OpcUaClientBridge.ComputeReconnectDelay(4, initial, max, () => 1.0));
+        OpcUaClientBridge.ComputeReconnectDelay(0, initial, max, () => 0.0).ShouldBe(TimeSpan.FromMilliseconds(400));
+        OpcUaClientBridge.ComputeReconnectDelay(0, initial, max, () => 1.0).ShouldBe(TimeSpan.FromMilliseconds(500));
+        OpcUaClientBridge.ComputeReconnectDelay(1, initial, max, () => 0.0).ShouldBe(TimeSpan.FromMilliseconds(800));
+        OpcUaClientBridge.ComputeReconnectDelay(1, initial, max, () => 1.0).ShouldBe(TimeSpan.FromMilliseconds(1000));
+        OpcUaClientBridge.ComputeReconnectDelay(2, initial, max, () => 0.0).ShouldBe(TimeSpan.FromMilliseconds(1600));
+        OpcUaClientBridge.ComputeReconnectDelay(2, initial, max, () => 1.0).ShouldBe(TimeSpan.FromMilliseconds(2000));
+        OpcUaClientBridge.ComputeReconnectDelay(4, initial, max, () => 0.0).ShouldBe(TimeSpan.FromMilliseconds(3200));
+        OpcUaClientBridge.ComputeReconnectDelay(4, initial, max, () => 1.0).ShouldBe(TimeSpan.FromMilliseconds(4000));
 
         for (int i = 0; i < 20; i++)
         {
             var jittered = OpcUaClientBridge.ComputeReconnectDelay(2, initial, max);
-            Assert.InRange(jittered, TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
+            jittered.ShouldBeInRange(TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
         }
     }
 
@@ -128,7 +132,7 @@ public sealed class OpcUaResilienceTests
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await bridge.ConnectAsync(timeout.Token);
-        Assert.Equal(1, attempts);
+        attempts.ShouldBe(1);
         await attemptSignal.WaitAsync(timeout.Token);
 
         // Wait until the recovery loop parks on its healthy KeepAliveIntervalMs wait, then clear recorded delays.
@@ -155,11 +159,11 @@ public sealed class OpcUaResilienceTests
         clock.Advance(TimeSpan.FromMilliseconds(2000));
         await attemptSignal.WaitAsync(timeout.Token);
 
-        Assert.Equal(5, attempts);
-        Assert.InRange(clock.RecordedDelays[0], TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(500));
-        Assert.InRange(clock.RecordedDelays[1], TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(1000));
-        Assert.InRange(clock.RecordedDelays[2], TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
-        Assert.InRange(clock.RecordedDelays[3], TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
+        attempts.ShouldBe(5);
+        clock.RecordedDelays[0].ShouldBeInRange(TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(500));
+        clock.RecordedDelays[1].ShouldBeInRange(TimeSpan.FromMilliseconds(800), TimeSpan.FromMilliseconds(1000));
+        clock.RecordedDelays[2].ShouldBeInRange(TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
+        clock.RecordedDelays[3].ShouldBeInRange(TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2000));
     }
 
     [Fact]
@@ -177,7 +181,7 @@ public sealed class OpcUaResilienceTests
                 EnableAutoReconnect = false
             });
             await disabled.ConnectAsync(timeout.Token);
-            Assert.Null(disabled.RecoveryTask);
+            disabled.RecoveryTask.ShouldBeNull();
 
             await using var bridge = new OpcUaClientBridge(new OpcUaOptions
             {
@@ -192,8 +196,8 @@ public sealed class OpcUaResilienceTests
             });
 
             await bridge.ConnectAsync(timeout.Token);
-            Assert.NotNull(bridge.RecoveryTask);
-            Assert.Equal(1, (await bridge.ReadNodeValueAsync(server.Node, timeout.Token)).Value);
+            (bridge.RecoveryTask is not null).ShouldBeTrue();
+            (await bridge.ReadNodeValueAsync(server.Node, timeout.Token)).Value.ShouldBe(1);
 
             string endpoint = server.Endpoint;
             await server.DisposeAsync();
@@ -201,7 +205,7 @@ public sealed class OpcUaResilienceTests
 
             server = await LocalOpcUaServer.OpenAsync(endpoint);
             await WaitUntilAsync(() => bridge.IsConnected, timeout.Token);
-            Assert.Equal(1, (await bridge.ReadNodeValueAsync(server.Node, timeout.Token)).Value);
+            (await bridge.ReadNodeValueAsync(server.Node, timeout.Token)).Value.ShouldBe(1);
         }
         finally
         {
@@ -235,22 +239,22 @@ public sealed class OpcUaResilienceTests
         bridge.RecordKeepAliveStatus(isBad: true);
         bridge.RecordKeepAliveStatus(isBad: true);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => bridge.ConnectAsync(timeout.Token));
-        Assert.False(bridge.IsConnected);
+        await Should.ThrowAsync<InvalidOperationException>(() => bridge.ConnectAsync(timeout.Token));
+        bridge.IsConnected.ShouldBeFalse();
 
         // Both subscriptions must be detached from any server subscription without completing their channels.
         var subField = typeof(OpcUaValueSubscription).GetField("_subscription", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Assert.Null(subField.GetValue(sub1));
-        Assert.Null(subField.GetValue(sub2));
-        Assert.False(sub1.Values.Completion.IsCompleted);
-        Assert.False(sub2.Values.Completion.IsCompleted);
+        subField.GetValue(sub1).ShouldBeNull();
+        subField.GetValue(sub2).ShouldBeNull();
+        sub1.Values.Completion.IsCompleted.ShouldBeFalse();
+        sub2.Values.Completion.IsCompleted.ShouldBeFalse();
 
         // Repair sub2 and verify restore succeeds cleanly for both subscriptions.
         nodesField.SetValue(sub2, new[] { server.Node });
         await bridge.ConnectAsync(timeout.Token);
-        Assert.True(bridge.IsConnected);
-        Assert.NotNull(subField.GetValue(sub1));
-        Assert.NotNull(subField.GetValue(sub2));
+        bridge.IsConnected.ShouldBeTrue();
+        subField.GetValue(sub1).ShouldNotBeNull();
+        subField.GetValue(sub2).ShouldNotBeNull();
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken ct)

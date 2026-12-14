@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Eda.E125;
 using Kable.Eda.E132;
 using Kable.Eda.E134;
@@ -13,15 +15,16 @@ using Kable.Gem.Abstractions;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class EdaGemBridgeIntegrationTests
 {
     [Fact]
     public async Task AddKableEda_WithGemEngine_BridgesVariablesEventsAlarmsAndModel()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         var fakeTransport = new FakeGemTransport(deviceId: 10);
 
         var services = new ServiceCollection();
@@ -44,8 +47,8 @@ public sealed class EdaGemBridgeIntegrationTests
         IGemEngine gem = provider.GetRequiredService<IGemEngine>();
         gem.Variables.RegisterDvid(3101, "ChamberTemp", SecsItemFormat.F8, defaultValue: SecsItem.F8(25.5), units: "C");
         gem.Events.RegisterEvent(new GemEventDefinition(5101, "StepStarted"));
-        Assert.Equal(0, gem.Events.DefineReports([new GemReportDefinition(101, [3101])]));
-        Assert.Equal(0, gem.Events.LinkEventReports([(5101, [101])]));
+        gem.Events.DefineReports([new GemReportDefinition(101, [3101])]).ShouldBe((byte)0);
+        gem.Events.LinkEventReports([(5101, [101])]).ShouldBe((byte)0);
         gem.Alarms.RegisterAlarm(new GemAlarmDefinition(9001, "OverTemp", Code: 3));
 
         await gem.StartAsync();
@@ -53,14 +56,14 @@ public sealed class EdaGemBridgeIntegrationTests
 
         EdaServiceHost host = provider.GetRequiredService<EdaServiceHost>();
         E125EquipmentModel refreshed = host.RefreshEquipmentModel();
-        Assert.Contains(refreshed.RootNode.Parameters, p => p.Id == "3101" && p.Name == "ChamberTemp");
+        refreshed.RootNode.Parameters.ShouldContain(p => p.Id == "3101" && p.Name == "ChamberTemp");
 
         E132SessionResult session = host.EstablishSession(new E132EstablishRequest("eda-client", "eda-secret", E132Role.Admin));
-        Assert.True(session.Succeeded);
+        session.Succeeded.ShouldBeTrue();
         string sid = session.Session!.SessionId;
 
-        Assert.Contains("EDA-TOOL-01", host.GetEquipmentModelXml(sid), StringComparison.Ordinal);
-        Assert.Contains("EDA-TOOL-01", host.GetEquipmentModelJson(sid), StringComparison.Ordinal);
+        host.GetEquipmentModelXml(sid).ShouldContain("EDA-TOOL-01", Case.Sensitive);
+        host.GetEquipmentModelJson(sid).ShouldContain("EDA-TOOL-01", Case.Sensitive);
 
         var plan = new E134DataCollectionPlan(
             "LIVE-DCP",
@@ -69,8 +72,8 @@ public sealed class EdaGemBridgeIntegrationTests
             EventRequests: [new E134EventRequest("5101", ["3101"])],
             ExceptionRequests: [new E134ExceptionRequest("9001", IncludeCleared: true)]);
 
-        Assert.True(host.DataCollection.DefinePlan(sid, plan).Succeeded);
-        Assert.True((await host.DataCollection.ActivatePlanAsync(sid, "LIVE-DCP")).Succeeded);
+        host.DataCollection.DefinePlan(sid, plan).Succeeded.ShouldBeTrue();
+        (await host.DataCollection.ActivatePlanAsync(sid, "LIVE-DCP")).Succeeded.ShouldBeTrue();
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await using IAsyncEnumerator<E134DataCollectionReport> reader =
@@ -79,36 +82,36 @@ public sealed class EdaGemBridgeIntegrationTests
         // 1. Live variable trace via FakeTimeProvider
         gem.Variables.SetValue(3101, SecsItem.F8(312.5));
         time.Advance(TimeSpan.FromSeconds(1));
-        Assert.True(await reader.MoveNextAsync());
-        Assert.Equal(E134ReportKind.Trace, reader.Current.Kind);
-        Assert.Equal("312.5", reader.Current.TraceSamples![0].Values[0].Value);
+        (await reader.MoveNextAsync()).ShouldBeTrue();
+        reader.Current.Kind.ShouldBe(E134ReportKind.Trace);
+        reader.Current.TraceSamples![0].Values[0].Value.ShouldBe("312.5");
 
         // 2. Direct IGemEngine.TriggerEventAsync observed via EdaObservingGemTransport -> EdaGemBridge
-        Assert.True(await gem.TriggerEventAsync(5101, new Dictionary<GemId, SecsItem> { [3101] = SecsItem.F8(320.0) }, cts.Token));
-        Assert.True(await reader.MoveNextAsync());
-        Assert.Equal(E134ReportKind.Event, reader.Current.Kind);
-        Assert.Equal("5101", reader.Current.SourceId);
-        Assert.Equal("320", reader.Current.EventParameters![0].Value);
+        (await gem.TriggerEventAsync(5101, new Dictionary<GemId, SecsItem> { [3101] = SecsItem.F8(320.0) }, cts.Token)).ShouldBeTrue();
+        (await reader.MoveNextAsync()).ShouldBeTrue();
+        reader.Current.Kind.ShouldBe(E134ReportKind.Event);
+        reader.Current.SourceId.ShouldBe("5101");
+        reader.Current.EventParameters![0].Value.ShouldBe("320");
 
         // 3. Direct IGemEngine.SetAlarmAsync & ClearAlarmAsync observed via S5F1 bridge
-        Assert.True(await gem.SetAlarmAsync(9001, cts.Token));
-        Assert.True(await reader.MoveNextAsync());
-        Assert.Equal(E134ReportKind.Exception, reader.Current.Kind);
-        Assert.Equal("9001", reader.Current.SourceId);
-        Assert.Equal("OverTemp", reader.Current.ExceptionMessage);
-        Assert.Equal(3, reader.Current.SeverityCode);
-        Assert.True(reader.Current.IsExceptionActive);
+        (await gem.SetAlarmAsync(9001, cts.Token)).ShouldBeTrue();
+        (await reader.MoveNextAsync()).ShouldBeTrue();
+        reader.Current.Kind.ShouldBe(E134ReportKind.Exception);
+        reader.Current.SourceId.ShouldBe("9001");
+        reader.Current.ExceptionMessage.ShouldBe("OverTemp");
+        reader.Current.SeverityCode.ShouldBe(3);
+        reader.Current.IsExceptionActive.ShouldBe(true);
 
-        Assert.True(await gem.ClearAlarmAsync(9001, cts.Token));
-        Assert.True(await reader.MoveNextAsync());
-        Assert.Equal(E134ReportKind.Exception, reader.Current.Kind);
-        Assert.False(reader.Current.IsExceptionActive);
+        (await gem.ClearAlarmAsync(9001, cts.Token)).ShouldBeTrue();
+        (await reader.MoveNextAsync()).ShouldBeTrue();
+        reader.Current.Kind.ShouldBe(E134ReportKind.Exception);
+        reader.Current.IsExceptionActive.ShouldBe(false);
 
         // 4. Bridge wrapper SetAlarmAsync / TriggerEventAsync does not double-publish
-        Assert.True(await host.GemBridge!.TriggerEventAsync(5101, ct: cts.Token));
-        Assert.True(await reader.MoveNextAsync());
-        Assert.Equal(E134ReportKind.Event, reader.Current.Kind);
-        Assert.Equal("312.5", reader.Current.EventParameters![0].Value);
+        (await host.GemBridge!.TriggerEventAsync(5101, ct: cts.Token)).ShouldBeTrue();
+        (await reader.MoveNextAsync()).ShouldBeTrue();
+        reader.Current.Kind.ShouldBe(E134ReportKind.Event);
+        reader.Current.EventParameters![0].Value.ShouldBe("312.5");
 
         // Verify FakeGemTransport received all 4 event/alarm HSMS primaries (2x S6F11 + 2x S5F1)
         int dataReportCount = 0;
@@ -120,21 +123,21 @@ public sealed class EdaGemBridgeIntegrationTests
             }
         }
 
-        Assert.Equal(4, dataReportCount);
+        dataReportCount.ShouldBe(4);
     }
 
     [Fact]
     public async Task EdaServiceHost_StandaloneWithoutGem_GuardsModelAccessByE132Session()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         var options = new EdaOptions { EquipmentId = "STANDALONE-1", TimeProvider = time };
         options.E132.AllowedClients.Add(new E132ClientEntry("reader", "pw", E132Role.ReadOnly));
 
         await using var host = new EdaServiceHost(options);
-        _ = Assert.Throws<E134UnauthorizedException>(() => host.GetEquipmentModel("bad-session"));
+        _ = Should.Throw<E134UnauthorizedException>(() => host.GetEquipmentModel("bad-session"));
 
         string sid = host.EstablishSession(new E132EstablishRequest("reader", "pw", E132Role.ReadOnly)).Session!.SessionId;
         E125EquipmentModel model = host.GetEquipmentModel(sid);
-        Assert.Equal("STANDALONE-1", model.EquipmentId);
+        model.EquipmentId.ShouldBe("STANDALONE-1");
     }
 }

@@ -23,8 +23,11 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs1;
 using Kable.Hsms.Secs2;
 using Kable.Testing.Faults;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class Gem200LegacyLoopbackTests
 {
     public enum TransportKind { Hsms = 0, Secs1 = 1 }
@@ -67,68 +70,68 @@ public sealed class Gem200LegacyLoopbackTests
             configureHost: host => host.Dialect.IdFormat = idFormat);
 
         GemEstablishCommResult est = await pair.Host.EstablishCommAsync();
-        Assert.True(est.Accepted);
-        Assert.Equal("KABLE-FAB200-LEGACY-EQ", est.ModelName);
-        Assert.Equal("1.0.0", est.SoftwareRevision);
-        Assert.Equal((byte)0, await pair.Host.RequestOfflineAsync());
-        Assert.Equal((byte)0, await pair.Host.RequestOnlineAsync());
-        Assert.True(pair.Engine.State.IsOnline);
+        est.Accepted.ShouldBeTrue();
+        est.ModelName.ShouldBe("KABLE-FAB200-LEGACY-EQ");
+        est.SoftwareRevision.ShouldBe("1.0.0");
+        (await pair.Host.RequestOfflineAsync()).ShouldBe((byte)0);
+        (await pair.Host.RequestOnlineAsync()).ShouldBe((byte)0);
+        pair.Engine.State.IsOnline.ShouldBeTrue();
 
         SecsItem s1f6 = await pair.Host.RequestFormattedStatusS1F5Async(0x03);
-        Assert.Equal((byte)0x03, s1f6[0].GetBytes()[0]);
-        Assert.Equal("READY", s1f6[1].GetString());
-        Assert.Equal((byte)GemCmda.Done, await pair.Host.SendLegacyRemoteCommandS2F21Async("START"));
-        Assert.Equal((byte)GemCmda.Done, await pair.Host.SendLegacyRemoteCommandS2F21Async((byte)1));
-        Assert.Equal((byte)GemCmda.DoesNotExist, await pair.Host.SendLegacyRemoteCommandS2F21Async("UNKNOWN"));
+        s1f6[0].GetBytes()[0].ShouldBe((byte)0x03);
+        s1f6[1].GetString().ShouldBe("READY");
+        (await pair.Host.SendLegacyRemoteCommandS2F21Async("START")).ShouldBe((byte)GemCmda.Done);
+        (await pair.Host.SendLegacyRemoteCommandS2F21Async((byte)1)).ShouldBe((byte)GemCmda.Done);
+        (await pair.Host.SendLegacyRemoteCommandS2F21Async("UNKNOWN")).ShouldBe((byte)GemCmda.DoesNotExist);
 
         uint rawCeid = idFormat == GemIdFormat.U1 ? 50u : 510u;
         uint rawDsid = idFormat == GemIdFormat.U1 ? 10u : 600u;
         GemId expectedCeid = ExpectedWireId(rawCeid, idFormat);
         GemId expectedDsid = ExpectedWireId(rawDsid, idFormat);
 
-        Assert.True(await pair.Engine.Legacy.SendDiscreteVariableDataAsync(
-            rawCeid, [new GemDiscreteDataSet(rawDsid, [SecsItem.F8(12.5), SecsItem.A("W01")])]));
+        (await pair.Engine.Legacy.SendDiscreteVariableDataAsync(
+            rawCeid, [new GemDiscreteDataSet(rawDsid, [SecsItem.F8(12.5), SecsItem.A("W01")])])).ShouldBeTrue();
         await GemAcceptancePair.WaitUntilAsync(() => pair.Host.ReceivedDiscreteData.Count == 1);
-        GemHostDiscreteVariableData s6f3 = Assert.Single(pair.Host.ReceivedDiscreteData);
-        Assert.Equal(expectedCeid, s6f3.Ceid);
-        GemHostDiscreteDataSet ds = Assert.Single(s6f3.DataSets);
-        Assert.Equal(expectedDsid, ds.Dsid);
-        Assert.Equal(12.5, ds.Values[0].GetF8());
-        Assert.Equal("W01", ds.Values[1].GetString());
+        GemHostDiscreteVariableData s6f3 = pair.Host.ReceivedDiscreteData.ShouldHaveSingleItem();
+        s6f3.Ceid.ShouldBe(expectedCeid);
+        GemHostDiscreteDataSet ds = s6f3.DataSets.ShouldHaveSingleItem();
+        ds.Dsid.ShouldBe(expectedDsid);
+        ds.Values[0].GetF8().ShouldBe(12.5);
+        ds.Values[1].GetString().ShouldBe("W01");
 
-        Assert.True(await pair.Engine.Legacy.SendFormattedVariableDataAsync(
-            0x02, rawCeid, [SecsItem.L(SecsItem.A("LOT_1"), SecsItem.U2(7))]));
+        (await pair.Engine.Legacy.SendFormattedVariableDataAsync(
+            0x02, rawCeid, [SecsItem.L(SecsItem.A("LOT_1"), SecsItem.U2(7))])).ShouldBeTrue();
         await GemAcceptancePair.WaitUntilAsync(() => pair.Host.ReceivedFormattedData.Count == 1);
-        GemHostFormattedVariableData s6f9 = Assert.Single(pair.Host.ReceivedFormattedData);
-        Assert.Equal((byte)0x02, s6f9.Pfcd);
-        Assert.Equal(expectedCeid, s6f9.Ceid);
-        Assert.Equal("LOT_1", s6f9.DataSets[0][0].GetString());
-        Assert.Equal((ushort)7, s6f9.DataSets[0][1].GetU2());
+        GemHostFormattedVariableData s6f9 = pair.Host.ReceivedFormattedData.ShouldHaveSingleItem();
+        s6f9.Pfcd.ShouldBe((byte)0x02);
+        s6f9.Ceid.ShouldBe(expectedCeid);
+        s6f9.DataSets[0][0].GetString().ShouldBe("LOT_1");
+        s6f9.DataSets[0][1].GetU2().ShouldBe((ushort)7);
 
         byte[] uploadBytes = [0x01, 0x02, 0x03, 0x04];
         await pair.Engine.Recipes.Store.SaveAsync(new GemRecipe("EQ_UP_01", uploadBytes));
         GemRecipeTransferResult uploadOk = await pair.Engine.UploadRecipeToHostAsync("EQ_UP_01", sendInquire: true);
-        Assert.True(uploadOk.Accepted);
-        Assert.Equal((byte)0, uploadOk.GrantCode);
-        Assert.Equal((byte)0, uploadOk.AckCode);
-        Assert.True(pair.Host.TryGetUploadedRecipe("EQ_UP_01", out GemRecipe? uploaded));
-        Assert.Equal(uploadBytes, uploaded!.Body.ToArray());
+        uploadOk.Accepted.ShouldBeTrue();
+        uploadOk.GrantCode.ShouldBe((byte)0);
+        uploadOk.AckCode.ShouldBe((byte)0);
+        (pair.Host.TryGetUploadedRecipe("EQ_UP_01", out GemRecipe? uploaded)).ShouldBeTrue();
+        uploaded!.Body.ToArray().ShouldBe(uploadBytes);
 
         pair.Host.HostRecipeGrant = 1;
         GemRecipeTransferResult uploadDenied = await pair.Engine.UploadRecipeToHostAsync("EQ_UP_01", sendInquire: true);
-        Assert.False(uploadDenied.Accepted);
-        Assert.Equal((byte)1, uploadDenied.GrantCode);
-        Assert.Null(uploadDenied.AckCode);
+        uploadDenied.Accepted.ShouldBeFalse();
+        uploadDenied.GrantCode.ShouldBe((byte)1);
+        uploadDenied.AckCode.ShouldBeNull();
 
         byte[] downloadBytes = [0xAA, 0xBB, 0xCC, 0xDD];
         pair.Host.RegisterHostRecipe("HOST_DN_01", downloadBytes);
         GemRecipeDownloadResult downloadOk = await pair.Engine.DownloadRecipeFromHostAsync("HOST_DN_01", saveToStore: true);
-        Assert.True(downloadOk.Found);
-        Assert.True(downloadOk.Saved);
-        Assert.Equal((byte)0, downloadOk.AckCode);
+        downloadOk.Found.ShouldBeTrue();
+        downloadOk.Saved.ShouldBeTrue();
+        downloadOk.AckCode.ShouldBe((byte)0);
         GemRecipe? stored = await pair.Engine.Recipes.Store.LoadAsync("HOST_DN_01");
-        Assert.NotNull(stored);
-        Assert.Equal(downloadBytes, stored!.Body.ToArray());
+        stored.ShouldNotBeNull();
+        stored!.Body.ToArray().ShouldBe(downloadBytes);
     }
 
     [Theory]
@@ -142,7 +145,7 @@ public sealed class Gem200LegacyLoopbackTests
     {
         GemOptions options = useFab300 ? GemFabProfiles.Fab300mm() : GemFabProfiles.Fab200mm();
         options.DeviceId = 4;
-        Assert.False(options.Dialect.EnableLegacyMessages);
+        options.Dialect.EnableLegacyMessages.ShouldBeFalse();
 
         var s9Errors = new ConcurrentQueue<GemHostS9Error>();
         await using var pair = await LoopbackPair.CreateAndConnectAsync(
@@ -155,10 +158,10 @@ public sealed class Gem200LegacyLoopbackTests
         await GemAcceptancePair.WaitUntilAsync(() => s9Errors.Count >= 2);
 
         GemHostS9Error[] errors = [.. s9Errors];
-        Assert.Equal(2, errors.Length);
-        Assert.All(errors, e => Assert.Equal((byte)5, e.Function));
-        Assert.Contains(errors, e => e.OffendingHeader is { Stream: 1, Function: 5 });
-        Assert.Contains(errors, e => e.OffendingHeader is { Stream: 2, Function: 21 });
+        errors.Length.ShouldBe(2);
+        errors.ShouldAllBe(e => e.Function == (byte)5);
+        errors.Any(e => e.OffendingHeader is { Stream: 1, Function: 5 }).ShouldBeTrue();
+        errors.Any(e => e.OffendingHeader is { Stream: 2, Function: 21 }).ShouldBeTrue();
     }
 
     private static GemId ExpectedWireId(uint rawId, GemIdFormat format)

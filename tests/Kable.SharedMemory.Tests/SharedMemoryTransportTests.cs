@@ -2,16 +2,16 @@ namespace Kable.SharedMemory.Tests;
 
 using System;
 using System.Buffers;
-using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Kable;
-using Kable.Core;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Memory;
 using Kable.SharedMemory.Waveform;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class SharedMemoryTransportTests
 {
     [Fact]
@@ -24,14 +24,14 @@ public class SharedMemoryTransportTests
 
         byte[] sendData = Encoding.UTF8.GetBytes("Hello Ultra-Low Latency MMF IPC!");
         int written = serverBuffer.Write(sendData);
-        Assert.Equal(sendData.Length, written);
+        written.ShouldBe(sendData.Length);
 
         byte[] receiveData = new byte[128];
         int read = clientBuffer.Read(receiveData);
 
-        Assert.Equal(sendData.Length, read);
+        read.ShouldBe(sendData.Length);
         string receivedText = Encoding.UTF8.GetString(receiveData, 0, read);
-        Assert.Equal("Hello Ultra-Low Latency MMF IPC!", receivedText);
+        receivedText.ShouldBe("Hello Ultra-Low Latency MMF IPC!");
     }
 
     [Fact]
@@ -49,17 +49,17 @@ public class SharedMemoryTransportTests
         }
 
         int written = serverWave.WriteBatch(batch);
-        Assert.Equal(100, written);
+        written.ShouldBe(100);
 
         var readBuffer = new WaveformSample[100];
         int read = clientWave.ReadBatch(readBuffer);
 
-        Assert.Equal(100, read);
+        read.ShouldBe(100);
         for (int i = 0; i < 100; i++)
         {
-            Assert.Equal(batch[i].ChannelId, readBuffer[i].ChannelId);
-            Assert.Equal(batch[i].Value, readBuffer[i].Value);
-            Assert.Equal(batch[i].TimestampTicks, readBuffer[i].TimestampTicks);
+            readBuffer[i].ChannelId.ShouldBe(batch[i].ChannelId);
+            readBuffer[i].Value.ShouldBe(batch[i].Value);
+            readBuffer[i].TimestampTicks.ShouldBe(batch[i].TimestampTicks);
         }
     }
 
@@ -113,7 +113,7 @@ public class SharedMemoryTransportTests
         var clientResult = await clientContext.Input.ReadAsync(cts.Token);
         var clientBuffer = clientResult.Buffer;
         string received = Encoding.UTF8.GetString(clientBuffer.ToArray());
-        Assert.Equal("PING_IPC\n", received);
+        received.ShouldBe("PING_IPC\n");
 
         clientContext.Input.AdvanceTo(clientBuffer.End);
         await serverTask;

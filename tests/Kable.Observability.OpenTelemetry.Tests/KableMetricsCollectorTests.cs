@@ -1,19 +1,22 @@
 namespace Kable.Observability.OpenTelemetry.Tests;
 
 using System;
-using System.Collections.Generic;
 using System.Diagnostics.Metrics;
-using FluentAssertions;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Observability;
 using Kable.Observability.OpenTelemetry;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableMetricsCollectorTests
 {
     [Fact]
-    public void OnPacketTrace_IncrementsCounter_AndRecordsLatency()
+    public void OnPacketTrace_WhenInvoked_IncrementsCounterAndRecordsLatency()
     {
-        var meterListener = new MeterListener();
+        var clock = TestClock.Create();
+        using var meterListener = new MeterListener();
         long packetCount = 0;
         double recordedLatency = -1;
 
@@ -43,10 +46,10 @@ public sealed class KableMetricsCollectorTests
 
         meterListener.Start();
 
-        var collector = new KableMetricsCollector();
+        using var collector = new KableMetricsCollector();
 
         collector.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow,
+            clock.GetUtcNow().UtcDateTime,
             PacketDirection.Tx,
             TrafficKind.AperiodicCommand,
             "TEST_TAG",
@@ -57,22 +60,19 @@ public sealed class KableMetricsCollectorTests
 
         meterListener.RecordObservableInstruments();
 
-        packetCount.Should().Be(1);
-        recordedLatency.Should().Be(42.5);
-
-        meterListener.Dispose();
-        collector.Dispose();
+        packetCount.ShouldBe(1);
+        recordedLatency.ShouldBe(42.5);
     }
 
     [Fact]
-    public async Task Dispose_CompletesAllTraceChannels()
+    public async Task Dispose_WhenCalledTwice_CompletesAllTraceChannels()
     {
         var collector = new KableMetricsCollector();
         collector.Dispose();
         collector.Dispose(); // idempotent
 
-        (await collector.PeriodicStream.WaitToReadAsync()).Should().BeFalse();
-        (await collector.CommandStream.WaitToReadAsync()).Should().BeFalse();
-        (await collector.AlarmStream.WaitToReadAsync()).Should().BeFalse();
+        (await collector.PeriodicStream.WaitToReadAsync()).ShouldBeFalse();
+        (await collector.CommandStream.WaitToReadAsync()).ShouldBeFalse();
+        (await collector.AlarmStream.WaitToReadAsync()).ShouldBeFalse();
     }
 }

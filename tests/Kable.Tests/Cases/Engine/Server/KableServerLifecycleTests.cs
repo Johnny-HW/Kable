@@ -5,13 +5,15 @@ using System.Buffers;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableServerLifecycleTests
 {
     private sealed class SimpleTestCodec : IProtocolCodec<string>
@@ -46,13 +48,13 @@ public sealed class KableServerLifecycleTests
         var listener = new TestMemoryConnectionListener();
         await using var server = new KableServer<string>(listener, () => new SimpleTestCodec());
 
-        server.IsRunning.Should().BeFalse();
+        server.IsRunning.ShouldBeFalse();
         await server.StartAsync();
-        server.IsRunning.Should().BeTrue();
+        server.IsRunning.ShouldBeTrue();
 
         await server.StopAsync(TimeSpan.FromSeconds(1));
-        server.IsRunning.Should().BeFalse();
-        listener.IsStopped.Should().BeTrue();
+        server.IsRunning.ShouldBeFalse();
+        listener.IsStopped.ShouldBeTrue();
     }
 
     [Fact]
@@ -73,18 +75,18 @@ public sealed class KableServerLifecycleTests
         listener.EnqueueConnection(serverSide);
 
         var connId = await connectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        connId.Should().Be(serverSide.ConnectionId);
-        server.ActiveSessionCount.Should().Be(1);
-        server.TryGetSession(connId, out var session).Should().BeTrue();
-        session!.IsConnected.Should().BeTrue();
+        connId.ShouldBe(serverSide.ConnectionId);
+        server.ActiveSessionCount.ShouldBe(1);
+        server.TryGetSession(connId, out var session).ShouldBeTrue();
+        session!.IsConnected.ShouldBeTrue();
 
         // Disconnect remote client
         await clientSide.DisposeAsync();
 
         var discConnId = await disconnectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        discConnId.Should().Be(connId);
-        server.ActiveSessionCount.Should().Be(0);
-        server.TryGetSession(connId, out _).Should().BeFalse();
+        discConnId.ShouldBe(connId);
+        server.ActiveSessionCount.ShouldBe(0);
+        server.TryGetSession(connId, out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -101,14 +103,14 @@ public sealed class KableServerLifecycleTests
         listener.EnqueueConnection(serverSide);
         await connectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
 
-        server.ActiveSessionCount.Should().Be(1);
+        server.ActiveSessionCount.ShouldBe(1);
 
         // Stop with a short timeout to enforce Abort cleanup
         await server.StopAsync(TimeSpan.FromMilliseconds(200));
 
-        server.IsRunning.Should().BeFalse();
-        server.ActiveSessionCount.Should().Be(0);
-        serverSide.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
+        server.IsRunning.ShouldBeFalse();
+        server.ActiveSessionCount.ShouldBe(0);
+        serverSide.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
     }
 
     [Fact]
@@ -122,6 +124,6 @@ public sealed class KableServerLifecycleTests
         var t2 = Task.Run(() => server.StopAsync(TimeSpan.FromSeconds(1)));
 
         await Task.WhenAll(t1, t2);
-        server.IsRunning.Should().BeFalse();
+        server.IsRunning.ShouldBeFalse();
     }
 }

@@ -5,17 +5,20 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Modbus.Messages;
 using Kable.Observability;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusTcpMasterLifecycleTests
 {
     [Fact]
-    public async Task ConnectStartDisconnectDispose_ManageLifecycleAndFactory()
+    public async Task Lifecycle_ConnectStartDisconnectDispose_ManagesFactoryAndState()
     {
         var created = new List<FakeModbusSession>();
         await using var master = new ModbusTcpMaster(
@@ -27,28 +30,28 @@ public sealed class ModbusTcpMasterLifecycleTests
             },
             new ModbusTcpOptions());
 
-        Assert.False(master.IsConnected);
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => master.ReadHoldingRegistersAsync(0, 1));
+        master.IsConnected.ShouldBeFalse();
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => master.ReadHoldingRegistersAsync(0, 1));
 
         await master.StartAsync();
-        Assert.Single(created);
-        Assert.True(master.IsConnected);
+        created.ShouldHaveSingleItem();
+        master.IsConnected.ShouldBeTrue();
 
         await master.DisconnectAsync();
-        Assert.False(master.IsConnected);
-        Assert.Equal(1, created[0].StopCount);
-        Assert.Equal(1, created[0].DisposeCount);
+        master.IsConnected.ShouldBeFalse();
+        created[0].StopCount.ShouldBe(1);
+        created[0].DisposeCount.ShouldBe(1);
 
         await master.ConnectAsync();
-        Assert.Equal(2, created.Count);
-        Assert.True(master.IsConnected);
+        created.Count.ShouldBe(2);
+        master.IsConnected.ShouldBeTrue();
     }
 
     [Fact]
     public async Task OptionsOnlyConstructor_AndDiRegistration_CreateMasters()
     {
         await using var direct = new ModbusTcpMaster(new ModbusTcpOptions { Host = "127.0.0.1", Port = 502 });
-        Assert.False(direct.IsConnected);
+        direct.IsConnected.ShouldBeFalse();
 
         var services = new FakeServiceCollection();
         services.AddKableModbusTcp(o =>
@@ -58,8 +61,8 @@ public sealed class ModbusTcpMasterLifecycleTests
             o.DefaultUnitId = 7;
         });
 
-        Assert.Contains(services, d => d.ServiceType == typeof(IModbusCoilMaster) && d.Lifetime == ServiceLifetime.Singleton);
-        Assert.Contains(services, d => d.ServiceType == typeof(IModbusMaster) && d.Lifetime == ServiceLifetime.Singleton);
+        services.ShouldContain(d => d.ServiceType == typeof(IModbusCoilMaster) && d.Lifetime == ServiceLifetime.Singleton);
+        services.ShouldContain(d => d.ServiceType == typeof(IModbusMaster) && d.Lifetime == ServiceLifetime.Singleton);
     }
 
     private sealed class FakeServiceCollection : List<ServiceDescriptor>, IServiceCollection
@@ -67,7 +70,7 @@ public sealed class ModbusTcpMasterLifecycleTests
     }
 
     [Fact]
-    public async Task ConcurrentDisconnectAndDispose_NeverThrowsObjectDisposed()
+    public async Task DisposeAsync_ConcurrentDisconnectAndDispose_NeverThrowsObjectDisposed()
     {
         var session = new FakeModbusSession();
         var stopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -86,17 +89,17 @@ public sealed class ModbusTcpMasterLifecycleTests
 
         var queuedConnect = master.ConnectAsync();
         var queuedDisconnect = master.DisconnectAsync();
-        await Task.Delay(30);
+        await Task.Yield();
 
         var disposeTask = master.DisposeAsync().AsTask();
         releaseStop.TrySetResult();
 
         await firstDisconnect;
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => queuedConnect);
+        await Should.ThrowAsync<ObjectDisposedException>(() => queuedConnect);
         await queuedDisconnect;
         await disposeTask;
 
-        Assert.Equal(1, session.DisposeCount);
+        session.DisposeCount.ShouldBe(1);
     }
 
     private sealed class FakeModbusSession : IDeviceSession<ModbusTcpMessage>

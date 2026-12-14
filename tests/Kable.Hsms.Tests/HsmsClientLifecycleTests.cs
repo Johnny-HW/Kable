@@ -5,11 +5,14 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Hsms.Protocol;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HsmsClientLifecycleTests
 {
     [Fact]
@@ -31,15 +34,15 @@ public sealed class HsmsClientLifecycleTests
         var disposeTask = client.DisposeAsync().AsTask();
         await Task.Delay(40);
 
-        Assert.False(disposeTask.IsCompleted);
-        Assert.Equal(0, session.DisposeCount);
+        disposeTask.IsCompleted.ShouldBeFalse();
+        session.DisposeCount.ShouldBe(0);
 
         releaseStart.TrySetResult();
         await connectTask;
         await disposeTask;
 
-        Assert.Equal(1, session.StopCount);
-        Assert.Equal(1, session.DisposeCount);
+        session.StopCount.ShouldBe(1);
+        session.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -60,12 +63,12 @@ public sealed class HsmsClientLifecycleTests
 
         var dispose2 = client.DisposeAsync().AsTask();
         await Task.Delay(40);
-        Assert.False(dispose2.IsCompleted);
+        dispose2.IsCompleted.ShouldBeFalse();
 
         releaseStop.TrySetResult();
         await Task.WhenAll(dispose1, dispose2);
 
-        Assert.Equal(1, session.DisposeCount);
+        session.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -94,20 +97,25 @@ public sealed class HsmsClientLifecycleTests
         releaseStop.TrySetResult();
 
         await initialDisconnect;
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => queuedConnect);
+        await Should.ThrowAsync<ObjectDisposedException>(() => queuedConnect);
         await queuedDisconnect;
         await disposeTask;
 
-        Assert.Equal(1, session.DisposeCount);
+        session.DisposeCount.ShouldBe(1);
     }
 
     private sealed class FakeHsmsSession : IDeviceSession<HsmsMessage>
     {
         public bool IsConnected { get; private set; }
+
         public CommHealthMetrics HealthMetrics => CommHealthMetrics.Empty;
+
         public int StopCount { get; private set; }
+
         public int DisposeCount { get; private set; }
+
         public Func<CancellationToken, Task>? OnStartAsync { get; set; }
+
         public Func<Task>? OnStopAsync { get; set; }
 
         public IAsyncEnumerable<HsmsMessage> Stream => EmptyStreamAsync();

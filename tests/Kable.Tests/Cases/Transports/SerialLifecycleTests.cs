@@ -2,8 +2,11 @@ namespace Kable.Tests.Cases.Transports;
 
 using System.IO.Ports;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SerialLifecycleTests
 {
     [Fact]
@@ -15,9 +18,9 @@ public sealed class SerialLifecycleTests
         var closed = context.ConnectionClosed;
         context.Abort("simulated removal");
         await Task.WhenAll(context.DisposeAsync().AsTask(), context.DisposeAsync().AsTask());
-        Assert.True(closed.IsCancellationRequested);
-        Assert.False(stream.CanRead);
-        Assert.Equal(1, stream.CloseCount);
+        closed.IsCancellationRequested.ShouldBeTrue();
+        stream.CanRead.ShouldBeFalse();
+        stream.CloseCount.ShouldBe(1);
     }
 
     [Fact]
@@ -25,7 +28,7 @@ public sealed class SerialLifecycleTests
     {
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+        await Should.ThrowAsync<OperationCanceledException>(() =>
             new SerialPortConnectionFactory("COM_INVALID").ConnectAsync(cancel.Token).AsTask());
     }
 
@@ -45,7 +48,7 @@ public sealed class SerialLifecycleTests
         var connect = factory.ConnectAsync(cancel.Token).AsTask();
         await opened.Task.WaitAsync(TimeSpan.FromSeconds(2));
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connect.WaitAsync(TimeSpan.FromSeconds(2)));
+        await Should.ThrowAsync<OperationCanceledException>(() => connect.WaitAsync(TimeSpan.FromSeconds(2)));
         release.SetResult();
         await cleaned.Task.WaitAsync(TimeSpan.FromSeconds(2));
     }

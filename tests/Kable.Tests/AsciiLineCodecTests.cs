@@ -1,13 +1,15 @@
-﻿namespace Kable.Tests;
+namespace Kable.Tests;
 
 using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Text;
-using FluentAssertions;
 using Kable.Codecs;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class AsciiLineCodecTests
 {
     [Theory]
@@ -28,9 +30,9 @@ public class AsciiLineCodecTests
         var success = codec.TryDecode(ref sequence, out var decoded);
 
         // Assert
-        success.Should().BeTrue();
-        decoded.Should().Be(expectedMessage);
-        sequence.Length.Should().Be(0);
+        success.ShouldBeTrue();
+        decoded.ShouldBe(expectedMessage);
+        sequence.Length.ShouldBe(0);
     }
 
     [Theory]
@@ -48,9 +50,9 @@ public class AsciiLineCodecTests
         var success = codec.TryDecode(ref sequence, out var decoded);
 
         // Assert
-        success.Should().BeFalse();
-        decoded.Should().BeEmpty();
-        sequence.Length.Should().Be(bytes.Length);
+        success.ShouldBeFalse();
+        decoded.ShouldBeEmpty();
+        sequence.Length.ShouldBe(bytes.Length);
     }
 
     [Theory]
@@ -69,7 +71,7 @@ public class AsciiLineCodecTests
         var codec = new AsciiLineCodec();
 
         // Act & Assert
-        codec.IsAutonomousMessage(message).Should().Be(expectedIsAutonomous);
+        codec.IsAutonomousMessage(message).ShouldBe(expectedIsAutonomous);
     }
 
     [Theory]
@@ -84,13 +86,13 @@ public class AsciiLineCodecTests
         var sequence = new ReadOnlySequence<byte>(bytes);
 
         // Act & Assert: First Message
-        codec.TryDecode(ref sequence, out var decoded1).Should().BeTrue();
-        decoded1.Should().Be(first);
+        codec.TryDecode(ref sequence, out var decoded1).ShouldBeTrue();
+        decoded1.ShouldBe(first);
 
         // Act & Assert: Second Message
-        codec.TryDecode(ref sequence, out var decoded2).Should().BeTrue();
-        decoded2.Should().Be(second);
+        codec.TryDecode(ref sequence, out var decoded2).ShouldBeTrue();
+        decoded2.ShouldBe(second);
 
-        sequence.Length.Should().Be(0);
+        sequence.Length.ShouldBe(0);
     }
 }

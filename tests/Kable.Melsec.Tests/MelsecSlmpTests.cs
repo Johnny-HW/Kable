@@ -6,11 +6,13 @@ using System.Buffers.Binary;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Melsec;
 using Kable.Melsec.Codecs;
 using Kable.Melsec.Protocol;
+using Shouldly;
 using Xunit;
 
 internal sealed class MockPlcDuplexPipeConnection : IConnectionContext
@@ -54,6 +56,7 @@ internal sealed class MockPlcConnectionFactory : IConnectionFactory
     }
 }
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class MelsecSlmpTests
 {
     [Fact]
@@ -70,22 +73,22 @@ public class MelsecSlmpTests
         codec.Encode(request, bufferWriter);
 
         var seq = new ReadOnlySequence<byte>(bufferWriter.WrittenMemory);
-        Assert.True(seq.Length >= 21); // 15 header bytes + 6 request data bytes
+        seq.Length.ShouldBeGreaterThanOrEqualTo(21); // 15 header bytes + 6 request data bytes
 
         // Check Subheader (0x50, 0x00)
         Span<byte> span = stackalloc byte[(int)seq.Length];
         seq.CopyTo(span);
-        Assert.Equal(0x50, span[0]);
-        Assert.Equal(0x00, span[1]);
+        span[0].ShouldBe((byte)0x50);
+        span[1].ShouldBe((byte)0x00);
 
         // Check Command 0x0401 (Read)
         ushort command = BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(11, 2));
-        Assert.Equal(0x0401, command);
+        command.ShouldBe((ushort)0x0401);
 
         // Check HeadDeviceNo 1000 and DeviceCode 0xA8 (D)
         int headNo = span[15] | (span[16] << 8) | (span[17] << 16);
-        Assert.Equal(1000, headNo);
-        Assert.Equal((byte)MelsecDeviceCode.D, span[18]);
+        headNo.ShouldBe(1000);
+        span[18].ShouldBe((byte)MelsecDeviceCode.D);
     }
 
     [Fact]
@@ -140,9 +143,9 @@ public class MelsecSlmpTests
         // D1000부터 2개 워드 읽기 질의
         var words = await client.ReadWordsAsync(MelsecDeviceCode.D, headDeviceNo: 1000, count: 2, ct: cts.Token);
 
-        Assert.Equal(2, words.Length);
-        Assert.Equal(1234, words[0]);
-        Assert.Equal(5678, words[1]);
+        words.Length.ShouldBe(2);
+        words[0].ShouldBe((ushort)1234);
+        words[1].ShouldBe((ushort)5678);
 
         cts.Cancel();
         await client.DisposeAsync();

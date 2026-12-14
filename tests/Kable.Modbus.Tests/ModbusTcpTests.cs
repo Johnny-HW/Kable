@@ -7,11 +7,13 @@ using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Modbus;
 using Kable.Modbus.Codecs;
 using Kable.Modbus.Messages;
+using Shouldly;
 using Xunit;
 
 internal sealed class MockDuplexPipeConnection : IConnectionContext
@@ -56,6 +58,7 @@ internal sealed class MockConnectionFactory : IConnectionFactory
     }
 }
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ModbusTcpTests
 {
     [Fact]
@@ -73,16 +76,17 @@ public class ModbusTcpTests
         var seq = new ReadOnlySequence<byte>(bufferWriter.WrittenMemory);
         bool decoded = codec.TryDecode(ref seq, out var parsed);
 
-        Assert.True(decoded);
-        Assert.Equal(transId, parsed.TransactionId);
-        Assert.Equal(unitId, parsed.UnitId);
-        Assert.Equal(0x03, parsed.FunctionCode);
-        Assert.Equal(4, parsed.Payload.Length);
+        decoded.ShouldBeTrue();
+        parsed.ShouldNotBeNull();
+        parsed.TransactionId.ShouldBe(transId);
+        parsed.UnitId.ShouldBe(unitId);
+        parsed.FunctionCode.ShouldBe((byte)0x03);
+        parsed.Payload.Length.ShouldBe(4);
 
         ushort parsedAddr = BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(0, 2));
         ushort parsedQty = BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(2, 2));
-        Assert.Equal(100, parsedAddr);
-        Assert.Equal(10, parsedQty);
+        parsedAddr.ShouldBe((ushort)100);
+        parsedQty.ShouldBe((ushort)10);
     }
 
     [Theory]
@@ -98,23 +102,24 @@ public class ModbusTcpTests
         var msg = new ModbusTcpMessage(transId, unitId, functionCode, payload, protocolId);
         ReadOnlyMemory<byte> raw = msg.ToRawBytes();
 
-        Assert.Equal(8 + payload.Length, raw.Length);
+        raw.Length.ShouldBe(8 + payload.Length);
         var span = raw.Span;
-        Assert.Equal(transId, BinaryPrimitives.ReadUInt16BigEndian(span.Slice(0, 2)));
-        Assert.Equal(protocolId, BinaryPrimitives.ReadUInt16BigEndian(span.Slice(2, 2)));
-        Assert.Equal((ushort)(2 + payload.Length), BinaryPrimitives.ReadUInt16BigEndian(span.Slice(4, 2)));
-        Assert.Equal(unitId, span[6]);
-        Assert.Equal(functionCode, span[7]);
-        Assert.Equal(payload, span.Slice(8).ToArray());
+        BinaryPrimitives.ReadUInt16BigEndian(span.Slice(0, 2)).ShouldBe(transId);
+        BinaryPrimitives.ReadUInt16BigEndian(span.Slice(2, 2)).ShouldBe(protocolId);
+        BinaryPrimitives.ReadUInt16BigEndian(span.Slice(4, 2)).ShouldBe((ushort)(2 + payload.Length));
+        span[6].ShouldBe(unitId);
+        span[7].ShouldBe(functionCode);
+        span.Slice(8).ToArray().ShouldBe(payload);
 
         var codec = new ModbusTcpCodec();
         var seq = new ReadOnlySequence<byte>(raw);
-        Assert.True(codec.TryDecode(ref seq, out var decoded));
-        Assert.Equal(transId, decoded.TransactionId);
-        Assert.Equal(protocolId, decoded.ProtocolId);
-        Assert.Equal(unitId, decoded.UnitId);
-        Assert.Equal(functionCode, decoded.FunctionCode);
-        Assert.Equal(payload, decoded.Payload.ToArray());
+        codec.TryDecode(ref seq, out var decoded).ShouldBeTrue();
+        decoded.ShouldNotBeNull();
+        decoded.TransactionId.ShouldBe(transId);
+        decoded.ProtocolId.ShouldBe(protocolId);
+        decoded.UnitId.ShouldBe(unitId);
+        decoded.FunctionCode.ShouldBe(functionCode);
+        decoded.Payload.ToArray().ShouldBe(payload);
     }
 
     [Fact]
@@ -169,11 +174,11 @@ public class ModbusTcpTests
         var results = await Task.WhenAll(tasks);
 
         // 각 호출자가 자신의 Transaction ID에 일치하는 응답 데이터를 정확히 수신했는지 확인
-        Assert.Equal(5, results.Length);
+        results.Length.ShouldBe(5);
         foreach (var regArray in results)
         {
-            Assert.Equal(2, regArray.Length);
-            Assert.Equal(42, regArray[1]); // Val2
+            regArray.Length.ShouldBe(2);
+            regArray[1].ShouldBe((ushort)42); // Val2
         }
 
         cts.Cancel();

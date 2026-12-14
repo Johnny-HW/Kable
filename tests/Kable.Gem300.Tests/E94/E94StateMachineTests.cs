@@ -1,9 +1,11 @@
 namespace Kable.Gem300.Tests.E94;
 
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem300.E94;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E94StateMachineTests
 {
     [Theory]
@@ -16,8 +18,8 @@ public sealed class E94StateMachineTests
     public void CanDelete_MatchesExpectedStateMatrix(E94ControlJobState state, bool expected)
     {
         var sm = new E94ControlJobStateMachine("CJ01", state);
-        sm.CanDelete.Should().Be(expected);
-        sm.IsTerminal.Should().Be(state == E94ControlJobState.Completed);
+        sm.CanDelete.ShouldBe(expected);
+        sm.IsTerminal.ShouldBe(state == E94ControlJobState.Completed);
     }
 
     [Theory]
@@ -53,8 +55,8 @@ public sealed class E94StateMachineTests
             _ => false
         };
 
-        actual.Should().Be(expectedAccepted);
-        sm.State.Should().Be(expectedState);
-        sm.Outcome.Should().Be(expectedOutcome);
+        actual.ShouldBe(expectedAccepted);
+        sm.State.ShouldBe(expectedState);
+        sm.Outcome.ShouldBe(expectedOutcome);
     }
 }

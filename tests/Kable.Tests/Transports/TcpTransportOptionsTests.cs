@@ -5,14 +5,16 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Configuration;
 using Kable.Extensions;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class TcpTransportOptionsTests
 {
     [Fact]
@@ -20,16 +22,16 @@ public sealed class TcpTransportOptionsTests
     {
         var options = new TcpTransportOptions();
 
-        options.NoDelay.Should().BeTrue();
-        options.ConnectTimeout.Should().Be(TimeSpan.Zero);
-        options.EnableKeepAlive.Should().BeFalse();
-        options.KeepAliveTime.Should().Be(TimeSpan.FromSeconds(5));
-        options.KeepAliveInterval.Should().Be(TimeSpan.FromSeconds(1));
-        options.KeepAliveRetryCount.Should().Be(3);
-        options.ReceiveBufferSize.Should().BeNull();
-        options.SendBufferSize.Should().BeNull();
-        options.LingerOption.Should().BeNull();
-        options.AddressFamily.Should().BeNull();
+        options.NoDelay.ShouldBeTrue();
+        options.ConnectTimeout.ShouldBe(TimeSpan.Zero);
+        options.EnableKeepAlive.ShouldBeFalse();
+        options.KeepAliveTime.ShouldBe(TimeSpan.FromSeconds(5));
+        options.KeepAliveInterval.ShouldBe(TimeSpan.FromSeconds(1));
+        options.KeepAliveRetryCount.ShouldBe(3);
+        options.ReceiveBufferSize.ShouldBeNull();
+        options.SendBufferSize.ShouldBeNull();
+        options.LingerOption.ShouldBeNull();
+        options.AddressFamily.ShouldBeNull();
     }
 
     [Fact]
@@ -38,20 +40,20 @@ public sealed class TcpTransportOptionsTests
         var original = new TcpTransportOptions();
         var enabled = original.EnableIndustrialKeepAlive();
 
-        original.EnableKeepAlive.Should().BeFalse();
-        enabled.EnableKeepAlive.Should().BeTrue();
-        enabled.KeepAliveTime.Should().Be(TimeSpan.FromSeconds(5));
-        enabled.KeepAliveInterval.Should().Be(TimeSpan.FromSeconds(1));
-        enabled.KeepAliveRetryCount.Should().Be(3);
+        original.EnableKeepAlive.ShouldBeFalse();
+        enabled.EnableKeepAlive.ShouldBeTrue();
+        enabled.KeepAliveTime.ShouldBe(TimeSpan.FromSeconds(5));
+        enabled.KeepAliveInterval.ShouldBe(TimeSpan.FromSeconds(1));
+        enabled.KeepAliveRetryCount.ShouldBe(3);
 
         var custom = original.EnableIndustrialKeepAlive(
             TimeSpan.FromSeconds(10),
             TimeSpan.FromSeconds(2),
             5);
-        custom.EnableKeepAlive.Should().BeTrue();
-        custom.KeepAliveTime.Should().Be(TimeSpan.FromSeconds(10));
-        custom.KeepAliveInterval.Should().Be(TimeSpan.FromSeconds(2));
-        custom.KeepAliveRetryCount.Should().Be(5);
+        custom.EnableKeepAlive.ShouldBeTrue();
+        custom.KeepAliveTime.ShouldBe(TimeSpan.FromSeconds(10));
+        custom.KeepAliveInterval.ShouldBe(TimeSpan.FromSeconds(2));
+        custom.KeepAliveRetryCount.ShouldBe(5);
     }
 
     [Fact]
@@ -68,21 +70,21 @@ public sealed class TcpTransportOptionsTests
         var snap = options.Snapshot();
         linger.LingerTime = 99;
 
-        snap.LingerOption.Should().NotBeNull();
-        snap.LingerOption!.Enabled.Should().BeTrue();
-        snap.LingerOption.LingerTime.Should().Be(4);
+        snap.LingerOption.ShouldNotBeNull();
+        snap.LingerOption!.Enabled.ShouldBeTrue();
+        snap.LingerOption.LingerTime.ShouldBe(4);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new TcpTransportOptions { ConnectTimeout = TimeSpan.FromMilliseconds(-1) }.Snapshot());
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new TcpTransportOptions { EnableKeepAlive = true, KeepAliveTime = TimeSpan.Zero }.Snapshot());
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new TcpTransportOptions { EnableKeepAlive = true, KeepAliveInterval = TimeSpan.Zero }.Snapshot());
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new TcpTransportOptions { EnableKeepAlive = true, KeepAliveRetryCount = 0 }.Snapshot());
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new TcpTransportOptions { ReceiveBufferSize = 0 }.Snapshot());
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
+        Should.Throw<ArgumentOutOfRangeException>(() =>
             new TcpTransportOptions { SendBufferSize = -1 }.Snapshot());
     }
 
@@ -100,14 +102,14 @@ public sealed class TcpTransportOptionsTests
 
         options.ApplyTo(socket);
 
-        socket.NoDelay.Should().BeFalse();
-        socket.LingerState.Should().NotBeNull();
-        socket.LingerState!.Enabled.Should().BeTrue();
-        socket.LingerState.LingerTime.Should().Be(3);
-        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive)).Should().NotBe(0);
-        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime)).Should().Be(7);
-        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval)).Should().Be(2);
-        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount)).Should().Be(4);
+        socket.NoDelay.ShouldBeFalse();
+        socket.LingerState.ShouldNotBeNull();
+        socket.LingerState!.Enabled.ShouldBeTrue();
+        socket.LingerState.LingerTime.ShouldBe(3);
+        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive)).ShouldNotBe(0);
+        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime)).ShouldBe(7);
+        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval)).ShouldBe(2);
+        Convert.ToInt32(socket.GetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount)).ShouldBe(4);
     }
 
     [Fact]
@@ -145,7 +147,7 @@ public sealed class TcpTransportOptionsTests
 
             await session.StartAsync(cts.Token);
             string reply = await session.RequestAsync<string>("HELLO", TimeSpan.FromSeconds(2), cts.Token);
-            reply.Should().Be("ACK:HELLO");
+            reply.ShouldBe("ACK:HELLO");
         }
         finally
         {
@@ -175,17 +177,17 @@ public sealed class TcpTransportOptionsTests
         };
 
         var tcp = deviceOptions.ToTcpTransportOptions(deviceOptions.ConnectTimeoutMs);
-        tcp.NoDelay.Should().BeFalse();
-        tcp.ConnectTimeout.Should().Be(TimeSpan.FromMilliseconds(2500));
-        tcp.EnableKeepAlive.Should().BeTrue();
-        tcp.KeepAliveTime.Should().Be(TimeSpan.FromMilliseconds(8000));
-        tcp.KeepAliveInterval.Should().Be(TimeSpan.FromMilliseconds(1500));
-        tcp.KeepAliveRetryCount.Should().Be(5);
+        tcp.NoDelay.ShouldBeFalse();
+        tcp.ConnectTimeout.ShouldBe(TimeSpan.FromMilliseconds(2500));
+        tcp.EnableKeepAlive.ShouldBeTrue();
+        tcp.KeepAliveTime.ShouldBe(TimeSpan.FromMilliseconds(8000));
+        tcp.KeepAliveInterval.ShouldBe(TimeSpan.FromMilliseconds(1500));
+        tcp.KeepAliveRetryCount.ShouldBe(5);
 
         var session = new KableClientBuilder<string>()
             .UseOptions(deviceOptions)
             .UseCodec(new AsciiLineCodec())
             .Build();
-        session.Should().NotBeNull();
+        session.ShouldNotBeNull();
     }
 }

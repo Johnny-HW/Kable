@@ -7,7 +7,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using global::Grpc.Net.Client;
 using Kable.Codecs;
 using Kable.Engine;
@@ -19,8 +19,10 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class GrpcTransportIntegrationTests
 {
     private static async Task<(IHost host, string address, KableTransportServiceImpl service)> StartGrpcServerAsync()
@@ -101,11 +103,11 @@ public sealed class GrpcTransportIntegrationTests
             var clientReceived = Encoding.ASCII.GetString(System.Buffers.BuffersExtensions.ToArray(clientReadResult.Buffer));
             clientCtx.Input.AdvanceTo(clientReadResult.Buffer.End);
 
-            clientReceived.Should().Be("ECHO:HELLO_GRPC_PIPELINES\n");
+            clientReceived.ShouldBe("ECHO:HELLO_GRPC_PIPELINES\n");
             clientFinished.TrySetResult(true);
 
             var serverReceived = await serverAcceptTask;
-            serverReceived.Should().Be("HELLO_GRPC_PIPELINES\n");
+            serverReceived.ShouldBe("HELLO_GRPC_PIPELINES\n");
         }
         finally
         {
@@ -157,7 +159,7 @@ public sealed class GrpcTransportIntegrationTests
         {
             var response = await session.RequestAsync<string>("GET_STATUS", TimeSpan.FromSeconds(5), cts.Token);
 
-            response.Should().Be("STATUS_OK");
+            response.ShouldBe("STATUS_OK");
             sessionFinished.TrySetResult(true);
         }
         finally

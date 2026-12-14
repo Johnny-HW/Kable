@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -13,9 +12,12 @@ using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using Kable.Tests.Fixtures.Engine;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class AlarmSpoolCancellationTests
 {
     [Fact(Timeout = 5000)]
@@ -56,9 +58,9 @@ public sealed class AlarmSpoolCancellationTests
         // 세션 취소 토큰이 전달되므로 워커가 즉시 취소되고 Dispose가 지체 없이 완료되어야 함
         var disposeTask = session.DisposeAsync().AsTask();
         var completed = await Task.WhenAny(disposeTask, Task.Delay(2000));
-        completed.Should().Be(disposeTask, "DisposeAsync must complete promptly even if storage callback was hung");
+        completed.ShouldBe(disposeTask, "DisposeAsync must complete promptly even if storage callback was hung");
 
-        session.State.Should().Be(SessionLifecycleState.Disposed);
+        session.State.ShouldBe(SessionLifecycleState.Disposed);
     }
 
     [Fact(Timeout = 5000)]
@@ -101,11 +103,11 @@ public sealed class AlarmSpoolCancellationTests
             await Task.Delay(20);
         }
 
-        session.IsConnected.Should().BeFalse("Session must be aborted due to storage timeout");
+        session.IsConnected.ShouldBeFalse("Session must be aborted due to storage timeout");
 
         // 페일패스트로 중단된 세션의 DisposeAsync()는 정리 예외를 삼키지 않고 그대로 전파
         Func<Task> disposeAct = async () => await session.DisposeAsync();
-        await disposeAct.Should().ThrowAsync<AlarmBufferOverflowException>();
+        await Should.ThrowAsync<AlarmBufferOverflowException>(disposeAct);
     }
 
     [Fact(Timeout = 5000)]
@@ -142,7 +144,7 @@ public sealed class AlarmSpoolCancellationTests
         await session.DisposeAsync();
 
         var summary = session.SpoolSummary;
-        summary.InDoubtCount.Should().Be(1, "The message canceled in-flight must be tracked as InDoubt");
-        summary.StoredCount.Should().Be(0);
+        summary.InDoubtCount.ShouldBe(1, "The message canceled in-flight must be tracked as InDoubt");
+        summary.StoredCount.ShouldBe(0);
     }
 }

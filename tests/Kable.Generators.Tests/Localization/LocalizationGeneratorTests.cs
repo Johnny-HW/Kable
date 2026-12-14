@@ -6,14 +6,16 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Generators.Localization;
 using Kable.Generators.Tests.ProtocolPack;
 using Kable.Localization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class LocalizationGeneratorTests
 {
     private const string LocalizerHostSource = """
@@ -69,7 +71,7 @@ public sealed partial class KableLocalizer
     [InlineData("de", "Erfolgreich.", "Befehl 'READ' hat nach 3000ms eine Zeitüberschreitung verursacht.", "💬 Aperiodische Befehle", true)]
     [InlineData("fr", "Succès.", "La commande 'READ' a expiré après 3000ms.", null, false)]
     [InlineData("es", "Éxito.", "El comando 'READ' agotó el tiempo de espera tras 3000ms.", "💬 Comandos Aperiódicos", true)]
-    public void KableTranslationsYaml_GeneratesExactTranslationsForAllCultures(
+    public void KableTranslationsYaml_AllCultures_GeneratesExactTranslations(
         string cultureKey,
         string expectedNone,
         string expectedTimeout,
@@ -83,28 +85,28 @@ public sealed partial class KableLocalizer
             LocalizerHostSource,
             new InMemoryAdditionalText(yamlPath, yaml));
 
-        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
-        generatedSource.Should().NotBeNull();
-        generatedSource.Should().NotContain("FrozenDictionary");
-        generatedSource.Should().Contain("StringComparer.OrdinalIgnoreCase");
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+        generatedSource.ShouldNotBeNull();
+        generatedSource.ShouldNotContain("FrozenDictionary");
+        generatedSource.ShouldContain("StringComparer.OrdinalIgnoreCase");
 
         Type localizerType = assembly.GetType("Kable.Localization.KableLocalizer")!;
         object instance = Activator.CreateInstance(localizerType)!;
 
         string noneMsg = (string)localizerType.GetMethod("GetError")!
             .Invoke(instance, [cultureKey, Enum.ToObject(assembly.GetType("Kable.Localization.KableErrorCode")!, 0), Array.Empty<object>()])!;
-        noneMsg.Should().Be(expectedNone);
+        noneMsg.ShouldBe(expectedNone);
 
         string timeoutMsg = (string)localizerType.GetMethod("GetError")!
             .Invoke(instance, [cultureKey, Enum.ToObject(assembly.GetType("Kable.Localization.KableErrorCode")!, 1002), new object[] { "READ", 3000 }])!;
-        timeoutMsg.Should().Be(expectedTimeout);
+        timeoutMsg.ShouldBe(expectedTimeout);
 
         object?[] args = [cultureKey, "Header_CommandConsole", null];
         bool foundString = (bool)localizerType.GetMethod("TryGetString")!.Invoke(instance, args)!;
-        foundString.Should().Be(hasStringDictionary);
+        foundString.ShouldBe(hasStringDictionary);
         if (hasStringDictionary)
         {
-            args[2].Should().Be(expectedConsoleHeader);
+            args[2].ShouldBe(expectedConsoleHeader);
         }
     }
 
@@ -117,7 +119,7 @@ public sealed partial class KableLocalizer
     [InlineData("de-DE", "Erfolgreich.", "💬 Aperiodische Befehle")]
     [InlineData("fr-FR", "Succès.", "💬 Aperiodic Commands")]
     [InlineData("es-ES", "Éxito.", "💬 Comandos Aperiódicos")]
-    public void CompiledKableCoreLocalizer_MatchesGeneratedYaml(
+    public void CompiledKableCoreLocalizer_CultureSet_MatchesGeneratedYaml(
         string cultureName,
         string expectedNone,
         string expectedHeader)
@@ -125,8 +127,8 @@ public sealed partial class KableLocalizer
         var localizer = new KableLocalizer();
         localizer.SetCulture(CultureInfo.GetCultureInfo(cultureName));
 
-        localizer.GetErrorMessage(KableErrorCode.None).Should().Be(expectedNone);
-        localizer.GetString("Header_CommandConsole").Should().Be(expectedHeader);
+        localizer.GetErrorMessage(KableErrorCode.None).ShouldBe(expectedNone);
+        localizer.GetString("Header_CommandConsole").ShouldBe(expectedHeader);
     }
 
     [Theory]
@@ -136,18 +138,18 @@ public sealed partial class KableLocalizer
     [InlineData("languages:\n  en:\n    errors:\n      UnknownCode: \"hi\"", "KABLELOC002")]
     [InlineData("languages:\n  en:\n    strings:\n      Key1:\n        nested: 1", "KABLELOC002")]
     [InlineData("languages:\n  en:\n    strings:\n      DupKey: \"a\"\n      dupkey: \"b\"", "KABLELOC002")]
-    public void InvalidTranslationYaml_ReportsExpectedDiagnostic(string yaml, string expectedDiagnosticId)
+    public void InvalidTranslationYaml_GeneratorRun_ReportsExpectedDiagnostic(string yaml, string expectedDiagnosticId)
     {
         var (_, diagnostics, _) = CompileWithLocalizationGenerator(
             LocalizerHostSource,
             new InMemoryAdditionalText("bad.translations.yaml", yaml),
             requireEmitSuccess: false);
 
-        diagnostics.Should().Contain(d => d.Id == expectedDiagnosticId && d.Severity == DiagnosticSeverity.Error);
+        diagnostics.ShouldContain(d => d.Id == expectedDiagnosticId && d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
-    public void NonTranslationAdditionalFiles_ProduceNoGeneratedOutput()
+    public void NonTranslationAdditionalFiles_GeneratorRun_ProduceNoGeneratedOutput()
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
         var compilation = CSharpCompilation.Create(
@@ -162,8 +164,8 @@ public sealed partial class KableLocalizer
             parseOptions: parseOptions);
 
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
-        diagnostics.Should().BeEmpty();
-        driver.GetRunResult().GeneratedTrees.Should().BeEmpty();
+        diagnostics.ShouldBeEmpty();
+        driver.GetRunResult().GeneratedTrees.ShouldBeEmpty();
     }
 
     private static string LocateKableTranslationsYaml()
@@ -211,7 +213,7 @@ public sealed partial class KableLocalizer
 
         using var ms = new MemoryStream();
         var emitResult = outputCompilation.Emit(ms);
-        emitResult.Success.Should().BeTrue(string.Join(Environment.NewLine, emitResult.Diagnostics.Select(d => d.ToString())));
+        emitResult.Success.ShouldBeTrue(string.Join(Environment.NewLine, emitResult.Diagnostics.Select(d => d.ToString())));
         return (Assembly.Load(ms.ToArray()), diagnostics, generated);
     }
 

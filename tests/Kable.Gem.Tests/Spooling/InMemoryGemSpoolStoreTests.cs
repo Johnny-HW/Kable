@@ -5,8 +5,11 @@ using System.Threading.Tasks;
 using Kable.Gem.Abstractions;
 using Kable.Gem.Spooling;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class InMemoryGemSpoolStoreTests
 {
     [Fact]
@@ -16,33 +19,33 @@ public sealed class InMemoryGemSpoolStoreTests
         await using var store = new InMemoryGemSpoolStore(maxSpoolCount: 10, GemSpoolFullPolicy.Overwrite, clock);
 
         byte[] mutableBuffer = [0x01, 0x02, 0x03];
-        Assert.True(await store.EnqueueAsync(6, 11, mutableBuffer, replyExpected: true));
+        (await store.EnqueueAsync(6, 11, mutableBuffer, replyExpected: true)).ShouldBeTrue();
         mutableBuffer[0] = 0xFF;
 
         clock.Advance(TimeSpan.FromSeconds(5));
-        Assert.True(await store.EnqueueAsync(5, 1, new byte[] { 0xAA }, replyExpected: false));
+        (await store.EnqueueAsync(5, 1, new byte[] { 0xAA }, replyExpected: false)).ShouldBeTrue();
 
         var batch = await store.PeekBatchAsync(10);
-        Assert.Equal(2, batch.Count);
-        Assert.Equal((byte)6, batch[0].Stream);
-        Assert.Equal((byte)11, batch[0].Function);
-        Assert.True(batch[0].ReplyExpected);
-        Assert.Equal(new byte[] { 0x01, 0x02, 0x03 }, batch[0].Body.ToArray());
-        Assert.Equal((byte)5, batch[1].Stream);
-        Assert.False(batch[1].ReplyExpected);
-        Assert.True(batch[0].SequenceId < batch[1].SequenceId);
+        batch.Count.ShouldBe(2);
+        batch[0].Stream.ShouldBe((byte)6);
+        batch[0].Function.ShouldBe((byte)11);
+        batch[0].ReplyExpected.ShouldBeTrue();
+        batch[0].Body.ToArray().ShouldBe(new byte[] { 0x01, 0x02, 0x03 });
+        batch[1].Stream.ShouldBe((byte)5);
+        batch[1].ReplyExpected.ShouldBeFalse();
+        (batch[0].SequenceId < batch[1].SequenceId).ShouldBeTrue();
 
         await store.DeleteUpToAsync(batch[0].SequenceId);
         var remaining = await store.PeekBatchAsync(10);
-        Assert.Single(remaining);
-        Assert.Equal(batch[1].SequenceId, remaining[0].SequenceId);
+        remaining.ShouldHaveSingleItem();
+        remaining[0].SequenceId.ShouldBe(batch[1].SequenceId);
 
         var stats = await store.GetStatsAsync();
-        Assert.Equal(1, stats.Count);
-        Assert.Equal(2, stats.TotalEnqueued);
-        Assert.Equal(1, stats.TotalTransmitted);
-        Assert.Equal(0, stats.TotalDropped);
-        Assert.Equal(batch[1].EnqueuedUtc, stats.OldestUtc);
+        stats.Count.ShouldBe(1);
+        stats.TotalEnqueued.ShouldBe(2);
+        stats.TotalTransmitted.ShouldBe(1);
+        stats.TotalDropped.ShouldBe(0);
+        stats.OldestUtc.ShouldBe(batch[1].EnqueuedUtc);
     }
 
     [Fact]
@@ -50,19 +53,19 @@ public sealed class InMemoryGemSpoolStoreTests
     {
         await using var store = new InMemoryGemSpoolStore(maxSpoolCount: 2, GemSpoolFullPolicy.Overwrite);
 
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 1 }));
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 2 }));
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 3 }));
+        (await store.EnqueueAsync(6, 11, new byte[] { 1 })).ShouldBeTrue();
+        (await store.EnqueueAsync(6, 11, new byte[] { 2 })).ShouldBeTrue();
+        (await store.EnqueueAsync(6, 11, new byte[] { 3 })).ShouldBeTrue();
 
         var batch = await store.PeekBatchAsync(5);
-        Assert.Equal(2, batch.Count);
-        Assert.Equal(new byte[] { 2 }, batch[0].Body.ToArray());
-        Assert.Equal(new byte[] { 3 }, batch[1].Body.ToArray());
+        batch.Count.ShouldBe(2);
+        batch[0].Body.ToArray().ShouldBe(new byte[] { 2 });
+        batch[1].Body.ToArray().ShouldBe(new byte[] { 3 });
 
         var stats = await store.GetStatsAsync();
-        Assert.Equal(2, stats.Count);
-        Assert.Equal(3, stats.TotalEnqueued);
-        Assert.Equal(1, stats.TotalDropped);
+        stats.Count.ShouldBe(2);
+        stats.TotalEnqueued.ShouldBe(3);
+        stats.TotalDropped.ShouldBe(1);
     }
 
     [Fact]
@@ -70,19 +73,19 @@ public sealed class InMemoryGemSpoolStoreTests
     {
         await using var store = new InMemoryGemSpoolStore(maxSpoolCount: 2, GemSpoolFullPolicy.DiscardNew);
 
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 1 }));
-        Assert.True(await store.EnqueueAsync(6, 11, new byte[] { 2 }));
-        Assert.False(await store.EnqueueAsync(6, 11, new byte[] { 3 }));
+        (await store.EnqueueAsync(6, 11, new byte[] { 1 })).ShouldBeTrue();
+        (await store.EnqueueAsync(6, 11, new byte[] { 2 })).ShouldBeTrue();
+        (await store.EnqueueAsync(6, 11, new byte[] { 3 })).ShouldBeFalse();
 
         var batch = await store.PeekBatchAsync(5);
-        Assert.Equal(2, batch.Count);
-        Assert.Equal(new byte[] { 1 }, batch[0].Body.ToArray());
-        Assert.Equal(new byte[] { 2 }, batch[1].Body.ToArray());
+        batch.Count.ShouldBe(2);
+        batch[0].Body.ToArray().ShouldBe(new byte[] { 1 });
+        batch[1].Body.ToArray().ShouldBe(new byte[] { 2 });
 
         var stats = await store.GetStatsAsync();
-        Assert.Equal(2, stats.Count);
-        Assert.Equal(2, stats.TotalEnqueued);
-        Assert.Equal(1, stats.TotalDropped);
+        stats.Count.ShouldBe(2);
+        stats.TotalEnqueued.ShouldBe(2);
+        stats.TotalDropped.ShouldBe(1);
     }
 
     [Fact]
@@ -95,13 +98,13 @@ public sealed class InMemoryGemSpoolStoreTests
         await store.PurgeAsync();
 
         var batch = await store.PeekBatchAsync(10);
-        Assert.Empty(batch);
+        batch.ShouldBeEmpty();
 
         var stats = await store.GetStatsAsync();
-        Assert.Equal(0, stats.Count);
-        Assert.Equal(2, stats.TotalEnqueued);
-        Assert.Equal(0, stats.TotalTransmitted);
-        Assert.Null(stats.OldestUtc);
+        stats.Count.ShouldBe(0);
+        stats.TotalEnqueued.ShouldBe(2);
+        stats.TotalTransmitted.ShouldBe(0);
+        stats.OldestUtc.ShouldBeNull();
     }
 
     [Fact]
@@ -111,8 +114,8 @@ public sealed class InMemoryGemSpoolStoreTests
         await store.DisposeAsync();
         await store.DisposeAsync();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.EnqueueAsync(6, 11, ReadOnlyMemory<byte>.Empty));
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.PeekBatchAsync(1));
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.GetStatsAsync());
+        await Should.ThrowAsync<ObjectDisposedException>(() => store.EnqueueAsync(6, 11, ReadOnlyMemory<byte>.Empty));
+        await Should.ThrowAsync<ObjectDisposedException>(() => store.PeekBatchAsync(1));
+        await Should.ThrowAsync<ObjectDisposedException>(() => store.GetStatsAsync());
     }
 }

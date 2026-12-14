@@ -46,7 +46,7 @@ jobs:
         run: dotnet build Kable.sln --configuration Release --no-restore
 
       - name: Run Unit Tests
-        run: dotnet test Kable.sln --configuration Release --no-build -m:1 --verbosity normal
+        run: dotnet test --solution Kable.sln --configuration Release --no-build --max-parallel-test-modules 1 --no-progress
 
       - name: Verify Concurrent Start Failure Propagation
         run: python tests/Kable.Tests/Cases/Engine/Lifecycle/verify_concurrent_start.py --configuration Release

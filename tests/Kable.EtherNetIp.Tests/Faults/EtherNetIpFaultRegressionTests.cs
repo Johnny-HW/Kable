@@ -7,14 +7,17 @@ using System.IO.Pipelines;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Core.Plc;
 using Kable.Engine;
 using Kable.EtherNetIp.Codecs;
 using Kable.EtherNetIp.Protocol;
 using Kable.Exceptions;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class EtherNetIpFaultRegressionTests
 {
     [Fact]
@@ -56,8 +59,8 @@ public sealed class EtherNetIpFaultRegressionTests
         byte[] actual = await client.ReadTagAsync<byte[]>("Recipe.LargeBlob", cts.Token);
         await peerTask;
 
-        Assert.Equal(expectedBlob, actual);
-        Assert.True(dribble.InboundChunksEmitted > 150);
+        actual.ShouldBe(expectedBlob);
+        dribble.InboundChunksEmitted.ShouldBeGreaterThan(150);
     }
 
     [Fact]
@@ -98,8 +101,8 @@ public sealed class EtherNetIpFaultRegressionTests
         var values = await client.ReadTagsAsync(["TagA", "TagB"], cts.Token);
         await peerTask;
 
-        Assert.Equal(42, values["TagA"]);
-        Assert.Equal(true, values["TagB"]);
+        values["TagA"].ShouldBe(42);
+        values["TagB"].ShouldBe(true);
     }
 
     [Fact]
@@ -133,7 +136,7 @@ public sealed class EtherNetIpFaultRegressionTests
             await WriteEipFrameAsync(context, EipFrame.CreateSendRRData(0x3003, CipProtocol.BuildSendRRDataPayload(openReply), open.Header.SenderContext), cts.Token);
 
             var unitReq = await ReadEipFrameAsync(context.PeerInput, cts.Token);
-            Assert.Equal(EipCommand.SendUnitData, unitReq.Header.Command);
+            unitReq.Header.Command.ShouldBe(EipCommand.SendUnitData);
             byte[] tagReply = BuildTagReply((byte)CipServiceCode.ReadTag, 0x00, CipTagValueSerializer.TypeDint, new byte[] { 0x64, 0x00, 0x00, 0x00 });
             byte[] unitPayload = CipConnectionManager.BuildSendUnitDataPayload(0x2000_0001, 1, tagReply);
             await WriteEipFrameAsync(context, EipFrame.CreateSendUnitData(0x3003, unitPayload, unitReq.Header.SenderContext), cts.Token);
@@ -144,13 +147,13 @@ public sealed class EtherNetIpFaultRegressionTests
         }, cts.Token);
 
         await client.ConnectAsync(cts.Token);
-        Assert.Equal(100, await client.ReadTagAsync<int>("Counter", cts.Token));
+        (await client.ReadTagAsync<int>("Counter", cts.Token)).ShouldBe(100);
         await client.DisconnectAsync(cts.Token);
         await peerTask;
     }
 
     [Fact]
-    public async Task HalfOpenBlackholeAndTcpReset_AccessorSurfacesStructuredFailures()
+    public async Task Accessor_HalfOpenBlackholeAndTcpReset_SurfacesStructuredFailures()
     {
         var blackhole = HalfOpenBlackholeFaultPlan.SilentAfterFrames(1, direction: FaultDirection.Inbound);
         await using var bhContext = new FaultInjectionConnectionContext(blackhole);
@@ -169,8 +172,8 @@ public sealed class EtherNetIpFaultRegressionTests
         await bhClient.ConnectAsync(cts.Token);
         IPlcTagAccessor bhAccessor = new EtherNetIpPlcTagAccessor(bhClient);
         var timeoutResult = await bhAccessor.TryReadAsync<int>("StalledTag", cts.Token);
-        Assert.False(timeoutResult.IsSuccess);
-        Assert.Equal("EIP_TIMEOUT", timeoutResult.ErrorCode);
+        timeoutResult.IsSuccess.ShouldBeFalse();
+        timeoutResult.ErrorCode.ShouldBe("EIP_TIMEOUT");
 
         var resetPlan = HalfOpenBlackholeFaultPlan.TcpResetAfterBytes(32, FaultDirection.Inbound);
         await using var rstContext = new FaultInjectionConnectionContext(resetPlan);
@@ -190,8 +193,8 @@ public sealed class EtherNetIpFaultRegressionTests
         await rstClient.ConnectAsync(cts.Token);
         IPlcTagAccessor rstAccessor = new EtherNetIpPlcTagAccessor(rstClient);
         var rstResult = await rstAccessor.TryReadAsync<int>("ResetTag", cts.Token);
-        Assert.False(rstResult.IsSuccess);
-        Assert.True(resetPlan.ResetInjected);
+        rstResult.IsSuccess.ShouldBeFalse();
+        resetPlan.ResetInjected.ShouldBeTrue();
     }
 
     private static byte[] BuildTagReply(byte service, byte status, ushort dataType, ReadOnlySpan<byte> data)

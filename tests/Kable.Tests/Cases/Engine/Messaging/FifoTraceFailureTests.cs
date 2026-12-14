@@ -7,9 +7,12 @@ using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Observability;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 using Microsoft.Extensions.Time.Testing;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class FifoTraceFailureTests
 {
     [Theory]
@@ -29,15 +32,15 @@ public sealed class FifoTraceFailureTests
         if (failingTag == "DEVICE_TIMEOUT")
         {
             clock.Advance(TimeSpan.FromMinutes(2));
-            var error = await Assert.ThrowsAsync<DeviceTimeoutException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.Same(observer.Failure, error.Data["TraceException"]);
+            var error = await Should.ThrowAsync<DeviceTimeoutException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+            error.Data["TraceException"].ShouldBeSameAs(observer.Failure);
         }
         else
         {
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => request);
-            Assert.Same(observer.Failure, error);
+            var error = await Should.ThrowAsync<InvalidOperationException>(() => request);
+            error.ShouldBeSameAs(observer.Failure);
         }
-        Assert.False(session.IsConnected);
+        session.IsConnected.ShouldBeFalse();
     }
 
     private sealed class ThrowingObserver(string failingTag) : ICommObserver

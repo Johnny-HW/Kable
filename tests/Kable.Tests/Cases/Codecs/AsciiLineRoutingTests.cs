@@ -1,9 +1,11 @@
-using FluentAssertions;
 using Kable.Codecs;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Codecs;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class AsciiLineRoutingTests
 {
     [Theory]
@@ -18,7 +20,7 @@ public sealed class AsciiLineRoutingTests
     {
         var codec = new AsciiLineCodec();
         bool isAutonomous = codec.IsAutonomousMessage(message);
-        isAutonomous.Should().Be(expectedAutonomous);
+        isAutonomous.ShouldBe(expectedAutonomous);
     }
 
     [Fact]
@@ -28,18 +30,18 @@ public sealed class AsciiLineRoutingTests
         var codec = new AsciiLineCodec(isAutonomousPredicate: msg => msg.StartsWith('$'));
 
         // "!OK" must NOT be classified as autonomous event
-        codec.IsAutonomousMessage("!OK").Should().BeFalse();
-        codec.IsAutonomousMessage("#100").Should().BeFalse();
+        codec.IsAutonomousMessage("!OK").ShouldBeFalse();
+        codec.IsAutonomousMessage("#100").ShouldBeFalse();
 
         // "$" is classified as autonomous event
-        codec.IsAutonomousMessage("$ALARM:DOOR_OPEN").Should().BeTrue();
+        codec.IsAutonomousMessage("$ALARM:DOOR_OPEN").ShouldBeTrue();
     }
 
     [Fact]
     public void AsciiLineCodec_CustomPredicate_NullOrEmpty_ReturnsFalse()
     {
         var codec = new AsciiLineCodec(isAutonomousPredicate: _ => true);
-        codec.IsAutonomousMessage("").Should().BeFalse();
-        codec.IsAutonomousMessage(null!).Should().BeFalse();
+        codec.IsAutonomousMessage("").ShouldBeFalse();
+        codec.IsAutonomousMessage(null!).ShouldBeFalse();
     }
 }

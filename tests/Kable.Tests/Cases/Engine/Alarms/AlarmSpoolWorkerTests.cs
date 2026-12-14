@@ -2,8 +2,11 @@ namespace Kable.Tests.Cases.Engine.Alarms;
 
 using Kable.Engine;
 using Kable.Engine.Alarms;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class AlarmSpoolWorkerTests
 {
     [Fact]
@@ -15,14 +18,14 @@ public sealed class AlarmSpoolWorkerTests
             AlarmOverflowMode = AlarmOverflowMode.SpoolToStorage,
             OnAlarmOverflowAsync = (message, _) => { saved.Add(message); return new ValueTask<bool>(true); }
         }, null, error => throw new InvalidOperationException("Unexpected failure", error));
-        Assert.True(worker.TryEnqueue("one"));
-        Assert.True(worker.TryEnqueue("two"));
+        worker.TryEnqueue("one").ShouldBeTrue();
+        worker.TryEnqueue("two").ShouldBeTrue();
         worker.Complete();
         worker.Start(default);
         await worker.Completion.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Equal(new[] { "one", "two" }, saved);
-        Assert.Equal(2, worker.Summary.StoredCount);
-        Assert.Equal(0, worker.Summary.InDoubtCount);
-        Assert.Equal(0, worker.Summary.UnprocessedCount);
+        saved.ShouldBe(new[] { "one", "two" });
+        worker.Summary.StoredCount.ShouldBe(2);
+        worker.Summary.InDoubtCount.ShouldBe(0);
+        worker.Summary.UnprocessedCount.ShouldBe(0);
     }
 }

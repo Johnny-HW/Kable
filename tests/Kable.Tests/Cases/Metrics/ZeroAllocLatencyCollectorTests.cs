@@ -2,10 +2,12 @@ namespace Kable.Tests.Cases.Metrics;
 
 using System;
 using System.Diagnostics;
-using FluentAssertions;
 using Kable.Core.Metrics;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ZeroAllocLatencyCollectorTests
 {
     [Fact]
@@ -30,8 +32,8 @@ public class ZeroAllocLatencyCollectorTests
         long endAlloc = GC.GetAllocatedBytesForCurrentThread();
 
         // Assert: 0 bytes allocated during recording loop
-        (endAlloc - startAlloc).Should().Be(0);
-        collector.Count.Should().Be(10_000);
+        (endAlloc - startAlloc).ShouldBe(0);
+        collector.Count.ShouldBe(10_000);
     }
 
     [Fact]
@@ -47,10 +49,10 @@ public class ZeroAllocLatencyCollectorTests
 
         var summary = collector.ComputeSummary();
 
-        summary.Count.Should().Be(100);
-        summary.P50Ns.Should().BeGreaterThan(0);
-        summary.P99Ns.Should().BeGreaterThan(summary.P50Ns);
-        summary.CoefficientOfVariation.Should().BeGreaterThan(0);
+        summary.Count.ShouldBe(100);
+        summary.P50Ns.ShouldBeGreaterThan(0);
+        summary.P99Ns.ShouldBeGreaterThan(summary.P50Ns);
+        summary.CoefficientOfVariation.ShouldBeGreaterThan(0);
     }
 
     [Fact]
@@ -58,12 +60,12 @@ public class ZeroAllocLatencyCollectorTests
     {
         var collector = new ZeroAllocLatencyCollector(100);
         collector.RecordTicks(10);
-        collector.Count.Should().Be(1);
+        collector.Count.ShouldBe(1);
 
         collector.Reset();
-        collector.Count.Should().Be(0);
+        collector.Count.ShouldBe(0);
 
         collector.RecordTicks(20);
-        collector.Count.Should().Be(1);
+        collector.Count.ShouldBe(1);
     }
 }

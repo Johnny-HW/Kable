@@ -5,8 +5,11 @@ using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HeartbeatFailureTests
 {
     [Fact]
@@ -34,6 +37,6 @@ public sealed class HeartbeatFailureTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         while (session.IsConnected) await Task.Delay(10, deadline.Token);
-        Assert.False(session.IsConnected);
+        session.IsConnected.ShouldBeFalse();
     }
 }

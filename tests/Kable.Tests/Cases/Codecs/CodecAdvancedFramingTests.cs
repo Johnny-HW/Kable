@@ -5,10 +5,12 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using FluentAssertions;
 using Kable.Codecs;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class CodecAdvancedFramingTests
 {
     private sealed class CustomBufferSegment : ReadOnlySequenceSegment<byte>
@@ -71,13 +73,13 @@ public class CodecAdvancedFramingTests
         var codec = new AsciiLineCodec(delimiter: 0x0A);
         var sequence = CreateMultiSegmentSequence(parts);
 
-        sequence.IsSingleSegment.Should().BeFalse();
+        sequence.IsSingleSegment.ShouldBeFalse();
 
         bool success = codec.TryDecode(ref sequence, out var message);
 
-        success.Should().BeTrue();
-        message.Should().Be(expected);
-        sequence.Length.Should().Be(0);
+        success.ShouldBeTrue();
+        message.ShouldBe(expected);
+        sequence.Length.ShouldBe(0);
     }
 
     [Theory]
@@ -106,9 +108,9 @@ public class CodecAdvancedFramingTests
         var sequence = new ReadOnlySequence<byte>(first, 0, current, current.Memory.Length);
         bool success = codec.TryDecode(ref sequence, out var message);
 
-        success.Should().BeTrue();
-        message.Should().Be(expected);
-        sequence.Length.Should().Be(0);
+        success.ShouldBeTrue();
+        message.ShouldBe(expected);
+        sequence.Length.ShouldBe(0);
     }
 
     public static IEnumerable<object[]> MultiFrameDelimiterCases()
@@ -127,11 +129,11 @@ public class CodecAdvancedFramingTests
 
         foreach (string expected in expectedMessages)
         {
-            codec.TryDecode(ref sequence, out var actual).Should().BeTrue();
-            actual.Should().Be(expected);
+            codec.TryDecode(ref sequence, out var actual).ShouldBeTrue();
+            actual.ShouldBe(expected);
         }
 
-        sequence.Length.Should().Be(0);
+        sequence.Length.ShouldBe(0);
     }
 
     [Theory]
@@ -142,7 +144,7 @@ public class CodecAdvancedFramingTests
     public void TC_COD_05_CustomAlarmPrefix_CorrectlyIdentified(string message, bool expectedAutonomous)
     {
         var codec = new AsciiLineCodec();
-        codec.IsAutonomousMessage(message).Should().Be(expectedAutonomous);
+        codec.IsAutonomousMessage(message).ShouldBe(expectedAutonomous);
     }
 
     [Fact]
@@ -152,11 +154,11 @@ public class CodecAdvancedFramingTests
         string chunk = new string('A', 512);
         var sequence = CreateMultiSegmentSequence(chunk, chunk, "OVERFLOW");
 
-        sequence.Length.Should().BeGreaterThan(1024);
+        sequence.Length.ShouldBeGreaterThan(1024);
 
         Action act = () => codec.TryDecode(ref sequence, out _);
-        act.Should().Throw<Kable.Exceptions.ProtocolViolationException>()
-           .WithMessage("*Frame size limit exceeded*");
+        var ex = Should.Throw<Kable.Exceptions.ProtocolViolationException>(act);
+        ex.Message.ShouldContain("Frame size limit exceeded");
     }
 
     private sealed class BinaryLengthPrefixedCodec : IProtocolCodec<byte[]>
@@ -209,19 +211,19 @@ public class CodecAdvancedFramingTests
 
         // Header only (4 bytes)
         var seqHeaderOnly = new ReadOnlySequence<byte>(fullPacket.AsMemory(0, 4));
-        codec.TryDecode(ref seqHeaderOnly, out var msg1).Should().BeFalse();
-        seqHeaderOnly.Length.Should().Be(4);
+        codec.TryDecode(ref seqHeaderOnly, out var msg1).ShouldBeFalse();
+        seqHeaderOnly.Length.ShouldBe(4);
 
         // Partial body (4 + 5 bytes)
         var seqPartial = new ReadOnlySequence<byte>(fullPacket.AsMemory(0, 9));
-        codec.TryDecode(ref seqPartial, out var msg2).Should().BeFalse();
-        seqPartial.Length.Should().Be(9);
+        codec.TryDecode(ref seqPartial, out var msg2).ShouldBeFalse();
+        seqPartial.Length.ShouldBe(9);
 
         // Complete packet
         var seqComplete = new ReadOnlySequence<byte>(fullPacket);
-        codec.TryDecode(ref seqComplete, out var msg3).Should().BeTrue();
-        Encoding.UTF8.GetString(msg3).Should().Be("BINARY_PAYLOAD_1234");
-        seqComplete.Length.Should().Be(0);
+        codec.TryDecode(ref seqComplete, out var msg3).ShouldBeTrue();
+        Encoding.UTF8.GetString(msg3).ShouldBe("BINARY_PAYLOAD_1234");
+        seqComplete.Length.ShouldBe(0);
     }
 }
 

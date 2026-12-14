@@ -6,14 +6,16 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class SessionTimeoutAndRaceConditionTests
 {
     private sealed class CidAsciiCodec : IProtocolCodec<string>
@@ -78,14 +80,15 @@ public class SessionTimeoutAndRaceConditionTests
             // 1. Send CID request with tight timeout
             var timeoutTask = session.RequestAsync<string>(timedOutReq, TimeSpan.FromMilliseconds(50));
             Func<Task> act = async () => await timeoutTask;
-            await act.Should().ThrowAsync<DeviceTimeoutException>();
+            await Should.ThrowAsync<DeviceTimeoutException>(act);
 
             // Session remains running in CID full-duplex mode
-            session.IsConnected.Should().BeTrue();
+            session.IsConnected.ShouldBeTrue();
 
             // 2. Late response for the timed-out CID arrives after timeout
             await server.Output.WriteAsync(Encoding.ASCII.GetBytes(lateResp + "\n"));
-            await Task.Delay(30);
+            await server.Output.FlushAsync();
+            await Task.Yield();
 
             // 3. Send a new request with distinct CID and answer it
             var echoTask = Task.Run(async () =>
@@ -101,7 +104,7 @@ public class SessionTimeoutAndRaceConditionTests
             var result = await session.RequestAsync<string>(followUpReq, TimeSpan.FromSeconds(2));
             await echoTask;
 
-            result.Should().Be(followUpResp);
+            result.ShouldBe(followUpResp);
         }
         finally
         {

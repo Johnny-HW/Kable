@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.Hsms.HsmsGs;
 using Kable.Hsms.Protocol;
@@ -12,14 +13,16 @@ using Kable.Hsms.Secs2;
 using Kable.Hsms.Tests.Secs1;
 using Kable.Testing.Faults;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HsmsGsLifecycleTests
 {
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SeparateReq_CascadesTeardownAcrossAllLogicalSessionsAndFailsInFlightRequests(bool initiatorIsActive)
+    public async Task SeparateReq_ActiveOrPassive_CascadesTeardownAndFailsInFlightRequests(bool initiatorIsActive)
     {
         var (activeConn, passiveConn) = PairedPipeConnectionContext.CreatePair();
         await using var _ac = activeConn;
@@ -76,19 +79,19 @@ public sealed class HsmsGsLifecycleTests
 
         foreach (var task in inFlight)
         {
-            await Assert.ThrowsAsync<DeviceDisconnectedException>(() => task.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Should.ThrowAsync<DeviceDisconnectedException>(() => task.WaitAsync(TimeSpan.FromSeconds(5)));
         }
 
-        Assert.All(activeHandles, h => Assert.False(h.IsSelected));
-        Assert.All(passiveHandles, h => Assert.False(h.IsSelected));
-        Assert.False(active.HasSelectedSession);
-        Assert.False(passive.HasSelectedSession);
-        Assert.Equal(3, activeStateEvents.Count(e => !e.Selected));
-        Assert.Equal(3, passiveStateEvents.Count(e => !e.Selected));
+        activeHandles.ShouldAllBe(h => !h.IsSelected);
+        passiveHandles.ShouldAllBe(h => !h.IsSelected);
+        active.HasSelectedSession.ShouldBeFalse();
+        passive.HasSelectedSession.ShouldBeFalse();
+        activeStateEvents.Count(e => !e.Selected).ShouldBe(3);
+        passiveStateEvents.Count(e => !e.Selected).ShouldBe(3);
     }
 
     [Fact]
-    public async Task LinktestAndT7NotSelectedTimeout_BehavePerSemiE372()
+    public async Task LinktestAndT7NotSelectedTimeout_SemiE372_BehavesPerSpec()
     {
         var clock = new FakeTimeProvider();
         await using var context = new FaultInjectionConnectionContext();
@@ -109,34 +112,35 @@ public sealed class HsmsGsLifecycleTests
         // Linktest works even before any logical session is selected
         var linktestTask = mux.LinktestAsync();
         var ltReq = await ReadFrameAsync(context.PeerInput);
-        Assert.Equal(HsmsSType.LinktestReq, ltReq.Header.SType);
+        ltReq.Header.SType.ShouldBe(HsmsSType.LinktestReq);
         await WriteFrameAsync(context, HsmsMessage.CreateLinktestResponse(ltReq.Header.SystemBytes, ltReq.Header.SessionId));
         await linktestTask;
 
         // Advance 9s -> still running
         clock.Advance(TimeSpan.FromSeconds(9));
         await Task.Delay(30);
-        Assert.True(mux.IsRunning);
+        mux.IsRunning.ShouldBeTrue();
 
         // Select session 1 -> cancels T7
         await WriteFrameAsync(context, HsmsMessage.CreateSelectRequest(0xAA01, 1));
         var selRsp = await ReadFrameAsync(context.PeerInput);
-        Assert.Equal(HsmsSType.SelectRsp, selRsp.Header.SType);
-        Assert.True(s1.IsSelected);
+        selRsp.Header.SType.ShouldBe(HsmsSType.SelectRsp);
+        s1.IsSelected.ShouldBeTrue();
 
         clock.Advance(TimeSpan.FromSeconds(20));
         await Task.Delay(30);
-        Assert.True(mux.IsRunning);
+        mux.IsRunning.ShouldBeTrue();
 
         // Deselect session 1 -> restarts T7 -> advancing T7 aborts multiplexer
         await WriteFrameAsync(context, HsmsMessage.CreateDeselectRequest(0xAA02, 1));
         var deselRsp = await ReadFrameAsync(context.PeerInput);
-        Assert.Equal(HsmsSType.DeselectRsp, deselRsp.Header.SType);
-        Assert.False(s1.IsSelected);
+        deselRsp.Header.SType.ShouldBe(HsmsSType.DeselectRsp);
+        s1.IsSelected.ShouldBeFalse();
 
+        await Task.Delay(30);
         clock.Advance(TimeSpan.FromSeconds(10));
         await WaitUntilAsync(() => errors.Any(e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7));
-        Assert.Contains(errors, e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7);
+        errors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.NotSelectedTimeoutT7);
     }
 
     [Fact]
@@ -159,7 +163,7 @@ public sealed class HsmsGsLifecycleTests
         var s1 = mux.GetOrAddSession(1);
         await WriteFrameAsync(context, HsmsMessage.CreateSelectRequest(0xBB01, 1));
         _ = await ReadFrameAsync(context.PeerInput);
-        Assert.True(s1.IsSelected);
+        s1.IsSelected.ShouldBeTrue();
 
         // Send only 6 bytes of a full HSMS frame, then stall past T8
         var writer = new System.Buffers.ArrayBufferWriter<byte>();
@@ -170,9 +174,9 @@ public sealed class HsmsGsLifecycleTests
         clock.Advance(TimeSpan.FromSeconds(5));
 
         await WaitUntilAsync(() => errors.Any(e => e.Kind == HsmsProtocolErrorKind.IntercharacterTimeoutT8));
-        Assert.Contains(errors, e => e.Kind == HsmsProtocolErrorKind.IntercharacterTimeoutT8);
+        errors.ShouldContain(e => e.Kind == HsmsProtocolErrorKind.IntercharacterTimeoutT8);
         await WaitUntilAsync(() => !s1.IsSelected);
-        Assert.False(s1.IsSelected);
+        s1.IsSelected.ShouldBeFalse();
     }
 
     private static ValueTask WriteFrameAsync(FaultInjectionConnectionContext ctx, HsmsMessage msg)

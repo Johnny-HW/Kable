@@ -1,18 +1,17 @@
 namespace Kable.Tests.Cases;
 
 using System;
-using System.Buffers;
-using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
-using Kable.Exceptions;
 using Kable.Tests.Fixtures;
-using Kable.Tests.Fixtures.Codecs;
+using Shouldly;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionStreamResilienceTests
 {
     [Fact]
@@ -33,7 +32,7 @@ public sealed class SessionStreamResilienceTests
         await factory.Context.WriteAsciiLineAsync("STATUS_NORMAL_OK", 0x0A);
 
         var response = await reqTask;
-        response.Should().Be("STATUS_NORMAL_OK");
+        response.ShouldBe("STATUS_NORMAL_OK");
     }
 
     [Fact]
@@ -60,25 +59,25 @@ public sealed class SessionStreamResilienceTests
         await factory.Context.WriteAsciiLineAsync("$START", 0x0A);
         await factory.Context.WriteAsciiLineAsync("$ABORT_CONSUMER", 0x0A);
 
-        Func<Task> actConsumer = async () => await consumerTask;
-        await actConsumer.Should().ThrowAsync<OperationCanceledException>();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await consumerTask);
 
         // Verify session read loop is still alive and handling requests
         var reqTask = session.RequestAsync<string>("ECHO_AFTER_ABORT", TimeSpan.FromSeconds(3));
         await factory.Context.WriteAsciiLineAsync("ECHO_OK", 0x0A);
         var res = await reqTask;
-        res.Should().Be("ECHO_OK");
+        res.ShouldBe("ECHO_OK");
     }
 
     [Fact]
     public void TC_SES_108_Session_ObserverQueueOverflow_DropsOldestAndPreservesLatestPacket()
     {
+        var clock = TestClock.Create();
         var observer = new Kable.Observability.CommObserver(bufferCapacity: 3);
 
         for (int i = 0; i < 10; i++)
         {
             observer.OnPacketTrace(new Kable.Observability.PacketTraceRecord(
-                DateTime.UtcNow,
+                clock.GetUtcNow().UtcDateTime,
                 Kable.Observability.PacketDirection.Rx,
                 Kable.Observability.TrafficKind.PeriodicTelemetry,
                 "STREAM",
@@ -93,7 +92,7 @@ public sealed class SessionStreamResilienceTests
             if (rec.ParsedText != null) list.Add(rec.ParsedText);
         }
 
-        list.Count.Should().Be(3);
-        list.Should().ContainInOrder("ITEM_7", "ITEM_8", "ITEM_9");
+        list.Count.ShouldBe(3);
+        list.ShouldBe(new[] { "ITEM_7", "ITEM_8", "ITEM_9" });
     }
 }

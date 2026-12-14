@@ -4,7 +4,6 @@ using System;
 using System.Net;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -12,9 +11,12 @@ using Kable.Extensions;
 using Kable.Observability;
 using Kable.Transports;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class TcpListenerAndDiTests
 {
     [Fact]
@@ -48,7 +50,7 @@ public class TcpListenerAndDiTests
             await session.StartAsync(cts.Token);
 
             var response = await session.RequestAsync<string>("HELLO_LISTENER", TimeSpan.FromSeconds(3), cts.Token);
-            response.Should().Be("SERVER_ACK:HELLO_LISTENER");
+            response.ShouldBe("SERVER_ACK:HELLO_LISTENER");
         }
         finally
         {
@@ -79,7 +81,7 @@ public class TcpListenerAndDiTests
             newListener.Stop();
         };
 
-        rebindAction.Should().NotThrow<System.Net.Sockets.SocketException>();
+        Should.NotThrow(rebindAction);
     }
 
     [Fact]
@@ -96,10 +98,10 @@ public class TcpListenerAndDiTests
         await using var provider = services.BuildServiceProvider();
 
         var observer = provider.GetService<ICommObserver>();
-        observer.Should().NotBeNull();
+        observer.ShouldNotBeNull();
 
         var session = provider.GetService<IDeviceSession<string>>();
-        session.Should().NotBeNull();
+        session.ShouldNotBeNull();
     }
 
     [Fact]
@@ -108,12 +110,12 @@ public class TcpListenerAndDiTests
         var builder = new KableClientBuilder<string>();
 
         Action actNoFactory = () => builder.Build();
-        actNoFactory.Should().Throw<InvalidOperationException>()
-                    .WithMessage("*ConnectionFactory must be configured*");
+        var exNoFactory = Should.Throw<InvalidOperationException>(actNoFactory);
+        exNoFactory.Message.ShouldContain("ConnectionFactory must be configured");
 
         Action actNoCodec = () => builder.UseTcp("127.0.0.1", 9000).Build();
-        actNoCodec.Should().Throw<InvalidOperationException>()
-                  .WithMessage("*ProtocolCodec must be configured*");
+        var exNoCodec = Should.Throw<InvalidOperationException>(actNoCodec);
+        exNoCodec.Message.ShouldContain("ProtocolCodec must be configured");
     }
 
     [Fact]
@@ -132,6 +134,6 @@ public class TcpListenerAndDiTests
         var session1 = provider.GetRequiredService<IDeviceSession<string>>();
         var session2 = provider.GetRequiredService<IDeviceSession<string>>();
 
-        session1.Should().BeSameAs(session2, "Default AddKableSession should register session as Singleton");
+        session1.ShouldBeSameAs(session2, "Default AddKableSession should register session as Singleton");
     }
 }

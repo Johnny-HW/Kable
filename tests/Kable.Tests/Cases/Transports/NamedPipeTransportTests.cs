@@ -4,12 +4,14 @@ using System;
 using System.IO.Pipes;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Extensions;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class NamedPipeTransportTests
 {
     [Fact]
@@ -50,8 +52,8 @@ public class NamedPipeTransportTests
 
             var response = await session.RequestAsync<string>("HELLO_IPC", TimeSpan.FromSeconds(3), cts.Token);
 
-            response.Should().Be("PIPE_ACK:HELLO_IPC");
-            session.IsConnected.Should().BeTrue();
+            response.ShouldBe("PIPE_ACK:HELLO_IPC");
+            session.IsConnected.ShouldBeTrue();
         }
         finally
         {

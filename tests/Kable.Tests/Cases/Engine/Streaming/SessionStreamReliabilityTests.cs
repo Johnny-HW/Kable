@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -13,9 +13,11 @@ using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using Kable.Tests.Fixtures.Engine;
+using Shouldly;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionStreamReliabilityTests
 {
     [Fact]
@@ -59,12 +61,12 @@ public sealed class SessionStreamReliabilityTests
         for (int i = 1; i <= 20; i++)
         {
             await factory.Context.WriteAsciiLineAsync($"$TELEM_DATA_{i:D3}", 0x0A);
-            await Task.Delay(5);
+            await Task.Yield();
         }
 
         // 20건 정상 소비 완료 대기
         await consumerTask;
-        receivedItems.Count.Should().Be(20);
+        receivedItems.Count.ShouldBe(20);
 
         // 구독 취소 시 남은 대기자가 깔끔하게 해제되는지 확인
         cts.Cancel();
@@ -86,7 +88,7 @@ public sealed class SessionStreamReliabilityTests
 
             await foreach (var item in session.GetStreamAsync())
             {
-                item.Should().Be($"$DATA_{i}");
+                item.ShouldBe($"$DATA_{i}");
                 break; // 조기 break
             }
 
@@ -97,10 +99,10 @@ public sealed class SessionStreamReliabilityTests
         await factory.Context.WriteAsciiLineAsync("$FINAL_STREAM_DATA", 0x0A);
         await foreach (var item in session.GetStreamAsync())
         {
-            item.Should().Be("$FINAL_STREAM_DATA");
+            item.ShouldBe("$FINAL_STREAM_DATA");
             break;
         }
 
-        session.IsConnected.Should().BeTrue();
+        session.IsConnected.ShouldBeTrue();
     }
 }

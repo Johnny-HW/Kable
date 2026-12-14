@@ -2,16 +2,18 @@ namespace Kable.Generators.Tests.Binary;
 
 using System;
 using System.Linq;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Microsoft.CodeAnalysis;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class BinaryPacketVisibilityTests
 {
     [Theory]
     [InlineData("BinaryConsumerTests", false)]
     [InlineData("ExternalBinaryConsumer", true)]
-    public void ReferencedLib_HandlesInternalsVisibleToAndExternalConsumersWithoutCS0436(
+    public void ReferencedLib_InternalsVisibleToAndExternal_AvoidsCS0436(
         string consumerAssemblyName,
         bool expectLocalAttributeEmission)
     {
@@ -46,7 +48,7 @@ namespace ConsumerPackets
 """;
 
         var (libBytes, libDiags) = BinaryPacketGeneratorTestHost.EmitAssemblyBytes("BinaryLib", [libSource]);
-        libDiags.Where(d => d.Severity >= DiagnosticSeverity.Warning).Should().BeEmpty();
+        libDiags.Where(d => d.Severity >= DiagnosticSeverity.Warning).ShouldBeEmpty();
 
         var libRef = MetadataReference.CreateFromImage(libBytes);
         var (asm, genDiags, emitDiags, runResult) = BinaryPacketGeneratorTestHost.Compile(
@@ -55,15 +57,15 @@ namespace ConsumerPackets
             assemblyName: consumerAssemblyName,
             libRef);
 
-        genDiags.Should().BeEmpty();
-        emitDiags.Where(d => d.Id == "CS0436" || d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        genDiags.ShouldBeEmpty();
+        emitDiags.Where(d => d.Id == "CS0436" || d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
         bool emittedAttr = runResult.GeneratedTrees.Any(
             t => t.FilePath.EndsWith("BinaryPacketAttributes.g.cs", StringComparison.Ordinal));
-        emittedAttr.Should().Be(expectLocalAttributeEmission);
-        runResult.GeneratedTrees.Should().Contain(
+        emittedAttr.ShouldBe(expectLocalAttributeEmission);
+        runResult.GeneratedTrees.ShouldContain(
             t => t.FilePath.EndsWith("ConsumerHeader.BinaryPacket.g.cs", StringComparison.Ordinal));
-        asm.Should().NotBeNull();
+        asm.ShouldNotBeNull();
     }
 
     [Fact]
@@ -91,9 +93,9 @@ namespace MultiConsumer { using Kable.Generators; [BinaryPacket] public partial 
             MetadataReference.CreateFromImage(libABytes),
             MetadataReference.CreateFromImage(libBBytes));
 
-        genDiags.Should().BeEmpty();
-        emitDiags.Where(d => d.Id == "CS0436" || d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        genDiags.ShouldBeEmpty();
+        emitDiags.Where(d => d.Id == "CS0436" || d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         runResult.GeneratedTrees.Any(
-            t => t.FilePath.EndsWith("BinaryPacketAttributes.g.cs", StringComparison.Ordinal)).Should().BeFalse();
+            t => t.FilePath.EndsWith("BinaryPacketAttributes.g.cs", StringComparison.Ordinal)).ShouldBeFalse();
     }
 }

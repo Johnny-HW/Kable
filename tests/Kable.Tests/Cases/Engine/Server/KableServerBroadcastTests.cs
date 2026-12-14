@@ -7,13 +7,15 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableServerBroadcastTests
 {
     private sealed class LineCodec : IProtocolCodec<string>
@@ -51,9 +53,9 @@ public sealed class KableServerBroadcastTests
 
         var result = await server.BroadcastAsync("BROADCAST_EMPTY");
 
-        result.TotalSessions.Should().Be(0);
-        result.EnqueuedCount.Should().Be(0);
-        result.FailedConnectionIds.Should().BeEmpty();
+        result.TotalSessions.ShouldBe(0);
+        result.EnqueuedCount.ShouldBe(0);
+        result.FailedConnectionIds.ShouldBeEmpty();
     }
 
     [Fact]
@@ -82,23 +84,23 @@ public sealed class KableServerBroadcastTests
         listener.EnqueueConnection(s3);
 
         await tcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        server.ActiveSessionCount.Should().Be(3);
+        server.ActiveSessionCount.ShouldBe(3);
 
         var result = await server.BroadcastAsync("NOTIFY_ALL");
 
-        result.TotalSessions.Should().Be(3);
-        result.EnqueuedCount.Should().Be(3);
-        result.FailedConnectionIds.Should().BeEmpty();
+        result.TotalSessions.ShouldBe(3);
+        result.EnqueuedCount.ShouldBe(3);
+        result.FailedConnectionIds.ShouldBeEmpty();
 
         // Verify each client received the message
         var read1 = await c1.Input.ReadAsync();
-        Encoding.UTF8.GetString(read1.Buffer.ToArray()).Should().Be("NOTIFY_ALL\n");
+        Encoding.UTF8.GetString(read1.Buffer.ToArray()).ShouldBe("NOTIFY_ALL\n");
 
         var read2 = await c2.Input.ReadAsync();
-        Encoding.UTF8.GetString(read2.Buffer.ToArray()).Should().Be("NOTIFY_ALL\n");
+        Encoding.UTF8.GetString(read2.Buffer.ToArray()).ShouldBe("NOTIFY_ALL\n");
 
         var read3 = await c3.Input.ReadAsync();
-        Encoding.UTF8.GetString(read3.Buffer.ToArray()).Should().Be("NOTIFY_ALL\n");
+        Encoding.UTF8.GetString(read3.Buffer.ToArray()).ShouldBe("NOTIFY_ALL\n");
     }
 
     [Fact]
@@ -139,15 +141,15 @@ public sealed class KableServerBroadcastTests
             await slowSession.SendAsync("FILL_2");
             using var fillTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
             Func<Task> fill = async () => await slowSession.SendAsync("FILL_3", fillTimeout.Token);
-            await fill.Should().ThrowAsync<OperationCanceledException>();
+            await Should.ThrowAsync<OperationCanceledException>(fill);
         }
 
-        // Broadcast with a short timeout to verify slow client is isolated
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        // Broadcast with a generous outer timeout to verify slow client is isolated by DefaultBroadcastTimeout
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var result = await server.BroadcastAsync("TEST_SLOW", cts.Token);
 
-        result.TotalSessions.Should().Be(2);
-        result.EnqueuedCount.Should().Be(1);
-        result.FailedConnectionIds.Should().Equal(sSlow.ConnectionId);
+        result.TotalSessions.ShouldBe(2);
+        result.EnqueuedCount.ShouldBe(1);
+        result.FailedConnectionIds.ShouldBe(new[] { sSlow.ConnectionId });
     }
 }

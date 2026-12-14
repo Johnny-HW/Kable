@@ -1,97 +1,80 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Common.Testing.IO;
+using Common.Testing.Traits;
 using Kable.ProtocolPack.Loading;
 using Kable.ProtocolPack.Models;
+using Shouldly;
 using Xunit;
 
 namespace Kable.ProtocolPack.Tests.Loading;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ProtocolPackHardeningTests
 {
     [Theory]
     [InlineData("../outside.kable.yaml")]
     [InlineData(@"..\..\outside.kable.yaml")]
-    public void Save_RejectsPathTraversalInSourcePath(string traversal)
+    public void Save_PathTraversalInSourcePath_ThrowsProtocolPackException(string traversal)
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "kable-pp-sec-" + Guid.NewGuid().ToString("N"));
-        try
+        using var scope = new TempDirectoryScope("kable-pp-sec");
+        var packDir = scope.CreateDirectory("pack");
+        var doc = new ProtocolPackDocument
         {
-            var doc = new ProtocolPackDocument
+            ProtocolPackVersion = 1,
+            Name = "TestPack",
+            Codec = "AsciiLine",
+            Commands = new List<CommandSpec>
             {
-                ProtocolPackVersion = 1,
-                Name = "TestPack",
-                Codec = "AsciiLine",
-                Commands = new List<CommandSpec>
-                {
-                    new CommandSpec { Name = "Ping", Match = "PING", SourcePath = traversal }
-                }
-            };
+                new CommandSpec { Name = "Ping", Match = "PING", SourcePath = traversal }
+            }
+        };
 
-            Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Save(tempDir, doc));
-            Assert.False(File.Exists(Path.GetFullPath(Path.Combine(tempDir, traversal))));
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
-        }
+        Should.Throw<ProtocolPackException>(() => ProtocolPackLoader.Save(packDir, doc));
+        File.Exists(Path.GetFullPath(Path.Combine(packDir, traversal))).ShouldBeFalse();
     }
 
     [Fact]
-    public void Save_RejectsRootedSourcePath()
+    public void Save_RootedSourcePath_ThrowsProtocolPackException()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "kable-pp-root-" + Guid.NewGuid().ToString("N"));
-        var rootedTarget = Path.Combine(Path.GetTempPath(), "kable-evil-" + Guid.NewGuid().ToString("N") + ".yaml");
-        try
+        using var scope = new TempDirectoryScope("kable-pp-root");
+        var packDir = scope.CreateDirectory("pack");
+        var rootedTarget = scope.GetPath("kable-evil.yaml");
+        var doc = new ProtocolPackDocument
         {
-            var doc = new ProtocolPackDocument
+            ProtocolPackVersion = 1,
+            Name = "TestPack",
+            Codec = "AsciiLine",
+            Commands = new List<CommandSpec>
             {
-                ProtocolPackVersion = 1,
-                Name = "TestPack",
-                Codec = "AsciiLine",
-                Commands = new List<CommandSpec>
-                {
-                    new CommandSpec { Name = "Ping", Match = "PING", SourcePath = rootedTarget }
-                }
-            };
+                new CommandSpec { Name = "Ping", Match = "PING", SourcePath = rootedTarget }
+            }
+        };
 
-            Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Save(tempDir, doc));
-            Assert.False(File.Exists(rootedTarget));
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
-            if (File.Exists(rootedTarget)) File.Delete(rootedTarget);
-        }
+        Should.Throw<ProtocolPackException>(() => ProtocolPackLoader.Save(packDir, doc));
+        File.Exists(rootedTarget).ShouldBeFalse();
     }
 
     [Fact]
-    public void Load_HandlesHex64BitAndFloatMapValuesWithoutOverflow()
+    public void Load_Hex64BitAndFloatMapValues_PreservesTypesWithoutOverflow()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "kable-pp-vals-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(tempDir, "maps"));
-            File.WriteAllText(Path.Combine(tempDir, "protocol.kable.yaml"),
-                "protocolPackVersion: 1\nname: ValPack\ncodec: ModbusTcp\n");
-            File.WriteAllText(Path.Combine(tempDir, "maps", "m.kable.yaml"),
-                "name: Mixed\ntable: holding\naddr: 10\nvalues:\n  - \"0x1A\"\n  - 5000000000\n  - 3.5\n  - true\n");
+        using var scope = new TempDirectoryScope("kable-pp-vals");
+        scope.CreateFile("protocol.kable.yaml",
+            "protocolPackVersion: 1\nname: ValPack\ncodec: ModbusTcp\n");
+        scope.CreateFile(Path.Combine("maps", "m.kable.yaml"),
+            "name: Mixed\ntable: holding\naddr: 10\nvalues:\n  - \"0x1A\"\n  - 5000000000\n  - 3.5\n  - true\n");
 
-            var pack = ProtocolPackLoader.Load(tempDir);
-            var vals = pack.Maps[0].Values;
-            Assert.Equal(26, vals[0]);
-            Assert.Equal(5000000000L, vals[1]);
-            Assert.Equal(3.5d, vals[2]);
-            Assert.Equal(true, vals[3]);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
-        }
+        var pack = ProtocolPackLoader.Load(scope.DirectoryPath);
+        var vals = pack.Maps[0].Values;
+        vals[0].ShouldBe(26);
+        vals[1].ShouldBe(5000000000L);
+        vals[2].ShouldBe(3.5d);
+        vals[3].ShouldBe(true);
     }
 
     [Fact]
-    public void Validate_ChecksUnderscorePlaceholdersDuplicateNamesBoundsAndCodeInjection()
+    public void Validate_InvalidSpecFields_ReportsAllErrors()
     {
         var doc = new ProtocolPackDocument
         {
@@ -126,27 +109,27 @@ public sealed class ProtocolPackHardeningTests
         };
 
         var errors = ProtocolPackValidator.Validate(doc);
-        Assert.Contains(errors, e => e.Contains("batch_id", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("Duplicate command name", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("Endpoint port", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("csharp.typeKind", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("csharp.namespace", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("unsupported type 'dynamic'", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("MELSEC map", StringComparison.Ordinal) && e.Contains("scalar 'value'", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("out-of-range addr", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("points must be positive", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Contains("invalid range.start/count", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("batch_id", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("Duplicate command name", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("Endpoint port", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("csharp.typeKind", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("csharp.namespace", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("unsupported type 'dynamic'", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("MELSEC map", StringComparison.Ordinal) && e.Contains("scalar 'value'", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("out-of-range addr", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("points must be positive", StringComparison.Ordinal));
+        errors.ShouldContain(e => e.Contains("invalid range.start/count", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void DeserializeMapDocuments_SinglePassTracksScalarValueAcrossMultiDocs()
+    public void DeserializeMapDocuments_MultiDocumentYaml_TracksScalarValuePerDocument()
     {
         var yaml = "name: First\ntable: holding\naddr: 1\nvalues:\n  - 10\n---\n---\nname: Second\ntable: holding\naddr: 2\nvalue: 99\n";
         var maps = ProtocolPackYaml.DeserializeMapDocuments(yaml);
 
-        Assert.Equal(2, maps.Count);
-        Assert.False(maps[0].HasScalarValue);
-        Assert.True(maps[1].HasScalarValue);
-        Assert.NotNull(maps[1].Value);
+        maps.Count.ShouldBe(2);
+        maps[0].HasScalarValue.ShouldBeFalse();
+        maps[1].HasScalarValue.ShouldBeTrue();
+        maps[1].Value.ShouldNotBeNull();
     }
 }

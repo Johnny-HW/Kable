@@ -1,14 +1,17 @@
 namespace Kable.SharedMemory.Tests.Transports;
 
 using System.Diagnostics;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class CrossProcessTransportTests
 {
     [Theory]
     [InlineData(1)]
     [InlineData(1048576)]
-    public async Task IndependentProcess_EchoesAllBytesThroughNamedMappingAndEvents(int length)
+    public async Task IndependentProcess_EchoesAllBytes_ThroughNamedMappingAndEvents(int length)
     {
         string name = "process_echo_" + Guid.NewGuid().ToString("N");
         await using var server = SharedMemoryTransport.CreateServerEndpoint(name, 1024);
@@ -16,22 +19,22 @@ public class CrossProcessTransportTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         try
         {
-            Assert.Equal("READY", await peer.StandardOutput.ReadLineAsync(timeout.Token));
+            (await peer.StandardOutput.ReadLineAsync(timeout.Token)).ShouldBe("READY");
             byte[] payload = TransportTestSupport.Pattern(length);
             Task<byte[]> receive = TransportTestSupport.ReceiveAsync(server.Input, length, timeout.Token);
             await TransportTestSupport.SendAsync(server.Output, payload, 4097, timeout.Token);
-            Assert.Equal(payload, await receive);
+            (await receive).ShouldBe(payload);
             await peer.StandardInput.WriteLineAsync("STOP");
             await peer.WaitForExitAsync(timeout.Token);
-            Assert.Equal(0, peer.ExitCode);
-            Assert.Contains("DONE", await peer.StandardOutput.ReadToEndAsync(timeout.Token));
-            Assert.Equal(string.Empty, await peer.StandardError.ReadToEndAsync(timeout.Token));
+            peer.ExitCode.ShouldBe(0);
+            (await peer.StandardOutput.ReadToEndAsync(timeout.Token)).ShouldContain("DONE");
+            (await peer.StandardError.ReadToEndAsync(timeout.Token)).ShouldBe(string.Empty);
         }
         finally { if (!peer.HasExited) peer.Kill(entireProcessTree: true); }
     }
 
     [Fact]
-    public async Task IndependentProcess_ObservesCooperativePeerClosureWithoutPolling()
+    public async Task IndependentProcess_PeerClosure_IsObservedWithoutPolling()
     {
         string name = "process_close_" + Guid.NewGuid().ToString("N");
         await using var server = SharedMemoryTransport.CreateServerEndpoint(name, 256);
@@ -39,12 +42,12 @@ public class CrossProcessTransportTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         try
         {
-            Assert.Equal("READY", await peer.StandardOutput.ReadLineAsync(timeout.Token));
+            (await peer.StandardOutput.ReadLineAsync(timeout.Token)).ShouldBe("READY");
             await server.DisposeAsync();
             await peer.WaitForExitAsync(timeout.Token);
-            Assert.Equal(0, peer.ExitCode);
-            Assert.Contains("CLOSED", await peer.StandardOutput.ReadToEndAsync(timeout.Token));
-            Assert.Equal(string.Empty, await peer.StandardError.ReadToEndAsync(timeout.Token));
+            peer.ExitCode.ShouldBe(0);
+            (await peer.StandardOutput.ReadToEndAsync(timeout.Token)).ShouldContain("CLOSED");
+            (await peer.StandardError.ReadToEndAsync(timeout.Token)).ShouldBe(string.Empty);
         }
         finally { if (!peer.HasExited) peer.Kill(entireProcessTree: true); }
     }

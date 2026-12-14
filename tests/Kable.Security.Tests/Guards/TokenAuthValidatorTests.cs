@@ -1,9 +1,12 @@
 namespace Kable.Security.Tests.Guards;
 
+using Common.Testing.Traits;
 using Kable.Core.Security;
 using Kable.Security.Guards;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class TokenAuthValidatorTests
 {
     [Fact]
@@ -14,9 +17,9 @@ public sealed class TokenAuthValidatorTests
             RequireTokenAuthentication = false
         });
 
-        Assert.True(validator.ValidateToken(null));
-        Assert.True(validator.ValidateToken("any-random-token"));
-        Assert.True(validator.ValidateHeader(null));
+        validator.ValidateToken(null).ShouldBeTrue();
+        validator.ValidateToken("any-random-token").ShouldBeTrue();
+        validator.ValidateHeader(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -28,11 +31,11 @@ public sealed class TokenAuthValidatorTests
             ValidTokens = { "secret-token-123", "secret-token-456" }
         });
 
-        Assert.True(validator.ValidateToken("secret-token-123"));
-        Assert.True(validator.ValidateToken("secret-token-456"));
-        Assert.False(validator.ValidateToken("wrong-token"));
-        Assert.False(validator.ValidateToken(null));
-        Assert.False(validator.ValidateToken(""));
+        validator.ValidateToken("secret-token-123").ShouldBeTrue();
+        validator.ValidateToken("secret-token-456").ShouldBeTrue();
+        validator.ValidateToken("wrong-token").ShouldBeFalse();
+        validator.ValidateToken(null).ShouldBeFalse();
+        validator.ValidateToken("").ShouldBeFalse();
     }
 
     [Fact]
@@ -44,16 +47,16 @@ public sealed class TokenAuthValidatorTests
             ValidTokens = { "valid-jwt-token" }
         });
 
-        Assert.True(validator.ValidateHeader("Bearer valid-jwt-token"));
-        Assert.True(validator.ValidateHeader("bearer valid-jwt-token"));
-        Assert.True(validator.ValidateHeader("valid-jwt-token"));
-        Assert.False(validator.ValidateHeader("Bearer invalid-token"));
-        Assert.False(validator.ValidateHeader(null));
-        Assert.False(validator.ValidateHeader("   "));
+        validator.ValidateHeader("Bearer valid-jwt-token").ShouldBeTrue();
+        validator.ValidateHeader("bearer valid-jwt-token").ShouldBeTrue();
+        validator.ValidateHeader("valid-jwt-token").ShouldBeTrue();
+        validator.ValidateHeader("Bearer invalid-token").ShouldBeFalse();
+        validator.ValidateHeader(null).ShouldBeFalse();
+        validator.ValidateHeader("   ").ShouldBeFalse();
     }
 
     [Fact]
-    public void CustomTokenValidator_InvokesCustomPredicate()
+    public void ValidateToken_WithCustomValidator_InvokesCustomPredicate()
     {
         var validator = new TokenAuthValidator(new SecurityTransportOptions
         {
@@ -61,8 +64,8 @@ public sealed class TokenAuthValidatorTests
             CustomTokenValidator = token => token.StartsWith("CUSTOM_", System.StringComparison.Ordinal)
         });
 
-        Assert.True(validator.ValidateToken("CUSTOM_VALID_TOKEN"));
-        Assert.False(validator.ValidateToken("STANDARD_TOKEN"));
-        Assert.True(validator.ValidateHeader("Bearer CUSTOM_VALID_TOKEN"));
+        validator.ValidateToken("CUSTOM_VALID_TOKEN").ShouldBeTrue();
+        validator.ValidateToken("STANDARD_TOKEN").ShouldBeFalse();
+        validator.ValidateHeader("Bearer CUSTOM_VALID_TOKEN").ShouldBeTrue();
     }
 }

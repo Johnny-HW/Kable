@@ -1,4 +1,5 @@
 using System.IO;
+using Common.Testing.IO;
 
 namespace Kable.ProtocolPack.Tests.Support;
 
@@ -14,52 +15,26 @@ internal static class PackTestFolder
 
     public static string Get(string name) => Path.Combine(FixturesRoot, name);
 
-    public static string Clone(string fixtureName)
-    {
-        var destination = Path.Combine(
-            Path.GetTempPath(),
-            "KableProtocolPackTests",
-            Guid.NewGuid().ToString("N"),
-            fixtureName);
-        CopyDirectory(Get(fixtureName), destination);
-        return destination;
-    }
-
     public static TempPackScope CloneScoped(string fixtureName)
     {
-        var root = Path.Combine(Path.GetTempPath(), "KableProtocolPackTests", Guid.NewGuid().ToString("N"));
-        var destination = Path.Combine(root, fixtureName);
+        var scope = new TempDirectoryScope("kable-pp");
+        var destination = scope.GetPath(fixtureName);
         CopyDirectory(Get(fixtureName), destination);
-        return new TempPackScope(root, destination);
-    }
-
-    public static void TryDelete(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path))
-            {
-                Directory.Delete(path, recursive: true);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            System.Diagnostics.Debug.WriteLine($"[PackTestFolder] Temp cleanup skipped for '{path}': {ex.Message}");
-        }
+        return new TempPackScope(scope, destination);
     }
 
     internal sealed class TempPackScope : IDisposable
     {
-        private readonly string _root;
+        private readonly TempDirectoryScope _scope;
         public string Folder { get; }
 
-        public TempPackScope(string root, string folder)
+        public TempPackScope(TempDirectoryScope scope, string folder)
         {
-            _root = root;
+            _scope = scope;
             Folder = folder;
         }
 
-        public void Dispose() => TryDelete(_root);
+        public void Dispose() => _scope.Dispose();
     }
 
     public static void WriteAllText(string folder, string relativePath, string contents)

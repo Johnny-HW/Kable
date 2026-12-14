@@ -10,8 +10,11 @@ using Kable.Gem.Transports;
 using Kable.Hsms;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class GemHostSimulatorTests
 {
     [Fact]
@@ -52,56 +55,56 @@ public sealed class GemHostSimulatorTests
 
         await host.ConnectAsync();
         await selectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(host.IsConnected);
-        Assert.True(host.IsSelected);
+        host.IsConnected.ShouldBeTrue();
+        host.IsSelected.ShouldBeTrue();
 
         var s1f14 = await host.EstablishCommAsync();
-        Assert.True(s1f14.Accepted);
-        Assert.Equal("EQ-1", s1f14.ModelName);
-        Assert.Equal("3.0.2", s1f14.SoftwareRevision);
+        s1f14.Accepted.ShouldBeTrue();
+        s1f14.ModelName.ShouldBe("EQ-1");
+        s1f14.SoftwareRevision.ShouldBe("3.0.2");
 
         var s1f2 = await host.AreYouThereAsync();
-        Assert.Equal("EQ-1", s1f2.ModelName);
-        Assert.Equal("3.0.2", s1f2.SoftwareRevision);
+        s1f2.ModelName.ShouldBe("EQ-1");
+        s1f2.SoftwareRevision.ShouldBe("3.0.2");
 
-        Assert.Equal((byte)0, await host.RequestOfflineAsync());
-        Assert.Equal((byte)0, await host.RequestOnlineAsync());
+        (await host.RequestOfflineAsync()).ShouldBe((byte)0);
+        (await host.RequestOnlineAsync()).ShouldBe((byte)0);
 
         var svs = await host.RequestStatusVariablesAsync([100, 101]);
-        Assert.Equal(2, svs.Count);
-        Assert.Equal(42u, svs[0].GetU4());
-        Assert.Equal("READY", svs[1].GetString());
+        svs.Count.ShouldBe(2);
+        svs[0].GetU4().ShouldBe(42u);
+        svs[1].GetString().ShouldBe("READY");
 
         var namelist = await host.RequestSvNamelistAsync([100]);
-        var svInfo = Assert.Single(namelist);
-        Assert.Equal(new GemId(100u), svInfo.Id);
-        Assert.Equal("ChamberTemp", svInfo.Name);
-        Assert.Equal("C", svInfo.Units);
+        var svInfo = namelist.ShouldHaveSingleItem();
+        svInfo.Id.ShouldBe(new GemId(100u));
+        svInfo.Name.ShouldBe("ChamberTemp");
+        svInfo.Units.ShouldBe("C");
 
         var ecs = await host.RequestEcAsync([200]);
-        Assert.Equal(15.5, Assert.Single(ecs).GetF8());
+        ecs.ShouldHaveSingleItem().GetF8().ShouldBe(15.5);
 
-        Assert.Equal((byte)0, await host.SendEcAsync(new Dictionary<GemId, SecsItem> { [200] = SecsItem.F8(22.5) }));
-        Assert.Equal((byte)0, await host.DefineReportAsync(1, [new GemReportDefinition(10, [100, 101])]));
-        Assert.Equal((byte)0, await host.LinkEventReportAsync(2, new Dictionary<GemId, IReadOnlyList<GemId>> { [1000] = [10] }));
-        Assert.Equal((byte)0, await host.EnableEventsAsync(true, [1000]));
+        (await host.SendEcAsync(new Dictionary<GemId, SecsItem> { [200] = SecsItem.F8(22.5) })).ShouldBe((byte)0);
+        (await host.DefineReportAsync(1, [new GemReportDefinition(10, [100, 101])])).ShouldBe((byte)0);
+        (await host.LinkEventReportAsync(2, new Dictionary<GemId, IReadOnlyList<GemId>> { [1000] = [10] })).ShouldBe((byte)0);
+        (await host.EnableEventsAsync(true, [1000])).ShouldBe((byte)0);
 
         var rcmd = await host.SendRemoteCommandAsync("START", new Dictionary<string, SecsItem> { ["LOT"] = SecsItem.A("L01") });
-        Assert.Equal(GemHcack.Acknowledge, rcmd.Hcack);
+        rcmd.Hcack.ShouldBe(GemHcack.Acknowledge);
 
         var spoolCfg = await host.ConfigureSpoolingAsync([(6, [11]), (5, [1])]);
-        Assert.True(spoolCfg.Accepted);
+        spoolCfg.Accepted.ShouldBeTrue();
 
-        Assert.Equal((byte)0, await host.EnableAlarmsAsync(true, 500));
-        Assert.Equal((byte)0, await host.PurgeOrTransmitSpoolAsync(0));
-        Assert.Equal((byte)0, await host.DownloadRecipeAsync("PP01", new byte[] { 1, 2, 3, 4 }));
+        (await host.EnableAlarmsAsync(true, 500)).ShouldBe((byte)0);
+        (await host.PurgeOrTransmitSpoolAsync(0)).ShouldBe((byte)0);
+        (await host.DownloadRecipeAsync("PP01", new byte[] { 1, 2, 3, 4 })).ShouldBe((byte)0);
 
         var uploaded = await host.UploadRecipeAsync("PP01");
-        Assert.NotNull(uploaded);
-        Assert.Equal("PP01", uploaded!.Ppid);
-        Assert.Equal(new byte[] { 1, 2, 3, 4 }, uploaded.Body.ToArray());
+        uploaded.ShouldNotBeNull();
+        uploaded!.Ppid.ShouldBe("PP01");
+        uploaded.Body.ToArray().ShouldBe(new byte[] { 1, 2, 3, 4 });
 
-        Assert.Equal((byte)0, await host.SendTerminalDisplayAsync(0, "HELLO"));
+        (await host.SendTerminalDisplayAsync(0, "HELLO")).ShouldBe((byte)0);
     }
 
     [Fact]
@@ -152,11 +155,11 @@ public sealed class GemHostSimulatorTests
 
         // Equipment -> Host S1F13
         var s1f14 = await equipment.SendPrimaryAsync(1, 13, SecsItem.L(SecsItem.A("EQ-2"), SecsItem.A("1.0")));
-        Assert.NotNull(s1f14);
-        Assert.Equal((byte)0x00, s1f14!.DecodeBody()![0].GetBytes()[0]);
+        s1f14.ShouldNotBeNull();
+        s1f14!.DecodeBody()![0].GetBytes()[0].ShouldBe((byte)0x00);
         var est = await establishTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal("EQ-2", est.ModelName);
-        Assert.Equal("1.0", est.SoftwareRevision);
+        est.ModelName.ShouldBe("EQ-2");
+        est.SoftwareRevision.ShouldBe("1.0");
 
         // Equipment -> Host S6F11
         var s6f12 = await equipment.SendPrimaryAsync(
@@ -166,37 +169,37 @@ public sealed class GemHostSimulatorTests
                 SecsItem.U4(7),
                 SecsItem.U4(1000),
                 SecsItem.L(SecsItem.L(SecsItem.U4(10), SecsItem.L(SecsItem.U4(99))))));
-        Assert.NotNull(s6f12);
-        Assert.Equal((byte)0x00, s6f12!.DecodeBody()!.GetBytes()[0]);
+        s6f12.ShouldNotBeNull();
+        s6f12!.DecodeBody()!.GetBytes()[0].ShouldBe((byte)0x00);
         var ev = await eventTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(7u, ev.DataId);
-        Assert.Equal(new GemId(1000u), ev.Ceid);
-        Assert.Single(ev.Reports);
-        Assert.Equal(new GemId(10u), ev.Reports[0].Rptid);
-        Assert.Equal(99u, ev.Reports[0].Values[0].GetU4());
+        ev.DataId.ShouldBe(7u);
+        ev.Ceid.ShouldBe(new GemId(1000u));
+        ev.Reports.ShouldHaveSingleItem();
+        ev.Reports[0].Rptid.ShouldBe(new GemId(10u));
+        ev.Reports[0].Values[0].GetU4().ShouldBe(99u);
 
         // Equipment -> Host S5F1
         var s5f2 = await equipment.SendPrimaryAsync(
             5,
             1,
             SecsItem.L(SecsItem.B(0x81), SecsItem.U4(500), SecsItem.A("OVERTEMP")));
-        Assert.NotNull(s5f2);
-        Assert.Equal((byte)0x00, s5f2!.DecodeBody()!.GetBytes()[0]);
+        s5f2.ShouldNotBeNull();
+        s5f2!.DecodeBody()!.GetBytes()[0].ShouldBe((byte)0x00);
         var alarm = await alarmTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(alarm.IsSet);
-        Assert.Equal(new GemId(500u), alarm.AlarmId);
-        Assert.Equal("OVERTEMP", alarm.Text);
+        alarm.IsSet.ShouldBeTrue();
+        alarm.AlarmId.ShouldBe(new GemId(500u));
+        alarm.Text.ShouldBe("OVERTEMP");
 
         // Equipment -> Host S10F1
         var s10f2 = await equipment.SendPrimaryAsync(
             10,
             1,
             SecsItem.L(SecsItem.B(0x01), SecsItem.A("OPERATOR CHECK")));
-        Assert.NotNull(s10f2);
-        Assert.Equal((byte)0x00, s10f2!.DecodeBody()!.GetBytes()[0]);
+        s10f2.ShouldNotBeNull();
+        s10f2!.DecodeBody()!.GetBytes()[0].ShouldBe((byte)0x00);
         var term = await terminalTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal((byte)1, term.TerminalId);
-        Assert.Equal("OPERATOR CHECK", term.Text);
+        term.TerminalId.ShouldBe((byte)1);
+        term.Text.ShouldBe("OPERATOR CHECK");
 
         // Host -> Equipment S1F99 -> Equipment Router sends S9F5 -> Host S9ErrorReceived
         var router = new GemStreamRouter(expectedDeviceId: 2);
@@ -205,10 +208,10 @@ public sealed class GemHostSimulatorTests
 
         await host.SendRawAsync(1, 99, replyExpected: false);
         var s9 = await s9Tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal((byte)5, s9.Function);
-        Assert.NotNull(s9.OffendingHeader);
-        Assert.Equal((byte)1, s9.OffendingHeader!.Value.Stream);
-        Assert.Equal((byte)99, s9.OffendingHeader!.Value.Function);
+        s9.Function.ShouldBe((byte)5);
+        s9.OffendingHeader.ShouldNotBeNull();
+        s9.OffendingHeader!.Value.Stream.ShouldBe((byte)1);
+        s9.OffendingHeader!.Value.Function.ShouldBe((byte)99);
     }
 
     [Fact]
@@ -246,19 +249,19 @@ public sealed class GemHostSimulatorTests
         await host.LinktestAsync();
 
         var rcmd = await host.SendRemoteCommandAsync("RUN", new Dictionary<string, SecsItem> { ["TEMP"] = SecsItem.I4(-1) });
-        Assert.Equal(GemHcack.InvalidParameter, rcmd.Hcack);
-        var paramAck = Assert.Single(rcmd.ParameterErrors!);
-        Assert.Equal("TEMP", paramAck.ParameterName);
-        Assert.Equal((byte)2, paramAck.Cpack);
+        rcmd.Hcack.ShouldBe(GemHcack.InvalidParameter);
+        var paramAck = rcmd.ParameterErrors!.ShouldHaveSingleItem();
+        paramAck.ParameterName.ShouldBe("TEMP");
+        paramAck.Cpack.ShouldBe((byte)2);
 
         var spool = await host.ConfigureSpoolingAsync([(6, [11])]);
-        Assert.False(spool.Accepted);
-        var streamErr = Assert.Single(spool.StreamErrors);
-        Assert.Equal((byte)6, streamErr.Stream);
-        Assert.Equal((byte)1, streamErr.StrAck);
-        Assert.Equal([(byte)11], streamErr.Functions);
+        spool.Accepted.ShouldBeFalse();
+        var streamErr = spool.StreamErrors.ShouldHaveSingleItem();
+        streamErr.Stream.ShouldBe((byte)6);
+        streamErr.StrAck.ShouldBe((byte)1);
+        streamErr.Functions.ShouldBe([(byte)11]);
 
-        Assert.Null(await host.UploadRecipeAsync("MISSING"));
+        (await host.UploadRecipeAsync("MISSING")).ShouldBeNull();
     }
 
     private static void RegisterEquipmentStubs(GemStreamRouter router)

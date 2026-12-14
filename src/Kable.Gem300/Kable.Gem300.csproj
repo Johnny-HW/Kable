@@ -7,6 +7,7 @@
     <PackageId>Kable.Gem300</PackageId>
     <Description>Asynchronous SEMI GEM300 (E39 OSS, E87 CMS) equipment services and state machines for Kable.</Description>
     <PackageTags>industrial;semiconductor;semi;gem300;e39;e87;hsms;secs;zerogc</PackageTags>
+    <DefineConstants>$(DefineConstants);KABLE_EXCLUDE_GENERATOR_ATTRIBUTES</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

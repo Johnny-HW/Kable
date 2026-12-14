@@ -5,11 +5,14 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Observability;
 using Kable.Xgt.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class XgtClientLifecycleTests
 {
     [Fact]
@@ -29,17 +32,17 @@ public sealed class XgtClientLifecycleTests
         await startEntered.Task;
 
         var disposeTask = client.DisposeAsync().AsTask();
-        await Task.Delay(40);
+        await Task.Yield();
 
-        Assert.False(disposeTask.IsCompleted);
-        Assert.Equal(0, session.DisposeCount);
+        disposeTask.IsCompleted.ShouldBeFalse();
+        session.DisposeCount.ShouldBe(0);
 
         releaseStart.TrySetResult();
         await connectTask;
         await disposeTask;
 
-        Assert.Equal(1, session.StopCount);
-        Assert.Equal(1, session.DisposeCount);
+        session.StopCount.ShouldBe(1);
+        session.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -59,13 +62,13 @@ public sealed class XgtClientLifecycleTests
         await stopEntered.Task;
 
         var dispose2 = client.DisposeAsync().AsTask();
-        await Task.Delay(40);
-        Assert.False(dispose2.IsCompleted);
+        await Task.Yield();
+        dispose2.IsCompleted.ShouldBeFalse();
 
         releaseStop.TrySetResult();
         await Task.WhenAll(dispose1, dispose2);
 
-        Assert.Equal(1, session.DisposeCount);
+        session.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -88,17 +91,17 @@ public sealed class XgtClientLifecycleTests
 
         var queuedConnect = client.ConnectAsync();
         var queuedDisconnect = client.DisconnectAsync();
-        await Task.Delay(30);
+        await Task.Yield();
 
         var disposeTask = client.DisposeAsync().AsTask();
         releaseStop.TrySetResult();
 
         await initialDisconnect;
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => queuedConnect);
+        await Should.ThrowAsync<ObjectDisposedException>(() => queuedConnect);
         await queuedDisconnect;
         await disposeTask;
 
-        Assert.Equal(1, session.DisposeCount);
+        session.DisposeCount.ShouldBe(1);
     }
 
     private sealed class FakeXgtSession : IDeviceSession<XgtFrame>

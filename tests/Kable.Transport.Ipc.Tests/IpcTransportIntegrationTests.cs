@@ -5,12 +5,15 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Async;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Transport.Ipc;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class IpcTransportIntegrationTests
 {
     [Fact]
@@ -32,7 +35,6 @@ public sealed class IpcTransportIntegrationTests
         var clientFactory = new IpcNamedPipeClientFactory(pipeName);
         await using var clientCtx = await clientFactory.ConnectAsync(cts.Token);
 
-        // Act: Client writes ASCII string
         var message = "PING_IPC_MSG\n";
         var bytes = Encoding.ASCII.GetBytes(message);
         await clientCtx.Output.WriteAsync(bytes, cts.Token);
@@ -40,8 +42,7 @@ public sealed class IpcTransportIntegrationTests
 
         var receivedText = await serverTask;
 
-        // Assert
-        receivedText.Should().Be("PING_IPC_MSG\n");
+        receivedText.ShouldBe("PING_IPC_MSG\n");
     }
 
     [Fact]
@@ -51,7 +52,7 @@ public sealed class IpcTransportIntegrationTests
         await using var server = new IpcNamedPipeServerListener(pipeName);
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var requestCompleted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requestCompleted = new AsyncTestSignal();
 
         var serverTask = Task.Run(async () =>
         {
@@ -72,8 +73,7 @@ public sealed class IpcTransportIntegrationTests
                 if (res.IsCompleted) break;
             }
 
-            // Keep context alive until client completes its assertions
-            await Task.WhenAny(requestCompleted.Task, Task.Delay(2000, cts.Token));
+            await Task.WhenAny(requestCompleted.WaitAsync(cts.Token), Task.Delay(2000, cts.Token));
         });
 
         var clientFactory = new IpcNamedPipeClientFactory(pipeName);
@@ -82,9 +82,9 @@ public sealed class IpcTransportIntegrationTests
         await session.StartAsync(cts.Token);
 
         var response = await session.RequestAsync<string>("GET_STATUS", TimeSpan.FromSeconds(3), cts.Token);
-        response.Should().Be("STATUS_OK");
+        response.ShouldBe("STATUS_OK");
 
-        requestCompleted.TrySetResult(true);
+        requestCompleted.Set();
         await session.StopAsync();
         await serverTask;
     }
@@ -97,22 +97,18 @@ public sealed class IpcTransportIntegrationTests
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
-        // Accept Client 1
         var client1Factory = new IpcNamedPipeClientFactory(pipeName);
         var accept1Task = server.AcceptAsync(cts.Token);
         var client1Ctx = await client1Factory.ConnectAsync(cts.Token);
         var serverCtx1 = await accept1Task;
 
-        // Abruptly crash Client 1 (dispose client context without reading/writing)
         await client1Ctx.DisposeAsync();
 
-        // Host server continues listening and accepts Client 2
         var client2Factory = new IpcNamedPipeClientFactory(pipeName);
         var accept2Task = server.AcceptAsync(cts.Token);
         var client2Ctx = await client2Factory.ConnectAsync(cts.Token);
         var serverCtx2 = await accept2Task;
 
-        // Background server read task to ensure pipe pump is active
         var serverReadTask = Task.Run(async () =>
         {
             var res = await serverCtx2.Input.ReadAsync(cts.Token);
@@ -121,18 +117,15 @@ public sealed class IpcTransportIntegrationTests
             return text;
         });
 
-        // Client 2 sends data
         var testMsg = Encoding.ASCII.GetBytes("HELLO_CLIENT_2\n");
         await client2Ctx.Output.WriteAsync(testMsg, cts.Token);
         await client2Ctx.Output.FlushAsync(cts.Token);
 
         var received = await serverReadTask;
-        received.Should().Be("HELLO_CLIENT_2\n");
+        received.ShouldBe("HELLO_CLIENT_2\n");
 
-        // Clean up
         await client2Ctx.DisposeAsync();
         await serverCtx1.DisposeAsync();
         await serverCtx2.DisposeAsync();
     }
 }
-

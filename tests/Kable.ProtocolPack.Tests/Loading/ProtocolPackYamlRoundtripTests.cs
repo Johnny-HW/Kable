@@ -1,12 +1,16 @@
 using System.Globalization;
 using System.Linq;
+using Common.Testing.IO;
+using Common.Testing.Traits;
 using Kable.ProtocolPack.Loading;
 using Kable.ProtocolPack.Models;
 using Kable.ProtocolPack.Tests.Support;
+using Shouldly;
 using Xunit;
 
 namespace Kable.ProtocolPack.Tests.Loading;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ProtocolPackYamlRoundtripTests
 {
     [Fact]
@@ -15,14 +19,12 @@ public sealed class ProtocolPackYamlRoundtripTests
         var original = ProtocolPackLoader.Load(PackTestFolder.MassHunter);
         var reloaded = ReloadToTemp(original);
 
-        Assert.Equal(original.Name, reloaded.Name);
-        Assert.Equal(original.Codec, reloaded.Codec);
-        Assert.Equal(
-            original.Commands.Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal),
-            reloaded.Commands.Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal));
-        Assert.Equal(
-            original.Commands.Select(c => c.Match).OrderBy(m => m, StringComparer.Ordinal),
-            reloaded.Commands.Select(c => c.Match).OrderBy(m => m, StringComparer.Ordinal));
+        reloaded.Name.ShouldBe(original.Name);
+        reloaded.Codec.ShouldBe(original.Codec);
+        reloaded.Commands.Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal)
+            .ShouldBe(original.Commands.Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal));
+        reloaded.Commands.Select(c => c.Match).OrderBy(m => m, StringComparer.Ordinal)
+            .ShouldBe(original.Commands.Select(c => c.Match).OrderBy(m => m, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -31,11 +33,11 @@ public sealed class ProtocolPackYamlRoundtripTests
         var original = ProtocolPackLoader.Load(PackTestFolder.AbbTalys);
         var reloaded = ReloadToTemp(original);
 
-        Assert.Equal(original.Name, reloaded.Name);
+        reloaded.Name.ShouldBe(original.Name);
         AssertMapsEquivalent(original.Maps, reloaded.Maps);
 
         var status = reloaded.Maps.Single(m => m.Name == "StatusBlock");
-        Assert.Equal(new[] { 1, 0, 42 }, status.Values.Select(ToInt32).ToArray());
+        status.Values.Select(ToInt32).ToArray().ShouldBe(new[] { 1, 0, 42 });
     }
 
     [Fact]
@@ -44,39 +46,31 @@ public sealed class ProtocolPackYamlRoundtripTests
         var original = ProtocolPackLoader.Load(PackTestFolder.LinePlc);
         var reloaded = ReloadToTemp(original);
 
-        Assert.Equal(original.Name, reloaded.Name);
-        Assert.Equal(
-            original.Maps.Select(m => m.Code).OrderBy(c => c, StringComparer.Ordinal),
-            reloaded.Maps.Select(m => m.Code).OrderBy(c => c, StringComparer.Ordinal));
+        reloaded.Name.ShouldBe(original.Name);
+        reloaded.Maps.Select(m => m.Code).OrderBy(c => c, StringComparer.Ordinal)
+            .ShouldBe(original.Maps.Select(m => m.Code).OrderBy(c => c, StringComparer.Ordinal));
         AssertMapsEquivalent(original.Maps, reloaded.Maps);
     }
 
     private static ProtocolPackDocument ReloadToTemp(ProtocolPackDocument original)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "KableProtocolPackTests", Guid.NewGuid().ToString("N"));
-        try
-        {
-            ProtocolPackLoader.Save(folder, original);
-            return ProtocolPackLoader.Load(folder);
-        }
-        finally
-        {
-            PackTestFolder.TryDelete(folder);
-        }
+        using var scope = new TempDirectoryScope("kable-pp-roundtrip");
+        ProtocolPackLoader.Save(scope.DirectoryPath, original);
+        return ProtocolPackLoader.Load(scope.DirectoryPath);
     }
 
     private static void AssertMapsEquivalent(IList<MapSpec> expected, IList<MapSpec> actual)
     {
-        Assert.Equal(expected.Count, actual.Count);
+        actual.Count.ShouldBe(expected.Count);
         var actualByName = actual.ToDictionary(m => m.Name, StringComparer.Ordinal);
         foreach (var map in expected)
         {
-            Assert.True(actualByName.ContainsKey(map.Name), "Missing map " + map.Name);
+            actualByName.ShouldContainKey(map.Name);
             var copy = actualByName[map.Name];
-            Assert.Equal(map.Table, copy.Table);
-            Assert.Equal(map.Code, copy.Code);
-            Assert.Equal(map.Addr, copy.Addr);
-            Assert.Equal(NormalizeValues(map.Values), NormalizeValues(copy.Values));
+            copy.Table.ShouldBe(map.Table);
+            copy.Code.ShouldBe(map.Code);
+            copy.Addr.ShouldBe(map.Addr);
+            NormalizeValues(copy.Values).ShouldBe(NormalizeValues(map.Values));
         }
     }
 

@@ -1,9 +1,11 @@
 namespace Kable.Gem300.Tests.E90;
 
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem300.E90;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E90SubstrateStateMachineTests
 {
     [Theory]
@@ -20,11 +22,11 @@ public sealed class E90SubstrateStateMachineTests
         var sm = new E90SubstrateStateMachine();
         if (markLostFirst)
         {
-            sm.TryMarkLost().Should().BeTrue();
+            sm.TryMarkLost().ShouldBeTrue();
         }
 
-        sm.TrySetTransportState(target).Should().Be(expectedResult);
-        sm.TransportState.Should().Be(expectedState);
+        sm.TrySetTransportState(target).ShouldBe(expectedResult);
+        sm.TransportState.ShouldBe(expectedState);
     }
 
     [Theory]
@@ -40,10 +42,10 @@ public sealed class E90SubstrateStateMachineTests
         bool expectedSuccess)
     {
         var sm = new E90SubstrateStateMachine();
-        sm.TryStartProcessing().Should().BeTrue();
+        sm.TryStartProcessing().ShouldBeTrue();
 
-        sm.TryCompleteProcessing(outcome).Should().Be(expectedSuccess);
-        sm.ProcessingState.Should().Be(expectedSuccess ? outcome : E90SubstrateProcessingState.InProcess);
+        sm.TryCompleteProcessing(outcome).ShouldBe(expectedSuccess);
+        sm.ProcessingState.ShouldBe(expectedSuccess ? outcome : E90SubstrateProcessingState.InProcess);
     }
 
     [Theory]
@@ -64,30 +66,30 @@ public sealed class E90SubstrateStateMachineTests
         switch (initialExceptionState)
         {
             case E90SubstrateProcessingState.Aborted:
-                sm.TryStartProcessing().Should().BeTrue();
-                sm.TryAbortProcessing().Should().BeTrue();
+                sm.TryStartProcessing().ShouldBeTrue();
+                sm.TryAbortProcessing().ShouldBeTrue();
                 break;
             case E90SubstrateProcessingState.Stopped:
-                sm.TryStartProcessing().Should().BeTrue();
-                sm.TryStopProcessing().Should().BeTrue();
+                sm.TryStartProcessing().ShouldBeTrue();
+                sm.TryStopProcessing().ShouldBeTrue();
                 break;
             case E90SubstrateProcessingState.Rejected:
-                sm.TryReject().Should().BeTrue();
+                sm.TryReject().ShouldBeTrue();
                 break;
             case E90SubstrateProcessingState.Lost:
-                sm.TryMarkLost().Should().BeTrue();
+                sm.TryMarkLost().ShouldBeTrue();
                 break;
             case E90SubstrateProcessingState.Skipped:
-                sm.TrySkip().Should().BeTrue();
+                sm.TrySkip().ShouldBeTrue();
                 break;
             case E90SubstrateProcessingState.Processed:
-                sm.TryStartProcessing().Should().BeTrue();
-                sm.TryCompleteProcessing().Should().BeTrue();
+                sm.TryStartProcessing().ShouldBeTrue();
+                sm.TryCompleteProcessing().ShouldBeTrue();
                 break;
         }
 
-        sm.TryRecover(targetState).Should().Be(expectedSuccess);
-        sm.ProcessingState.Should().Be(expectedSuccess ? targetState : initialExceptionState);
+        sm.TryRecover(targetState).ShouldBe(expectedSuccess);
+        sm.ProcessingState.ShouldBe(expectedSuccess ? targetState : initialExceptionState);
     }
 
     [Theory]
@@ -100,18 +102,18 @@ public sealed class E90SubstrateStateMachineTests
         E90SubstrateIdStatus expectedFinal)
     {
         var sm = new E90SubstrateStateMachine();
-        sm.TryBeginIdConfirmation(bypass).Should().BeTrue();
+        sm.TryBeginIdConfirmation(bypass).ShouldBeTrue();
 
         if (bypass)
         {
-            sm.IdStatus.Should().Be(E90SubstrateIdStatus.Confirmed);
-            sm.TryCompleteIdConfirmation(true).Should().BeFalse();
+            sm.IdStatus.ShouldBe(E90SubstrateIdStatus.Confirmed);
+            sm.TryCompleteIdConfirmation(true).ShouldBeFalse();
         }
         else
         {
-            sm.IdStatus.Should().Be(E90SubstrateIdStatus.WaitingForHost);
-            sm.TryCompleteIdConfirmation(hostConfirmed).Should().BeTrue();
-            sm.IdStatus.Should().Be(expectedFinal);
+            sm.IdStatus.ShouldBe(E90SubstrateIdStatus.WaitingForHost);
+            sm.TryCompleteIdConfirmation(hostConfirmed).ShouldBeTrue();
+            sm.IdStatus.ShouldBe(expectedFinal);
         }
     }
 
@@ -126,18 +128,18 @@ public sealed class E90SubstrateStateMachineTests
         var location = new E90SubstrateLocation("Chamber1", "ProcessChamber");
         if (preOccupied)
         {
-            location.TryPlace("W01").Should().BeTrue();
+            location.TryPlace("W01").ShouldBeTrue();
         }
 
-        location.TryPlace("W02").Should().Be(secondPlaceExpected);
-        location.State.Should().Be(expectedState);
+        location.TryPlace("W02").ShouldBe(secondPlaceExpected);
+        location.State.ShouldBe(expectedState);
 
         if (secondPlaceExpected)
         {
-            location.SubstrateId.Should().Be("W02");
-            location.TryVacate(out string? vacated).Should().BeTrue();
-            vacated.Should().Be("W02");
-            location.State.Should().Be(E90LocationState.Unoccupied);
+            location.SubstrateId.ShouldBe("W02");
+            location.TryVacate(out string? vacated).ShouldBeTrue();
+            vacated.ShouldBe("W02");
+            location.State.ShouldBe(E90LocationState.Unoccupied);
         }
     }
 }

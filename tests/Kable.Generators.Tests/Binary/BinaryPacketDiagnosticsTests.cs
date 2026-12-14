@@ -1,9 +1,11 @@
 namespace Kable.Generators.Tests.Binary;
 
-using FluentAssertions;
+using Common.Testing.Traits;
 using Microsoft.CodeAnalysis;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class BinaryPacketDiagnosticsTests
 {
     [Theory]
@@ -27,7 +29,7 @@ public sealed class BinaryPacketDiagnosticsTests
     [InlineData("[BinaryPacket(-2)] public partial struct NegativeSize { [WireField(0)] public byte A { get; set; } }", "KABLEBIN004")]
     [InlineData("[BinaryPacket] public partial struct ReadOnlyNoCtor { [WireField(0)] public ushort A { get; } }", "KABLEBIN005")]
     [InlineData("[BinaryPacket] public partial struct StaticWireField { [WireField(0)] public static ushort A { get; set; } }", "KABLEBIN005")]
-    public void InvalidDeclaration_ReportsExpectedDiagnostic(string typeDeclaration, string expectedDiagnosticId)
+    public void InvalidDeclaration_GeneratorCompilation_ReportsExpectedDiagnostic(string typeDeclaration, string expectedDiagnosticId)
     {
         string source = $$"""
 namespace DiagBinaryApp
@@ -39,6 +41,6 @@ namespace DiagBinaryApp
 """;
 
         var (_, genDiags, _, _) = BinaryPacketGeneratorTestHost.Compile([source], allowEmitFailure: true);
-        genDiags.Should().Contain(d => d.Id == expectedDiagnosticId && d.Severity == DiagnosticSeverity.Error);
+        genDiags.ShouldContain(d => d.Id == expectedDiagnosticId && d.Severity == DiagnosticSeverity.Error);
     }
 }

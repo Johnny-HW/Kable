@@ -6,15 +6,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Extensions;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class TcpFaultInjectionTests
 {
     private static async Task WaitUntilDisconnectedAsync(IDeviceSession<string> session, TimeSpan timeout)
@@ -58,7 +60,7 @@ public sealed class TcpFaultInjectionTests
             await session.StartAsync();
             await serverTask;
 
-            session.IsConnected.Should().BeTrue();
+            session.IsConnected.ShouldBeTrue();
 
             serverSocket!.LingerState = new LingerOption(true, 0);
             serverSocket.Close();
@@ -67,9 +69,9 @@ public sealed class TcpFaultInjectionTests
             var pendingReq = session.RequestAsync<string>("PING_AFTER_RST", TimeSpan.FromSeconds(3)).AsTask();
 
             Func<Task> act = async () => await pendingReq;
-            await act.Should().ThrowAsync<DeviceDisconnectedException>();
+            await Should.ThrowAsync<DeviceDisconnectedException>(act);
 
-            session.IsConnected.Should().BeFalse();
+            session.IsConnected.ShouldBeFalse();
         }
         finally
         {
@@ -84,7 +86,7 @@ public sealed class TcpFaultInjectionTests
         var factory = new TcpConnectionFactory("127.0.0.1", 54321);
 
         Func<Task> act = async () => await factory.ConnectAsync();
-        await act.Should().ThrowAsync<SocketException>();
+        await Should.ThrowAsync<SocketException>(act);
     }
 
     [Fact]
@@ -110,7 +112,7 @@ public sealed class TcpFaultInjectionTests
             await session.StartAsync();
             await acceptTask;
 
-            session.IsConnected.Should().BeTrue();
+            session.IsConnected.ShouldBeTrue();
 
             acceptedSocket!.LingerState = new LingerOption(true, 0);
             acceptedSocket.Close();
@@ -119,9 +121,9 @@ public sealed class TcpFaultInjectionTests
             var pendingReq = session.RequestAsync<string>("TEST_RST_RECOVERY", TimeSpan.FromSeconds(3)).AsTask();
 
             Func<Task> act = async () => await pendingReq;
-            await act.Should().ThrowAsync<DeviceDisconnectedException>();
+            await Should.ThrowAsync<DeviceDisconnectedException>(act);
 
-            session.IsConnected.Should().BeFalse();
+            session.IsConnected.ShouldBeFalse();
         }
         finally
         {
@@ -137,8 +139,8 @@ public sealed class TcpFaultInjectionTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
 
         Func<Task> act = async () => await factory.ConnectAsync(cts.Token);
-        await act.Should().ThrowAsync<Exception>()
-           .Where(e => e is SocketException || e is OperationCanceledException);
+        var ex = await Should.ThrowAsync<Exception>(act);
+        (ex is SocketException || ex is OperationCanceledException).ShouldBeTrue();
     }
 
     [Fact]
@@ -173,7 +175,7 @@ public sealed class TcpFaultInjectionTests
                 cts.Token.ThrowIfCancellationRequested();
             };
 
-            await act.Should().ThrowAsync<OperationCanceledException>();
+            await Should.ThrowAsync<OperationCanceledException>(act);
         }
         finally
         {

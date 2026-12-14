@@ -1,9 +1,12 @@
 namespace Kable.Melsec.Tests.Protocol;
 
 using System;
+using Common.Testing.Traits;
 using Kable.Melsec.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class MelsecDeviceAddressTests
 {
     [Theory]
@@ -23,10 +26,10 @@ public sealed class MelsecDeviceAddressTests
     {
         var parsed = MelsecDeviceAddress.Parse(raw);
 
-        Assert.Equal(expectedDevice, parsed.Device);
-        Assert.Equal(expectedNo, parsed.HeadDeviceNo);
-        Assert.True(MelsecDeviceAddress.TryParse(raw, out var tryParsed));
-        Assert.Equal(parsed, tryParsed);
+        parsed.Device.ShouldBe(expectedDevice);
+        parsed.HeadDeviceNo.ShouldBe(expectedNo);
+        MelsecDeviceAddress.TryParse(raw, out var tryParsed).ShouldBeTrue();
+        tryParsed.ShouldBe(parsed);
     }
 
     [Theory]
@@ -41,8 +44,8 @@ public sealed class MelsecDeviceAddressTests
     {
         var parsed = MelsecDeviceAddress.Parse(raw);
 
-        Assert.Equal(expectedDevice, parsed.Device);
-        Assert.Equal(expectedNo, parsed.HeadDeviceNo);
+        parsed.Device.ShouldBe(expectedDevice);
+        parsed.HeadDeviceNo.ShouldBe(expectedNo);
     }
 
     [Theory]
@@ -59,7 +62,7 @@ public sealed class MelsecDeviceAddressTests
     [InlineData("X 1A")]
     public void Parse_InvalidAddress_ThrowsArgumentException(string raw)
     {
-        Assert.False(MelsecDeviceAddress.TryParse(raw, out _));
-        Assert.Throws<ArgumentException>(() => MelsecDeviceAddress.Parse(raw));
+        MelsecDeviceAddress.TryParse(raw, out _).ShouldBeFalse();
+        Should.Throw<ArgumentException>(() => MelsecDeviceAddress.Parse(raw));
     }
 }

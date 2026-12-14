@@ -8,8 +8,11 @@ using Kable.Gem.Transports;
 using Kable.Hsms;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class HsmsGemTransportLoopbackTests
 {
     [Fact]
@@ -47,8 +50,8 @@ public sealed class HsmsGemTransportLoopbackTests
         using var attachment = router.Attach(transport);
 
         await transport.StartAsync();
-        Assert.Equal((ushort)10, transport.DeviceId);
-        Assert.False(transport.IsSelected);
+        transport.DeviceId.ShouldBe((ushort)10);
+        transport.IsSelected.ShouldBeFalse();
 
         await using var hostClient = new HsmsClient(new HsmsOptions
         {
@@ -74,33 +77,33 @@ public sealed class HsmsGemTransportLoopbackTests
         };
 
         await hostClient.ConnectAsync();
-        Assert.True(await selectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.True(transport.IsSelected);
+        (await selectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBeTrue();
+        transport.IsSelected.ShouldBeTrue();
 
         // Host -> Equipment S1F1 -> S1F2
         var s1f2 = await hostClient.SendPrimaryAsync(1, 1);
-        Assert.NotNull(s1f2);
-        Assert.Equal((byte)2, s1f2!.Header.Function);
-        Assert.Equal("KABLE", s1f2.DecodeBody()![0].GetString());
+        s1f2.ShouldNotBeNull();
+        s1f2!.Header.Function.ShouldBe((byte)2);
+        s1f2.DecodeBody()![0].GetString().ShouldBe("KABLE");
 
         // Equipment -> Host S6F11 -> S6F12
         var s6f12 = await transport.SendPrimaryAsync(6, 11, SecsItem.L(SecsItem.U4(1), SecsItem.U4(100), SecsItem.L()));
-        Assert.NotNull(s6f12);
-        Assert.Equal((byte)12, s6f12!.Header.Function);
-        Assert.Equal((byte)0x00, s6f12.DecodeBody()!.GetBytes()[0]);
+        s6f12.ShouldNotBeNull();
+        s6f12!.Header.Function.ShouldBe((byte)12);
+        s6f12.DecodeBody()!.GetBytes()[0].ShouldBe((byte)0x00);
 
         // Host -> Equipment unrecognized S2F99 -> S9F3
         await hostClient.SendPrimaryAsync(2, 99, replyExpected: false);
         var s9f3 = await s9Received.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal((byte)9, s9f3.Header.Stream);
-        Assert.Equal((byte)3, s9f3.Header.Function);
-        Assert.Equal(HsmsHeader.HeaderSize, s9f3.DecodeBody()!.GetBytes().Length);
+        s9f3.Header.Stream.ShouldBe((byte)9);
+        s9f3.Header.Function.ShouldBe((byte)3);
+        s9f3.DecodeBody()!.GetBytes().Length.ShouldBe(HsmsHeader.HeaderSize);
 
         // Disconnect -> SelectedChanged(false)
         await hostClient.DisconnectAsync();
-        Assert.False(await deselectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(transport.IsSelected);
-        Assert.Equal([true, false], selectedEvents.ToArray());
+        (await deselectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBeFalse();
+        transport.IsSelected.ShouldBeFalse();
+        selectedEvents.ToArray().ShouldBe([true, false]);
     }
 
     [Fact]
@@ -151,28 +154,28 @@ public sealed class HsmsGemTransportLoopbackTests
 
         await transport.StartAsync();
         await hostSelectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(transport.IsSelected);
-        Assert.Equal((ushort)20, transport.DeviceId);
+        transport.IsSelected.ShouldBeTrue();
+        transport.DeviceId.ShouldBe((ushort)20);
 
         // Host -> Active Equipment S1F1 -> S1F2
         var s1f2 = await hostServer.SendPrimaryAsync(1, 1);
-        Assert.NotNull(s1f2);
-        Assert.Equal("ACTIVE_EQ", s1f2!.DecodeBody()![0].GetString());
+        s1f2.ShouldNotBeNull();
+        s1f2!.DecodeBody()![0].GetString().ShouldBe("ACTIVE_EQ");
 
         // Active Equipment -> Host S6F11 -> S6F12
         var s6f12 = await transport.SendPrimaryAsync(6, 11, SecsItem.L(SecsItem.U4(2), SecsItem.U4(200), SecsItem.L()));
-        Assert.NotNull(s6f12);
-        Assert.Equal((byte)0x00, s6f12!.DecodeBody()!.GetBytes()[0]);
+        s6f12.ShouldNotBeNull();
+        s6f12!.DecodeBody()!.GetBytes()[0].ShouldBe((byte)0x00);
 
         // Host -> Active Equipment unrecognized function S1F99 -> S9F5
         await hostServer.SendPrimaryAsync(1, 99, replyExpected: false);
         var s9f5 = await hostS9Tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal((byte)9, s9f5.Header.Stream);
-        Assert.Equal((byte)5, s9f5.Header.Function);
+        s9f5.Header.Stream.ShouldBe((byte)9);
+        s9f5.Header.Function.ShouldBe((byte)5);
 
         await transport.StopAsync();
-        Assert.False(transport.IsSelected);
-        Assert.Equal([true, false], selectedEvents.ToArray());
+        transport.IsSelected.ShouldBeFalse();
+        selectedEvents.ToArray().ShouldBe([true, false]);
     }
 
     [Fact]
@@ -184,21 +187,21 @@ public sealed class HsmsGemTransportLoopbackTests
         transport.SelectedChanged += (_, s) => selectedChanges.Enqueue(s);
 
         await transport.StartAsync();
-        Assert.True(transport.IsSelected);
-        Assert.Equal((ushort)7, transport.DeviceId);
+        transport.IsSelected.ShouldBeTrue();
+        transport.DeviceId.ShouldBe((ushort)7);
 
         var offending = HsmsMessage.CreateData(7, 2, 99, replyExpected: true, systemBytes: 42);
         await transport.SendS9ErrorAsync(offending, 5);
 
-        var sent = Assert.Single(fakeClient.SentPrimaries);
-        Assert.Equal((byte)9, sent.Stream);
-        Assert.Equal((byte)5, sent.Function);
-        Assert.False(sent.ReplyExpected);
-        Assert.Equal(HsmsHeader.HeaderSize, sent.Body!.GetBytes().Length);
+        var sent = fakeClient.SentPrimaries.ShouldHaveSingleItem();
+        sent.Stream.ShouldBe((byte)9);
+        sent.Function.ShouldBe((byte)5);
+        sent.ReplyExpected.ShouldBeFalse();
+        sent.Body!.GetBytes().Length.ShouldBe(HsmsHeader.HeaderSize);
 
         await transport.StopAsync();
-        Assert.False(transport.IsSelected);
-        Assert.Equal([true, false], selectedChanges.ToArray());
+        transport.IsSelected.ShouldBeFalse();
+        selectedChanges.ToArray().ShouldBe([true, false]);
     }
 
     private sealed class StubHsmsClient : IHsmsClient

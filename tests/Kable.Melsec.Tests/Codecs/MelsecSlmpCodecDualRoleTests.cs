@@ -3,14 +3,17 @@ namespace Kable.Melsec.Tests.Codecs;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Melsec.Codecs;
 using Kable.Melsec.Protocol;
+using Shouldly;
 using Xunit;
 
 /// <summary>
 /// Dual-role SLMP 3E framing: slaves decode 0x0050 requests and encode 0x00D0
 /// responses; masters keep encoding requests and decoding EndCode bodies.
 /// </summary>
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class MelsecSlmpCodecDualRoleTests
 {
     [Fact]
@@ -26,22 +29,22 @@ public sealed class MelsecSlmpCodecDualRoleTests
         codec.Encode(request, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var decoded));
-        Assert.Equal(0, seq.Length);
+        codec.TryDecode(ref seq, out var decoded).ShouldBeTrue();
+        seq.Length.ShouldBe(0);
 
-        Assert.True(decoded.IsRequest);
-        Assert.False(decoded.IsResponse);
-        Assert.Equal(0x0050, decoded.Subheader);
-        Assert.Equal(0x0401, decoded.Command);
-        Assert.Equal(0x0000, decoded.Subcommand);
-        Assert.Equal(16, decoded.MonitoringTimer);
-        Assert.Equal(0, decoded.EndCode);
+        decoded.IsRequest.ShouldBeTrue();
+        decoded.IsResponse.ShouldBeFalse();
+        decoded.Subheader.ShouldBe((ushort)0x0050);
+        decoded.Command.ShouldBe((ushort)0x0401);
+        decoded.Subcommand.ShouldBe((ushort)0x0000);
+        decoded.MonitoringTimer.ShouldBe((ushort)16);
+        decoded.EndCode.ShouldBe((ushort)0);
 
-        Assert.Equal(6, decoded.Data.Length);
+        decoded.Data.Length.ShouldBe(6);
         int headNo = decoded.Data.Span[0] | (decoded.Data.Span[1] << 8) | (decoded.Data.Span[2] << 16);
-        Assert.Equal(1000, headNo);
-        Assert.Equal((byte)MelsecDeviceCode.D, decoded.Data.Span[3]);
-        Assert.Equal(2, BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span.Slice(4, 2)));
+        headNo.ShouldBe(1000);
+        decoded.Data.Span[3].ShouldBe((byte)MelsecDeviceCode.D);
+        BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span.Slice(4, 2)).ShouldBe((ushort)2);
     }
 
     [Fact]
@@ -58,15 +61,15 @@ public sealed class MelsecSlmpCodecDualRoleTests
         codec.Encode(request, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var decoded));
+        codec.TryDecode(ref seq, out var decoded).ShouldBeTrue();
 
-        Assert.Equal(0x0050, decoded.Subheader);
-        Assert.Equal(0x1401, decoded.Command);
-        Assert.Equal(0x0000, decoded.Subcommand);
-        Assert.Equal(10, decoded.Data.Length);
-        Assert.Equal((byte)MelsecDeviceCode.W, decoded.Data.Span[3]);
-        Assert.Equal(0x1111, BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span.Slice(6, 2)));
-        Assert.Equal(0x2222, BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span.Slice(8, 2)));
+        decoded.Subheader.ShouldBe((ushort)0x0050);
+        decoded.Command.ShouldBe((ushort)0x1401);
+        decoded.Subcommand.ShouldBe((ushort)0x0000);
+        decoded.Data.Length.ShouldBe(10);
+        decoded.Data.Span[3].ShouldBe((byte)MelsecDeviceCode.W);
+        BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span.Slice(6, 2)).ShouldBe((ushort)0x1111);
+        BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span.Slice(8, 2)).ShouldBe((ushort)0x2222);
     }
 
     [Fact]
@@ -82,16 +85,16 @@ public sealed class MelsecSlmpCodecDualRoleTests
         codec.Encode(response, writer);
 
         ReadOnlySpan<byte> span = writer.WrittenSpan;
-        Assert.Equal(15, span.Length);
-        Assert.Equal(0xD0, span[0]);
-        Assert.Equal(0x00, span[1]);
-        Assert.Equal(0x00, span[2]);
-        Assert.Equal(0xFF, span[3]);
-        Assert.Equal(0x03FF, BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(4, 2)));
-        Assert.Equal(6, BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(7, 2)));
-        Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(9, 2)));
-        Assert.Equal(1234, BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(11, 2)));
-        Assert.Equal(5678, BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(13, 2)));
+        span.Length.ShouldBe(15);
+        span[0].ShouldBe((byte)0xD0);
+        span[1].ShouldBe((byte)0x00);
+        span[2].ShouldBe((byte)0x00);
+        span[3].ShouldBe((byte)0xFF);
+        BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(4, 2)).ShouldBe((ushort)0x03FF);
+        BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(7, 2)).ShouldBe((ushort)6);
+        BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(9, 2)).ShouldBe((ushort)0);
+        BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(11, 2)).ShouldBe((ushort)1234);
+        BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(13, 2)).ShouldBe((ushort)5678);
     }
 
     [Fact]
@@ -104,15 +107,15 @@ public sealed class MelsecSlmpCodecDualRoleTests
         codec.Encode(response, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var decoded));
-        Assert.Equal(0, seq.Length);
-        Assert.True(decoded.IsResponse);
-        Assert.False(decoded.IsRequest);
-        Assert.Equal(0x00D0, decoded.Subheader);
-        Assert.Equal(0xC050, decoded.EndCode);
-        Assert.False(decoded.IsSuccess);
-        Assert.Equal(0, decoded.Command);
-        Assert.True(decoded.Data.IsEmpty);
+        codec.TryDecode(ref seq, out var decoded).ShouldBeTrue();
+        seq.Length.ShouldBe(0);
+        decoded.IsResponse.ShouldBeTrue();
+        decoded.IsRequest.ShouldBeFalse();
+        decoded.Subheader.ShouldBe((ushort)0x00D0);
+        decoded.EndCode.ShouldBe((ushort)0xC050);
+        decoded.IsSuccess.ShouldBeFalse();
+        decoded.Command.ShouldBe((ushort)0);
+        decoded.Data.IsEmpty.ShouldBeTrue();
     }
 
     [Fact]
@@ -133,14 +136,14 @@ public sealed class MelsecSlmpCodecDualRoleTests
         codec.Encode(response, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var decoded));
-        Assert.Equal(0x00D0, decoded.Subheader);
-        Assert.Equal(1, decoded.NetworkNo);
-        Assert.Equal(2, decoded.PcNo);
-        Assert.Equal(3, decoded.DestModuleStation);
-        Assert.Equal(0, decoded.EndCode);
-        Assert.True(decoded.IsSuccess);
-        Assert.Equal(0x1234, BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span));
+        codec.TryDecode(ref seq, out var decoded).ShouldBeTrue();
+        decoded.Subheader.ShouldBe((ushort)0x00D0);
+        decoded.NetworkNo.ShouldBe((byte)1);
+        decoded.PcNo.ShouldBe((byte)2);
+        decoded.DestModuleStation.ShouldBe((byte)3);
+        decoded.EndCode.ShouldBe((ushort)0);
+        decoded.IsSuccess.ShouldBeTrue();
+        BinaryPrimitives.ReadUInt16LittleEndian(decoded.Data.Span).ShouldBe((ushort)0x1234);
     }
 
     [Fact]
@@ -154,9 +157,9 @@ public sealed class MelsecSlmpCodecDualRoleTests
         var seq = new ReadOnlySequence<byte>(truncated);
         bool decoded = codec.TryDecode(ref seq, out var frame);
 
-        Assert.False(decoded);
-        Assert.Null(frame);
-        Assert.Equal(12, seq.Length);
+        decoded.ShouldBeFalse();
+        frame.ShouldBeNull();
+        seq.Length.ShouldBe(12);
     }
 
     [Fact]
@@ -171,8 +174,8 @@ public sealed class MelsecSlmpCodecDualRoleTests
         var seq = new ReadOnlySequence<byte>(raw);
         bool decoded = codec.TryDecode(ref seq, out var frame);
 
-        Assert.False(decoded);
-        Assert.Null(frame);
-        Assert.Equal(19, seq.Length);
+        decoded.ShouldBeFalse();
+        frame.ShouldBeNull();
+        seq.Length.ShouldBe(19);
     }
 }

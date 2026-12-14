@@ -4,10 +4,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml;
-using FluentAssertions;
+using Common.Testing.Traits;
+using System.Linq;
+using Shouldly;
 using Kable.Gem300.E142;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E142XmlSerializerTests
 {
     public static IEnumerable<object[]> RoundTripCases()
@@ -68,28 +71,29 @@ public sealed class E142XmlSerializerTests
             ]);
 
         string xml = E142XmlSerializer.Serialize(mapData);
-        xml.Should().Contain(E142XmlSerializer.NamespaceUri);
+        xml.ShouldContain(E142XmlSerializer.NamespaceUri);
 
         using var ms = new MemoryStream();
         E142XmlSerializer.Serialize(mapData, ms);
         ms.Position = 0;
 
         E142MapData parsed = E142XmlSerializer.Deserialize(ms);
-        parsed.Layouts.Should().ContainSingle(l => l.Columns == 4 && l.Rows == 3);
-        parsed.Substrates.Should().ContainSingle(s => s.SubstrateId == "W01" && s.LotId == "LOT-1");
+        parsed.Layouts.Where(l => l.Columns == 4 && l.Rows == 3).ShouldHaveSingleItem();
+        parsed.Substrates.Where(s => s.SubstrateId == "W01" && s.LotId == "LOT-1").ShouldHaveSingleItem();
 
-        E142SubstrateMap map = parsed.SubstrateMaps.Should().ContainSingle().Subject;
-        map.OriginLocation.Should().Be(origin);
-        map.Orientation.Should().Be(orientation);
-        map.Overlays[0].ReferenceDevices.Should().ContainSingle(r => r.Name == "RefA");
+        E142SubstrateMap map = parsed.SubstrateMaps.ShouldHaveSingleItem();
+        map.OriginLocation.ShouldBe(origin);
+        map.Orientation.ShouldBe(orientation);
+        map.Overlays[0].ReferenceDevices.ShouldNotBeNull();
+        map.Overlays[0].ReferenceDevices!.Where(r => r.Name == "RefA").ShouldHaveSingleItem();
 
         E142MapStatistics stats = E142MapAnalyzer.ComputeStatistics(map.Overlays[0], parsed.Layouts[0]);
-        stats.TotalSites.Should().Be(12);
-        stats.NullDies.Should().Be(4);
-        stats.ActiveDies.Should().Be(8);
-        stats.PassDies.Should().Be(6);
-        stats.FailDies.Should().Be(1);
-        stats.OtherDies.Should().Be(1);
+        stats.TotalSites.ShouldBe(12);
+        stats.NullDies.ShouldBe(4);
+        stats.ActiveDies.ShouldBe(8);
+        stats.PassDies.ShouldBe(6);
+        stats.FailDies.ShouldBe(1);
+        stats.OtherDies.ShouldBe(1);
     }
 
     [Theory]
@@ -102,7 +106,7 @@ public sealed class E142XmlSerializerTests
     public void Deserialize_RejectsDtdAndMalformedXml(string xml, Type expectedException)
     {
         Action act = () => E142XmlSerializer.Deserialize(xml);
-        act.Should().Throw<Exception>().Which.Should().BeOfType(expectedException);
+        Should.Throw<Exception>(act).GetType().ShouldBe(expectedException);
     }
 
     [Theory]
@@ -126,8 +130,8 @@ public sealed class E142XmlSerializerTests
             []);
         var map = new E142SubstrateMap("W1", "L1", origin, E142Orientation.Deg0, [overlay]);
 
-        E142MapAnalyzer.TryGetDieBinCode(map, layout, x, y, out string? actual).Should().BeTrue();
-        actual.Should().Be(expectedBin);
+        E142MapAnalyzer.TryGetDieBinCode(map, layout, x, y, out string? actual).ShouldBeTrue();
+        actual.ShouldBe(expectedBin);
     }
 
     [Fact]
@@ -148,8 +152,8 @@ public sealed class E142XmlSerializerTests
             [new E142BinDefinition("X", BinQuality: "Fail")]);
 
         E142Overlay merged = E142MapAnalyzer.MergeOverlays(baseOverlay, patchOverlay, layout, "Merged");
-        merged.MapName.Should().Be("Merged");
-        merged.BinRows[0].Should().Equal(["1", "X"]);
-        merged.BinRows[1].Should().Equal(["1", "1"]);
+        merged.MapName.ShouldBe("Merged");
+        merged.BinRows[0].ShouldBe(["1", "X"]);
+        merged.BinRows[1].ShouldBe(["1", "1"]);
     }
 }

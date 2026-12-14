@@ -11,8 +11,11 @@ using Kable.Gem.Events;
 using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemAlarmManagerTests
 {
     [Fact]
@@ -21,27 +24,27 @@ public sealed class GemAlarmManagerTests
         var alarms = new GemAlarmManager();
         alarms.RegisterAlarm(new GemAlarmDefinition(10, "OverTemp", Code: 0x05, SetEventId: 1001, ClearEventId: 1002));
 
-        Assert.False(alarms.IsAlarmSet(10));
-        Assert.True(alarms.IsAlarmEnabled(10));
+        alarms.IsAlarmSet(10).ShouldBeFalse();
+        alarms.IsAlarmEnabled(10).ShouldBeTrue();
 
-        Assert.True(alarms.SetAlarm(10));
-        Assert.False(alarms.SetAlarm(10));
-        Assert.True(alarms.IsAlarmSet(10));
-        Assert.Equal<GemId>([10u], alarms.GetSetAlarmIds());
+        alarms.SetAlarm(10).ShouldBeTrue();
+        alarms.SetAlarm(10).ShouldBeFalse();
+        alarms.IsAlarmSet(10).ShouldBeTrue();
+        alarms.GetSetAlarmIds().ShouldBe(new GemId[] { 10u });
 
         SecsItem setBody = alarms.BuildS5F1Body(10, isSet: true);
-        Assert.Equal(3, setBody.Count);
-        Assert.Equal((byte)0x85, setBody[0].GetBytes()[0]);
-        Assert.Equal((uint)10, setBody[1].GetU4());
-        Assert.Equal("OverTemp", setBody[2].GetString());
+        setBody.Count.ShouldBe(3);
+        setBody[0].GetBytes()[0].ShouldBe((byte)0x85);
+        setBody[1].GetU4().ShouldBe((uint)10);
+        setBody[2].GetString().ShouldBe("OverTemp");
 
-        Assert.True(alarms.ClearAlarm(10));
-        Assert.False(alarms.ClearAlarm(10));
-        Assert.False(alarms.IsAlarmSet(10));
-        Assert.Empty(alarms.GetSetAlarmIds());
+        alarms.ClearAlarm(10).ShouldBeTrue();
+        alarms.ClearAlarm(10).ShouldBeFalse();
+        alarms.IsAlarmSet(10).ShouldBeFalse();
+        alarms.GetSetAlarmIds().ShouldBeEmpty();
 
         SecsItem clearBody = alarms.BuildS5F1Body(10, isSet: false);
-        Assert.Equal((byte)0x05, clearBody[0].GetBytes()[0]);
+        clearBody[0].GetBytes()[0].ShouldBe((byte)0x05);
     }
 
     [Fact]
@@ -54,36 +57,36 @@ public sealed class GemAlarmManagerTests
 
         // Disable alarm 2 via S5F3
         SecsItem ackDisable = alarms.HandleS5F3(SecsItem.L(SecsItem.B(0x00), SecsItem.U4(2)));
-        Assert.Equal((byte)0, ackDisable.GetBytes()[0]);
-        Assert.False(alarms.IsAlarmEnabled(2));
-        Assert.True(alarms.IsAlarmEnabled(1));
+        ackDisable.GetBytes()[0].ShouldBe((byte)0);
+        alarms.IsAlarmEnabled(2).ShouldBeFalse();
+        alarms.IsAlarmEnabled(1).ShouldBeTrue();
 
         // Unknown ALID -> ACKC5 1
         SecsItem ackUnknown = alarms.HandleS5F3(SecsItem.L(SecsItem.B(0x80), SecsItem.U4(999)));
-        Assert.Equal((byte)1, ackUnknown.GetBytes()[0]);
+        ackUnknown.GetBytes()[0].ShouldBe((byte)1);
 
         // S5F7 List Enabled Alarms -> only alarm 1
         SecsItem s5f8 = alarms.HandleS5F7();
-        Assert.Single(s5f8.Items);
-        Assert.Equal((byte)0x83, s5f8[0][0].GetBytes()[0]);
-        Assert.Equal((uint)1, s5f8[0][1].GetU4());
-        Assert.Equal("VacuumLow", s5f8[0][2].GetString());
+        s5f8.Items.ShouldHaveSingleItem();
+        s5f8[0][0].GetBytes()[0].ShouldBe((byte)0x83);
+        s5f8[0][1].GetU4().ShouldBe((uint)1);
+        s5f8[0][2].GetString().ShouldBe("VacuumLow");
 
         // S5F5 List specific ALIDs (including unknown)
         SecsItem s5f6Specific = alarms.HandleS5F5(SecsItem.U4(2, 999));
-        Assert.Equal(2, s5f6Specific.Count);
-        Assert.Equal((uint)2, s5f6Specific[0][1].GetU4());
-        Assert.Equal("DoorOpen", s5f6Specific[0][2].GetString());
-        Assert.Equal((byte)0x00, s5f6Specific[1][0].GetBytes()[0]);
-        Assert.Equal(string.Empty, s5f6Specific[1][2].GetString());
+        s5f6Specific.Count.ShouldBe(2);
+        s5f6Specific[0][1].GetU4().ShouldBe((uint)2);
+        s5f6Specific[0][2].GetString().ShouldBe("DoorOpen");
+        s5f6Specific[1][0].GetBytes()[0].ShouldBe((byte)0x00);
+        s5f6Specific[1][2].GetString().ShouldBe(string.Empty);
 
         // S5F5 empty -> all alarms
         SecsItem s5f6All = alarms.HandleS5F5(SecsItem.U4());
-        Assert.Equal(2, s5f6All.Count);
+        s5f6All.Count.ShouldBe(2);
 
         // S5F3 with ALID 0 enables all
-        Assert.Equal((byte)0, alarms.HandleS5F3(SecsItem.L(SecsItem.B(0x80), SecsItem.U4(0))).GetBytes()[0]);
-        Assert.Equal(2, alarms.HandleS5F7().Count);
+        (alarms.HandleS5F3(SecsItem.L(SecsItem.B(0x80), SecsItem.U4(0))).GetBytes()[0]).ShouldBe((byte)0);
+        alarms.HandleS5F7().Count.ShouldBe(2);
     }
 
     [Fact]
@@ -99,25 +102,25 @@ public sealed class GemAlarmManagerTests
 
         var transport = new StubGemTransport();
 
-        Assert.True(await alarms.SetAlarmAsync(5, transport, events));
-        Assert.Equal(2, transport.Sent.Count);
-        Assert.Equal((5, 1), (transport.Sent[0].Stream, transport.Sent[0].Function));
-        Assert.Equal((6, 11), (transport.Sent[1].Stream, transport.Sent[1].Function));
+        (await alarms.SetAlarmAsync(5, transport, events)).ShouldBeTrue();
+        transport.Sent.Count.ShouldBe(2);
+        ((transport.Sent[0].Stream, transport.Sent[0].Function)).ShouldBe(((byte)5, (byte)1));
+        ((transport.Sent[1].Stream, transport.Sent[1].Function)).ShouldBe(((byte)6, (byte)11));
 
         // Disable alarm -> S5F1 suppressed, but linked event still fires on clear
         alarms.HandleS5F3(SecsItem.L(SecsItem.B(0x00), SecsItem.U4(5)));
-        Assert.True(await alarms.ClearAlarmAsync(5, transport, events));
-        Assert.Equal(3, transport.Sent.Count);
-        Assert.Equal((6, 11), (transport.Sent[2].Stream, transport.Sent[2].Function));
+        (await alarms.ClearAlarmAsync(5, transport, events)).ShouldBeTrue();
+        transport.Sent.Count.ShouldBe(3);
+        ((transport.Sent[2].Stream, transport.Sent[2].Function)).ShouldBe(((byte)6, (byte)11));
     }
 
     [Fact]
     public void MalformedAlarmBodies_ThrowFormatException()
     {
         var alarms = new GemAlarmManager();
-        Assert.Throws<FormatException>(() => alarms.HandleS5F3(SecsItem.U4(1)));
-        Assert.Throws<FormatException>(() => alarms.HandleS5F5(SecsItem.F8(1.0)));
-        Assert.Throws<KeyNotFoundException>(() => alarms.SetAlarm(404));
+        Should.Throw<FormatException>(() => alarms.HandleS5F3(SecsItem.U4(1)));
+        Should.Throw<FormatException>(() => alarms.HandleS5F5(SecsItem.F8(1.0)));
+        Should.Throw<KeyNotFoundException>(() => alarms.SetAlarm(404));
     }
 
     private sealed class StubGemTransport : IGemTransport

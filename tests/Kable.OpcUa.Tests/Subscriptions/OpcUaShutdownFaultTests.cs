@@ -1,12 +1,15 @@
 namespace Kable.OpcUa.Tests.Subscriptions;
 
 using System.Reflection;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class OpcUaShutdownFaultTests
 {
     [Fact]
-    public async Task Faulted_recovery_still_closes_subscription_session_and_identity()
+    public async Task DisposeAsync_FaultedRecovery_ClosesSubscriptionSessionAndIdentity()
     {
         await using var server = await LocalOpcUaServer.OpenAsync();
 #pragma warning disable CS0618
@@ -21,17 +24,18 @@ public sealed class OpcUaShutdownFaultTests
         var credentials = new byte[] { 1, 2, 3 };
         Field("_credentialBytes").SetValue(bridge, credentials);
         var disposal = bridge.DisposeAsync().AsTask();
-        Assert.Same(disposal, bridge.DisposeAsync().AsTask());
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => disposal);
+        bridge.DisposeAsync().AsTask().ShouldBeSameAs(disposal);
+        var error = await Should.ThrowAsync<Exception>(() => disposal);
         await running.WaitAsync(timeout.Token);
-        Assert.Contains("injected recovery fault", error.ToString());
+        error.ToString().ShouldContain("injected recovery fault");
         while (subscription.Values.TryRead(out _)) { }
-        Assert.True(subscription.Values.Completion.IsCompleted);
+        subscription.Values.Completion.IsCompleted.ShouldBeTrue();
         await subscription.Values.Completion;
-        Assert.Null(Field("_session").GetValue(bridge));
-        Assert.Null(Field("_identity").GetValue(bridge));
-        Assert.Equal(new byte[3], credentials);
+        Field("_session").GetValue(bridge).ShouldBeNull();
+        Field("_identity").GetValue(bridge).ShouldBeNull();
+        credentials.ShouldBe(new byte[3]);
         await subscription.DisposeAsync();
     }
+
     private static FieldInfo Field(string name) => typeof(OpcUaClientBridge).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
 }

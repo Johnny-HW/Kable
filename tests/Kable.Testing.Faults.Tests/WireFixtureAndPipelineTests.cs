@@ -6,17 +6,19 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class WireFixtureAndPipelineTests
 {
     [Fact]
-    public async Task CoalesceFaultPlan_DeliversMultipleFramesInSinglePipeReadResult()
+    public async Task CoalesceFaultPlan_WhenTwoFramesWritten_DeliversSinglePipeReadResult()
     {
         var coalesce = new CoalesceFaultPlan(frameCount: 2, frameDelimiter: (byte)'\n');
         await using var context = new FaultInjectionConnectionContext(coalesce);
@@ -28,12 +30,12 @@ public sealed class WireFixtureAndPipelineTests
         string combined = Encoding.ASCII.GetString(read.Buffer.ToArray());
         context.Input.AdvanceTo(read.Buffer.End);
 
-        combined.Should().Be("A\nB\n");
-        coalesce.CoalescedFlushes.Should().Be(1);
+        combined.ShouldBe("A\nB\n");
+        coalesce.CoalescedFlushes.ShouldBe(1);
     }
 
     [Fact]
-    public async Task LateReplyFaultPlan_CidSessionStaysAliveAndDeliversLateReplyWithoutCorruptingNextRequest()
+    public async Task LateReplyFaultPlan_WhenCidSessionUsed_StaysAliveAndDeliversLateReply()
     {
         var latePlan = new LateReplyFaultPlan(delay: TimeSpan.FromMilliseconds(300), deliverAfterDelay: true, triggerOnWrite: 1);
         await using var context = new FaultInjectionConnectionContext(latePlan);
@@ -51,20 +53,20 @@ public sealed class WireFixtureAndPipelineTests
             await context.WriteInboundAsync(Encoding.ASCII.GetBytes(req2.Replace("REQ", "RESP", StringComparison.Ordinal) + "\n"));
         });
 
-        Func<Task> timedOut = async () => await session.RequestAsync<string>("CID:1:REQ", TimeSpan.FromMilliseconds(100));
-        await timedOut.Should().ThrowAsync<DeviceTimeoutException>();
-        session.IsConnected.Should().BeTrue();
+        await Should.ThrowAsync<DeviceTimeoutException>(async () =>
+            await session.RequestAsync<string>("CID:1:REQ", TimeSpan.FromMilliseconds(100)));
+        session.IsConnected.ShouldBeTrue();
 
         await Task.Delay(320);
         string second = await session.RequestAsync<string>("CID:2:REQ", TimeSpan.FromSeconds(2));
         await peerTask;
 
-        second.Should().Be("CID:2:RESP");
-        latePlan.DeliveredLateCount.Should().Be(1);
+        second.ShouldBe("CID:2:RESP");
+        latePlan.DeliveredLateCount.ShouldBe(1);
     }
 
     [Fact]
-    public async Task WireFixturePlayer_ReplaysHexAndByteExchanges_ThroughComposableFaultPlans()
+    public async Task WireFixturePlayer_WithComposableFaultPlans_ReplaysHexAndByteExchanges()
     {
         var player = new WireFixturePlayer()
             .AddExchange("52 45 51 5F 31 0A", "41 43 4B 5F 31 0A")
@@ -84,25 +86,23 @@ public sealed class WireFixtureAndPipelineTests
         string r2 = await session.RequestAsync<string>("REQ_2", TimeSpan.FromSeconds(3));
         WireReplayResult summary = await replayTask;
 
-        r1.Should().Be("ACK_1");
-        r2.Should().Be("ACK_2");
-        summary.ExchangesCompleted.Should().Be(2);
-        summary.BytesReceived.Should().Be(12);
-        summary.BytesSent.Should().Be(12);
-        dribble.InboundChunksEmitted.Should().Be(6);
+        r1.ShouldBe("ACK_1");
+        r2.ShouldBe("ACK_2");
+        summary.ExchangesCompleted.ShouldBe(2);
+        summary.BytesReceived.ShouldBe(12);
+        summary.BytesSent.ShouldBe(12);
+        dribble.InboundChunksEmitted.ShouldBe(6);
     }
 
     [Fact]
     public void WireFixturePlayer_ParseHex_SupportsPrefixesAndSeparatorsAndRejectsInvalidInput()
     {
         byte[] parsed = WireFixturePlayer.ParseHex("0x01 0x03-00:00\n00 02 C4 0B");
-        parsed.Should().Equal(0x01, 0x03, 0x00, 0x00, 0x00, 0x02, 0xC4, 0x0B);
-        WireFixturePlayer.FormatHex(parsed).Should().Be("01 03 00 00 00 02 C4 0B");
+        parsed.ShouldBe(new byte[] { 0x01, 0x03, 0x00, 0x00, 0x00, 0x02, 0xC4, 0x0B });
+        WireFixturePlayer.FormatHex(parsed).ShouldBe("01 03 00 00 00 02 C4 0B");
 
-        Action odd = () => WireFixturePlayer.ParseHex("ABC");
-        Action badChar = () => WireFixturePlayer.ParseHex("ZZ");
-        odd.Should().Throw<FormatException>();
-        badChar.Should().Throw<FormatException>();
+        Should.Throw<FormatException>(() => WireFixturePlayer.ParseHex("ABC"));
+        Should.Throw<FormatException>(() => WireFixturePlayer.ParseHex("ZZ"));
     }
 
     private sealed class CidLineCodec : IProtocolCodec<string>

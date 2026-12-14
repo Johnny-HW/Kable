@@ -6,7 +6,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -14,9 +13,12 @@ using Kable.Exceptions;
 using Kable.Extensions;
 using Kable.Tests.Fixtures;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SerialFaultInjectionTests
 {
     [Fact]
@@ -25,8 +27,8 @@ public sealed class SerialFaultInjectionTests
         var factory = new SerialPortConnectionFactory("COM9999");
 
         Func<Task> act = () => factory.ConnectAsync().AsTask();
-        (await act.Should().ThrowAsync<Exception>())
-           .Where(e => e is System.IO.IOException || e is UnauthorizedAccessException || e is PlatformNotSupportedException);
+        var ex = await Should.ThrowAsync<Exception>(act);
+        (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is PlatformNotSupportedException).ShouldBeTrue();
     }
 
     [Fact]
@@ -36,11 +38,11 @@ public sealed class SerialFaultInjectionTests
         using var dummyStream = new System.IO.MemoryStream();
         var context = new SerialPortConnectionContext(port, dummyStream);
 
-        context.ConnectionClosed.IsCancellationRequested.Should().BeFalse();
+        context.ConnectionClosed.IsCancellationRequested.ShouldBeFalse();
 
         await context.DisposeAsync();
 
-        context.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
+        context.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
     }
 
     [Fact]
@@ -50,12 +52,12 @@ public sealed class SerialFaultInjectionTests
         using var memoryStream = new System.IO.MemoryStream();
         var context = new SerialPortConnectionContext(port, memoryStream);
 
-        context.ConnectionClosed.IsCancellationRequested.Should().BeFalse();
+        context.ConnectionClosed.IsCancellationRequested.ShouldBeFalse();
 
         // Abrupt physical cable disconnect
         context.Abort("USB-to-Serial unplugged");
 
-        context.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
+        context.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
 
         // Re-entrant DisposeAsync should complete without deadlock
         await context.DisposeAsync();
@@ -77,7 +79,7 @@ public sealed class SerialFaultInjectionTests
         var factory = new SerialPortConnectionFactory(nonExistentPort);
         Func<Task> act = async () => await factory.ConnectAsync();
 
-        await act.Should().ThrowAsync<Exception>()
-            .Where(e => e is System.IO.IOException || e is ArgumentException || e is UnauthorizedAccessException || e is PlatformNotSupportedException);
+        var ex = await Should.ThrowAsync<Exception>(act);
+        (ex is System.IO.IOException || ex is ArgumentException || ex is UnauthorizedAccessException || ex is PlatformNotSupportedException).ShouldBeTrue();
     }
 }

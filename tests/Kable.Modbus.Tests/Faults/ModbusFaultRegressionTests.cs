@@ -1,6 +1,7 @@
 namespace Kable.Modbus.Tests.Faults;
 
 using System.IO.Pipelines;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Exceptions;
@@ -9,12 +10,14 @@ using Kable.Modbus.Messages;
 using Kable.Modbus.Rtu;
 using Kable.Modbus.Slave;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class ModbusFaultRegressionTests
 {
     [Fact]
-    public async Task TcpMasterAndSlave_SurviveByteDribbleFaults()
+    public async Task TcpMasterAndSlave_ByteDribbleFault_RoundTripsCleanly()
     {
         var dribble = new DribbleFaultPlan(chunkSize: 1, applyToInbound: true, applyToOutbound: true, yieldBetweenChunks: false);
         await using var faultContext = new FaultInjectionConnectionContext(dribble);
@@ -32,12 +35,12 @@ public sealed class ModbusFaultRegressionTests
         await master.ConnectAsync();
 
         ushort[] read = await master.ReadHoldingRegistersAsync(10, 2);
-        Assert.Equal(new ushort[] { 0x1122, 0x3344 }, read);
-        Assert.True(dribble.InboundChunksEmitted > 1);
-        Assert.True(dribble.OutboundChunksEmitted > 1);
+        read.ShouldBe(new ushort[] { 0x1122, 0x3344 });
+        dribble.InboundChunksEmitted.ShouldBeGreaterThan(1);
+        dribble.OutboundChunksEmitted.ShouldBeGreaterThan(1);
 
         await master.MaskWriteRegisterAsync(10, 0x00FF, 0xAA00);
-        Assert.Equal((ushort)0xAA22, store.GetHoldingRegister(10));
+        store.GetHoldingRegister(10).ShouldBe((ushort)0xAA22);
     }
 
     [Fact]
@@ -60,13 +63,13 @@ public sealed class ModbusFaultRegressionTests
 
         Task<ushort[]> t1 = master.ReadHoldingRegistersAsync(0, 1);
         await Task.Delay(30);
-        Assert.False(t1.IsCompleted);
+        t1.IsCompleted.ShouldBeFalse();
         Task<ushort[]> t2 = master.ReadHoldingRegistersAsync(1, 1);
         ushort[][] results = await Task.WhenAll(t1, t2);
 
-        Assert.Equal(new ushort[] { 100 }, results[0]);
-        Assert.Equal(new ushort[] { 200 }, results[1]);
-        Assert.True(coalesce.CoalescedFlushes >= 1);
+        results[0].ShouldBe(new ushort[] { 100 });
+        results[1].ShouldBe(new ushort[] { 200 });
+        coalesce.CoalescedFlushes.ShouldBeGreaterThanOrEqualTo(1);
     }
 
     [Theory]
@@ -95,18 +98,18 @@ public sealed class ModbusFaultRegressionTests
 
         if (tcpReset)
         {
-            await Assert.ThrowsAsync<DeviceDisconnectedException>(() => master.ReadHoldingRegistersAsync(0, 1));
-            Assert.True(fault.ResetInjected);
+            await Should.ThrowAsync<DeviceDisconnectedException>(() => master.ReadHoldingRegistersAsync(0, 1));
+            fault.ResetInjected.ShouldBeTrue();
         }
         else
         {
-            await Assert.ThrowsAsync<DeviceTimeoutException>(() => master.ReadHoldingRegistersAsync(0, 1));
-            Assert.True(fault.BlackholeTriggered);
+            await Should.ThrowAsync<DeviceTimeoutException>(() => master.ReadHoldingRegistersAsync(0, 1));
+            fault.BlackholeTriggered.ShouldBeTrue();
         }
     }
 
     [Fact]
-    public async Task RtuMasterAndSlave_SurviveDribbleAndRejectLateReply()
+    public async Task RtuMasterAndSlave_DribbleAndLateReply_SurviveDribbleAndTimeoutLateReply()
     {
         var dribble = new DribbleFaultPlan(chunkSize: 1, applyToInbound: true, applyToOutbound: true, yieldBetweenChunks: false);
         await using var faultContext = new FaultInjectionConnectionContext(dribble);
@@ -124,7 +127,7 @@ public sealed class ModbusFaultRegressionTests
         ushort[] largeWrite = Enumerable.Range(1, 124).Select(i => (ushort)i).ToArray();
         await master.WriteMultipleRegistersChunkedAsync(10, largeWrite);
         ushort[] readBack = await master.ReadHoldingRegistersChunkedAsync(10, 124);
-        Assert.Equal(largeWrite, readBack);
+        readBack.ShouldBe(largeWrite);
 
         // Late-reply fault on a separate RTU link triggers DeviceTimeoutException cleanly.
         var latePlan = new LateReplyFaultPlan(TimeSpan.FromMilliseconds(250), deliverAfterDelay: true);
@@ -137,9 +140,9 @@ public sealed class ModbusFaultRegressionTests
             new ModbusRtuOptions { DefaultUnitId = 1, Timeout = TimeSpan.FromMilliseconds(80) });
         await lateMaster.ConnectAsync();
 
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => lateMaster.ReadHoldingRegistersAsync(0, 1));
-        Assert.False(lateMaster.IsConnected);
-        Assert.Equal(1, latePlan.DelayedCount);
+        await Should.ThrowAsync<DeviceTimeoutException>(() => lateMaster.ReadHoldingRegistersAsync(0, 1));
+        lateMaster.IsConnected.ShouldBeFalse();
+        latePlan.DelayedCount.ShouldBe(1);
     }
 
     private sealed class PeerConnectionContext(FaultInjectionConnectionContext inner) : IConnectionContext

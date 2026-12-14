@@ -3,7 +3,9 @@ namespace Kable.Gem300.Tests.E90;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using System.Linq;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem.Models;
@@ -15,6 +17,7 @@ using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E90SubstrateManagerTests
 {
     private static void BindE90Roles(GemEngine engine)
@@ -69,14 +72,14 @@ public sealed class E90SubstrateManagerTests
         E90Substrate substrate = await manager.CreateSubstrateAsync("WAFER-01", "LP1.Slot1", lotId: "LOT-A", sourceCarrierId: "CARR01", sourceSlot: 1);
         timeProvider.Advance(TimeSpan.FromSeconds(5));
 
-        (await manager.TransferSubstrateAsync("WAFER-01", targetLocationId)).Should().BeTrue();
+        (await manager.TransferSubstrateAsync("WAFER-01", targetLocationId)).ShouldBeTrue();
 
-        source.IsOccupied.Should().BeFalse();
-        target.IsOccupied.Should().BeTrue();
-        target.SubstrateId.Should().Be("WAFER-01");
-        substrate.CurrentLocationId.Should().Be(targetLocationId);
-        substrate.TransportState.Should().Be(expectedTransport);
-        substrate.History.Should().HaveCount(2);
+        source.IsOccupied.ShouldBeFalse();
+        target.IsOccupied.ShouldBeTrue();
+        target.SubstrateId.ShouldBe("WAFER-01");
+        substrate.CurrentLocationId.ShouldBe(targetLocationId);
+        substrate.TransportState.ShouldBe(expectedTransport);
+        substrate.History.Count().ShouldBe(2);
     }
 
     [Theory]
@@ -104,37 +107,37 @@ public sealed class E90SubstrateManagerTests
         switch (scenario)
         {
             case "mark-lost":
-                (await manager.MarkLostAsync("W01", "Dropped")).Should().BeTrue();
-                (await manager.TransferSubstrateAsync("W01", "LP2.Slot1")).Should().BeFalse();
+                (await manager.MarkLostAsync("W01", "Dropped")).ShouldBeTrue();
+                (await manager.TransferSubstrateAsync("W01", "LP2.Slot1")).ShouldBeFalse();
                 break;
             case "recover-same-loc":
-                (await manager.StartProcessingAsync("W01", "RCP-1")).Should().BeTrue();
-                (await manager.CompleteProcessingAsync("W01", E90SubstrateProcessingState.Aborted)).Should().BeTrue();
-                (await manager.RecoverSubstrateAsync("W01")).Should().BeTrue();
+                (await manager.StartProcessingAsync("W01", "RCP-1")).ShouldBeTrue();
+                (await manager.CompleteProcessingAsync("W01", E90SubstrateProcessingState.Aborted)).ShouldBeTrue();
+                (await manager.RecoverSubstrateAsync("W01")).ShouldBeTrue();
                 break;
             case "recover-new-loc":
-                (await manager.MarkLostAsync("W01", "SensorLost")).Should().BeTrue();
-                (await manager.RecoverSubstrateAsync("W01", recoveryLocation)).Should().BeTrue();
-                lp2.IsOccupied.Should().BeTrue();
-                wafer.TransportState.Should().Be(E90SubstrateTransportState.AtDestination);
+                (await manager.MarkLostAsync("W01", "SensorLost")).ShouldBeTrue();
+                (await manager.RecoverSubstrateAsync("W01", recoveryLocation)).ShouldBeTrue();
+                lp2.IsOccupied.ShouldBeTrue();
+                wafer.TransportState.ShouldBe(E90SubstrateTransportState.AtDestination);
                 break;
             case "skip":
-                (await manager.SkipSubstrateAsync("W01", "OperatorSkip")).Should().BeTrue();
+                (await manager.SkipSubstrateAsync("W01", "OperatorSkip")).ShouldBeTrue();
                 break;
         }
 
-        wafer.ProcessingState.Should().Be(expectedState);
+        wafer.ProcessingState.ShouldBe(expectedState);
         if (recoveryLocation is null)
         {
-            chamber.IsOccupied.Should().Be(expectLocationOccupied || scenario == "skip");
+            chamber.IsOccupied.ShouldBe(expectLocationOccupied || scenario == "skip");
         }
         else
         {
-            chamber.IsOccupied.Should().BeFalse();
+            chamber.IsOccupied.ShouldBeFalse();
         }
 
-        engine.Variables.TryGetValue(new GemId(6103), out SecsItem? stateVar).Should().BeTrue();
-        stateVar!.GetU1().Should().Be((byte)expectedState);
+        engine.Variables.TryGetValue(new GemId(6103), out SecsItem? stateVar).ShouldBeTrue();
+        stateVar!.GetU1().ShouldBe((byte)expectedState);
     }
 
     [Fact]
@@ -163,14 +166,14 @@ public sealed class E90SubstrateManagerTests
             sourceSlot: 1,
             destinationLocationId: "LP1.Slot2");
 
-        (await manager.TransferSubstrateAsync("WAFER-99", "Chamber1")).Should().BeTrue();
-        (await manager.StartProcessingAsync("WAFER-99", "ETCH_V2")).Should().BeTrue();
-        (await manager.CompleteProcessingAsync("WAFER-99", E90SubstrateProcessingState.Processed)).Should().BeTrue();
-        (await manager.TransferSubstrateAsync("WAFER-99", "LP1.Slot2")).Should().BeTrue();
+        (await manager.TransferSubstrateAsync("WAFER-99", "Chamber1")).ShouldBeTrue();
+        (await manager.StartProcessingAsync("WAFER-99", "ETCH_V2")).ShouldBeTrue();
+        (await manager.CompleteProcessingAsync("WAFER-99", E90SubstrateProcessingState.Processed)).ShouldBeTrue();
+        (await manager.TransferSubstrateAsync("WAFER-99", "LP1.Slot2")).ShouldBeTrue();
 
-        wafer.TransportState.Should().Be(E90SubstrateTransportState.AtDestination);
-        wafer.ProcessingState.Should().Be(E90SubstrateProcessingState.Processed);
-        wafer.RecipeId.Should().Be("ETCH_V2");
+        wafer.TransportState.ShouldBe(E90SubstrateTransportState.AtDestination);
+        wafer.ProcessingState.ShouldBe(E90SubstrateProcessingState.Processed);
+        wafer.RecipeId.ShouldBe("ETCH_V2");
 
         // Query Substrate via E39 S14F1
         SecsItem s14f1 = SecsItem.L(
@@ -184,11 +187,11 @@ public sealed class E90SubstrateManagerTests
                 SecsItem.A("SubstProcessingState"),
                 SecsItem.A("LotID")));
         await engine.Router.DispatchAsync(transport, HsmsMessage.CreateData(1, 14, 1, replyExpected: true, systemBytes: 100, s14f1));
-        transport.Replies.TryDequeue(out var s14f2).Should().BeTrue();
-        s14f2.Body![0][0][1][0][1].GetString().Should().Be("LP1.Slot2");
-        s14f2.Body![0][0][1][1][1].GetU1().Should().Be((byte)E90SubstrateTransportState.AtDestination);
-        s14f2.Body![0][0][1][2][1].GetU1().Should().Be((byte)E90SubstrateProcessingState.Processed);
-        s14f2.Body![0][0][1][3][1].GetString().Should().Be("LOT-300");
+        transport.Replies.TryDequeue(out var s14f2).ShouldBeTrue();
+        s14f2.Body![0][0][1][0][1].GetString().ShouldBe("LP1.Slot2");
+        s14f2.Body![0][0][1][1][1].GetU1().ShouldBe((byte)E90SubstrateTransportState.AtDestination);
+        s14f2.Body![0][0][1][2][1].GetU1().ShouldBe((byte)E90SubstrateProcessingState.Processed);
+        s14f2.Body![0][0][1][3][1].GetString().ShouldBe("LOT-300");
 
         // Query SubstrateLocation via E39 S14F1
         SecsItem locQuery = SecsItem.L(
@@ -198,16 +201,16 @@ public sealed class E90SubstrateManagerTests
             SecsItem.L(),
             SecsItem.L(SecsItem.A("SubstLocState"), SecsItem.A("SubstID")));
         await engine.Router.DispatchAsync(transport, HsmsMessage.CreateData(1, 14, 1, replyExpected: true, systemBytes: 101, locQuery));
-        transport.Replies.TryDequeue(out var locReply).Should().BeTrue();
-        locReply.Body![0][0][1][0][1].GetU1().Should().Be((byte)E90LocationState.Occupied);
-        locReply.Body![0][0][1][1][1].GetString().Should().Be("WAFER-99");
+        transport.Replies.TryDequeue(out var locReply).ShouldBeTrue();
+        locReply.Body![0][0][1][0][1].GetU1().ShouldBe((byte)E90LocationState.Occupied);
+        locReply.Body![0][0][1][1][1].GetString().ShouldBe("WAFER-99");
 
         // Remove substrate
-        (await manager.RemoveSubstrateAsync("WAFER-99")).Should().BeTrue();
-        oss.Store.TryGet("Substrate", "WAFER-99", out _).Should().BeFalse();
+        (await manager.RemoveSubstrateAsync("WAFER-99")).ShouldBeTrue();
+        oss.Store.TryGet("Substrate", "WAFER-99", out _).ShouldBeFalse();
 
         // 5 S6F11 primary events emitted (Created, 2x LocationChanged, ProcessingStarted, ProcessingCompleted, Removed -> 6 total)
-        transport.SentPrimaries.Should().HaveCount(6);
-        transport.SentPrimaries.Should().OnlyContain(p => p.Stream == 6 && p.Function == 11);
+        transport.SentPrimaries.Count().ShouldBe(6);
+        transport.SentPrimaries.ShouldAllBe(p => p.Stream == 6 && p.Function == 11);
     }
 }

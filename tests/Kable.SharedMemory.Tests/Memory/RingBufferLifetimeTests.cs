@@ -1,8 +1,12 @@
 namespace Kable.SharedMemory.Tests.Memory;
 
+using Common.Testing.Async;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Memory;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class RingBufferLifetimeTests
 {
     [Theory]
@@ -10,62 +14,62 @@ public class RingBufferLifetimeTests
     [InlineData(-1)]
     [InlineData(int.MinValue)]
     [InlineData(3)]
-    public void InvalidCapacity_IsRejectedBeforeMapping(int capacity)
-        => Assert.Throws<ArgumentException>(() => SharedMemoryRingBuffer.Create(
+    public void Create_InvalidCapacity_IsRejectedBeforeMapping(int capacity)
+        => Should.Throw<ArgumentException>(() => SharedMemoryRingBuffer.Create(
             "invalid_" + Guid.NewGuid().ToString("N"), capacity));
 
     [Fact]
-    public async Task DisposedEndpoint_AllQueriesAndRepeatedClosureAreSafe()
+    public async Task DisposedEndpoint_AllQueriesAndRepeatedClosure_AreSafe()
     {
         using var pair = new RingBufferPair();
         pair.Reader.Dispose();
         pair.Reader.Dispose();
         pair.Reader.Close();
-        Assert.True(pair.Reader.IsClosed);
-        Assert.Equal(0, pair.Reader.Read(new byte[1]));
-        Assert.Equal(0, pair.Reader.Write(new byte[1]));
-        Assert.True(pair.Reader.WaitForData(0));
-        Assert.True(pair.Reader.WaitForSpace(0));
-        Assert.True(await pair.Reader.WaitForDataAsync());
-        Assert.True(await pair.Reader.WaitForSpaceAsync());
-        Assert.True(pair.Writer.IsClosed);
+        pair.Reader.IsClosed.ShouldBeTrue();
+        pair.Reader.Read(new byte[1]).ShouldBe(0);
+        pair.Reader.Write(new byte[1]).ShouldBe(0);
+        pair.Reader.WaitForData(0).ShouldBeTrue();
+        pair.Reader.WaitForSpace(0).ShouldBeTrue();
+        (await pair.Reader.WaitForDataAsync()).ShouldBeTrue();
+        (await pair.Reader.WaitForSpaceAsync()).ShouldBeTrue();
+        pair.Writer.IsClosed.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task WaitsInOppositeDirections_OnSameEndpointAreIndependent()
+    public async Task WaitAsync_OppositeDirections_OnSameEndpointAreIndependent()
     {
         using var pair = new RingBufferPair();
         Task<bool> data = pair.Writer.WaitForDataAsync().AsTask();
-        Assert.True(await pair.Writer.WaitForSpaceAsync());
+        (await pair.Writer.WaitForSpaceAsync()).ShouldBeTrue();
         pair.Reader.Close();
-        Assert.True(await data.WaitAsync(TimeSpan.FromSeconds(5)));
+        (await data.WaitAsync(TimeSpan.FromSeconds(5))).ShouldBeTrue();
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SynchronousWait_StillSupportsCancellationAndReuse(bool space)
+    public async Task SynchronousWait_WhenCanceled_SupportsCancellationAndReuse(bool space)
     {
         using var pair = new RingBufferPair();
         pair.Prepare(space);
         using var cancellation = new CancellationTokenSource();
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new AsyncTestSignal();
         Task<bool> wait = Task.Run(() =>
         {
-            started.SetResult();
+            started.Set();
             return space ? pair.Writer.WaitForSpace(Timeout.Infinite, cancellation.Token)
                 : pair.Reader.WaitForData(Timeout.Infinite, cancellation.Token);
         });
-        await started.Task;
+        await started.WaitAsync();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+        await Should.ThrowAsync<OperationCanceledException>(
             () => wait.WaitAsync(TimeSpan.FromSeconds(5)));
         pair.Signal(space);
-        Assert.True(await pair.WaitAsync(space));
+        (await pair.WaitAsync(space)).ShouldBeTrue();
     }
 
     [Fact]
-    public async Task ReadyAsyncWaits_HaveNoManagedAllocationAfterWarmup()
+    public async Task ReadyAsyncWaits_AfterWarmup_HaveNoManagedAllocation()
     {
         using var pair = new RingBufferPair();
         pair.Signal(false);
@@ -75,7 +79,7 @@ public class RingBufferLifetimeTests
         for (int i = 0; i < 10000; i++)
             if (await pair.Reader.WaitForDataAsync()) ready++;
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(10000, ready);
-        Assert.Equal(0, allocated);
+        ready.ShouldBe(10000);
+        allocated.ShouldBe(0);
     }
 }

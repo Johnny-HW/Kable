@@ -10,8 +10,11 @@ using Kable.Codecs;
 using Kable.Engine;
 using Kable.Observability;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionSnapshotTests
 {
     [Theory]
@@ -32,19 +35,19 @@ public sealed class SessionSnapshotTests
         var sent = await factory.Context.RemoteRead.ReadAsync();
         factory.Context.RemoteRead.AdvanceTo(sent.Buffer.End);
         await factory.Context.RemoteWrite.WriteAsync(new byte[] { 2 });
-        Assert.Same(response, await pending);
-        Assert.Equal(observe ? 1 : 0, request.Calls);
-        Assert.Equal(observe ? 1 : 0, response.Calls);
+        (await pending).ShouldBeSameAs(response);
+        request.Calls.ShouldBe(observe ? 1 : 0);
+        response.Calls.ShouldBe(observe ? 1 : 0);
         if (observer != null)
         {
             var traces = new List<PacketTraceRecord>();
             while (observer.CommandStream.TryRead(out var trace)) traces.Add(trace);
-            var tx = Assert.Single(traces, t => t.Tag == "REQ_TX");
-            var rx = Assert.Single(traces, t => t.Tag == "RESP_RX");
-            Assert.Equal(PacketDirection.Tx, tx.Direction);
-            Assert.Equal(PacketDirection.Rx, rx.Direction);
-            Assert.Equal(new byte[] { 1 }, tx.RawBytes.ToArray());
-            Assert.Equal(new byte[] { 2 }, rx.RawBytes.ToArray());
+            var tx = traces.Where(t => t.Tag == "REQ_TX").ShouldHaveSingleItem();
+            var rx = traces.Where(t => t.Tag == "RESP_RX").ShouldHaveSingleItem();
+            tx.Direction.ShouldBe(PacketDirection.Tx);
+            rx.Direction.ShouldBe(PacketDirection.Rx);
+            tx.RawBytes.ToArray().ShouldBe(new byte[] { 1 });
+            rx.RawBytes.ToArray().ShouldBe(new byte[] { 2 });
         }
     }
 

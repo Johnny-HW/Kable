@@ -3,11 +3,14 @@ namespace Kable.Gem300.Tests.E84;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using System.Linq;
+using Shouldly;
 using Kable.Gem300.E84;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E84HandshakeControllerTests
 {
     [Theory]
@@ -25,31 +28,31 @@ public sealed class E84HandshakeControllerTests
         controller.TransferCompleted += (_, e) => completed.Add(e);
 
         await controller.StartAsync();
-        port.PassiveSignals.Should().Be(E84PassiveSignals.HoAvbl | E84PassiveSignals.Es);
+        port.PassiveSignals.ShouldBe(E84PassiveSignals.HoAvbl | E84PassiveSignals.Es);
 
         port.SetActiveSignals(E84ActiveSignals.Valid | E84ActiveSignals.Cs0);
-        controller.State.Should().Be(E84HandshakeState.WaitTrReq);
-        controller.ActiveTransferType.Should().Be(expectedType);
-        port.PassiveSignals.HasFlag(expectedRequestBit).Should().BeTrue();
+        controller.State.ShouldBe(E84HandshakeState.WaitTrReq);
+        controller.ActiveTransferType.ShouldBe(expectedType);
+        port.PassiveSignals.HasFlag(expectedRequestBit).ShouldBeTrue();
 
         port.SetActiveBit(E84ActiveSignals.TrReq, true);
-        controller.State.Should().Be(E84HandshakeState.WaitBusyOn);
-        port.PassiveSignals.HasFlag(E84PassiveSignals.Ready).Should().BeTrue();
+        controller.State.ShouldBe(E84HandshakeState.WaitBusyOn);
+        port.PassiveSignals.HasFlag(E84PassiveSignals.Ready).ShouldBeTrue();
 
         port.SetActiveBit(E84ActiveSignals.Busy, true);
-        controller.State.Should().Be(E84HandshakeState.Transferring);
+        controller.State.ShouldBe(E84HandshakeState.Transferring);
 
         await controller.SetCarrierPresentAsync(!initialCarrierPresent);
-        controller.State.Should().Be(E84HandshakeState.WaitBusyOff);
-        port.PassiveSignals.HasFlag(expectedRequestBit).Should().BeFalse();
+        controller.State.ShouldBe(E84HandshakeState.WaitBusyOff);
+        port.PassiveSignals.HasFlag(expectedRequestBit).ShouldBeFalse();
 
         port.SetActiveSignals(E84ActiveSignals.Valid | E84ActiveSignals.Cs0 | E84ActiveSignals.Compt);
-        controller.State.Should().Be(E84HandshakeState.WaitValidOff);
-        port.PassiveSignals.HasFlag(E84PassiveSignals.Ready).Should().BeFalse();
+        controller.State.ShouldBe(E84HandshakeState.WaitValidOff);
+        port.PassiveSignals.HasFlag(E84PassiveSignals.Ready).ShouldBeFalse();
 
         port.SetActiveSignals(E84ActiveSignals.None);
-        controller.State.Should().Be(E84HandshakeState.Idle);
-        completed.Should().ContainSingle(c => c.TransferType == expectedType && !c.ContinuousHandoff);
+        controller.State.ShouldBe(E84HandshakeState.Idle);
+        completed.Where(c => c.TransferType == expectedType && !c.ContinuousHandoff).ShouldHaveSingleItem();
     }
 
     [Theory]
@@ -117,7 +120,7 @@ public sealed class E84HandshakeControllerTests
         }
 
         port.SetActiveSignals(E84ActiveSignals.Cont);
-        controller.State.Should().Be(E84HandshakeState.WaitNextTransfer);
+        controller.State.ShouldBe(E84HandshakeState.WaitNextTransfer);
         tp.Advance(options.TP6);
         AssertFaulted(controller, port, E84FaultCode.TP6Timeout);
     }
@@ -133,7 +136,7 @@ public sealed class E84HandshakeControllerTests
 
         port.SetActiveSignals(E84ActiveSignals.Valid | E84ActiveSignals.Cs0);
         port.SetActiveBit(E84ActiveSignals.TrReq, true);
-        controller.State.Should().Be(E84HandshakeState.WaitBusyOn);
+        controller.State.ShouldBe(E84HandshakeState.WaitBusyOn);
 
         if (viaExternalPassiveDrop)
         {
@@ -144,24 +147,24 @@ public sealed class E84HandshakeControllerTests
             await controller.TriggerEmergencyStopAsync("Light curtain breached");
         }
 
-        controller.State.Should().Be(E84HandshakeState.Faulted);
-        controller.FaultCode.Should().Be(E84FaultCode.EmergencyStop);
-        port.PassiveSignals.Should().Be(E84PassiveSignals.None);
+        controller.State.ShouldBe(E84HandshakeState.Faulted);
+        controller.FaultCode.ShouldBe(E84FaultCode.EmergencyStop);
+        port.PassiveSignals.ShouldBe(E84PassiveSignals.None);
 
         port.SetActiveSignals(E84ActiveSignals.None);
         await controller.ResetAsync();
 
-        controller.State.Should().Be(E84HandshakeState.Idle);
-        controller.FaultCode.Should().Be(E84FaultCode.None);
-        port.PassiveSignals.Should().Be(E84PassiveSignals.HoAvbl | E84PassiveSignals.Es);
+        controller.State.ShouldBe(E84HandshakeState.Idle);
+        controller.FaultCode.ShouldBe(E84FaultCode.None);
+        port.PassiveSignals.ShouldBe(E84PassiveSignals.HoAvbl | E84PassiveSignals.Es);
     }
 
     private static void AssertFaulted(E84HandshakeController controller, InMemoryE84SignalPort port, E84FaultCode code)
     {
-        controller.State.Should().Be(E84HandshakeState.Faulted);
-        controller.FaultCode.Should().Be(code);
-        port.PassiveSignals.HasFlag(E84PassiveSignals.HoAvbl).Should().BeFalse();
-        port.PassiveSignals.HasFlag(E84PassiveSignals.LReq).Should().BeFalse();
-        port.PassiveSignals.HasFlag(E84PassiveSignals.Ready).Should().BeFalse();
+        controller.State.ShouldBe(E84HandshakeState.Faulted);
+        controller.FaultCode.ShouldBe(code);
+        port.PassiveSignals.HasFlag(E84PassiveSignals.HoAvbl).ShouldBeFalse();
+        port.PassiveSignals.HasFlag(E84PassiveSignals.LReq).ShouldBeFalse();
+        port.PassiveSignals.HasFlag(E84PassiveSignals.Ready).ShouldBeFalse();
     }
 }

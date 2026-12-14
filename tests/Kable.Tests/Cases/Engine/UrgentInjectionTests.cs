@@ -4,12 +4,14 @@ using System;
 using System.Buffers;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class UrgentInjectionTests
 {
     [Fact]
@@ -30,12 +32,12 @@ public class UrgentInjectionTests
         var sentString = Encoding.UTF8.GetString(BuffersExtensions.ToArray(readResult.Buffer));
         factory.Context.RemoteRead.AdvanceTo(readResult.Buffer.End);
 
-        sentString.Should().Contain("SLOW_MEASURE_CMD");
-        sentString.Should().Contain("EMERGENCY_STOP");
+        sentString.ShouldContain("SLOW_MEASURE_CMD");
+        sentString.ShouldContain("EMERGENCY_STOP");
 
 
         await factory.Context.WriteAsciiLineAsync("SLOW_MEASURE_ACK", 0x0A);
         var res = await slowCommandTask;
-        res.Should().Be("SLOW_MEASURE_ACK");
+        res.ShouldBe("SLOW_MEASURE_ACK");
     }
 }

@@ -1,9 +1,11 @@
 namespace Kable.Gem300.Tests.E40;
 
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem300.E40;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E40StateMachineTests
 {
     [Theory]
@@ -20,8 +22,8 @@ public sealed class E40StateMachineTests
     public void CanDequeue_MatchesExpectedStateMatrix(E40ProcessJobState state, bool expected)
     {
         var sm = new E40ProcessJobStateMachine("PJ01", state);
-        sm.CanDequeue.Should().Be(expected);
-        sm.IsTerminal.Should().Be(state == E40ProcessJobState.Complete);
+        sm.CanDequeue.ShouldBe(expected);
+        sm.IsTerminal.ShouldBe(state == E40ProcessJobState.Complete);
     }
 
     [Theory]
@@ -57,8 +59,8 @@ public sealed class E40StateMachineTests
             _ => false
         };
 
-        actual.Should().Be(expectedAccepted);
-        sm.State.Should().Be(expectedState);
+        actual.ShouldBe(expectedAccepted);
+        sm.State.ShouldBe(expectedState);
     }
 
     [Fact]
@@ -68,21 +70,21 @@ public sealed class E40StateMachineTests
         int events = 0;
         sm.StateChanged += (_, _) => events++;
 
-        sm.TryBeginSetup().Should().BeTrue();
-        sm.TryCompleteSetup(startImmediately: false).Should().BeTrue();
-        sm.State.Should().Be(E40ProcessJobState.WaitingForStart);
+        sm.TryBeginSetup().ShouldBeTrue();
+        sm.TryCompleteSetup(startImmediately: false).ShouldBeTrue();
+        sm.State.ShouldBe(E40ProcessJobState.WaitingForStart);
 
-        sm.TryStart().Should().BeTrue();
-        sm.TryPause().Should().BeTrue();
-        sm.TryCompletePause().Should().BeTrue();
-        sm.State.Should().Be(E40ProcessJobState.Paused);
+        sm.TryStart().ShouldBeTrue();
+        sm.TryPause().ShouldBeTrue();
+        sm.TryCompletePause().ShouldBeTrue();
+        sm.State.ShouldBe(E40ProcessJobState.Paused);
 
-        sm.TryResume().Should().BeTrue();
-        sm.TryCompleteProcess().Should().BeTrue();
-        sm.State.Should().Be(E40ProcessJobState.ProcessComplete);
+        sm.TryResume().ShouldBeTrue();
+        sm.TryCompleteProcess().ShouldBeTrue();
+        sm.State.ShouldBe(E40ProcessJobState.ProcessComplete);
 
-        sm.TryComplete().Should().BeTrue();
-        sm.State.Should().Be(E40ProcessJobState.Complete);
-        events.Should().Be(8);
+        sm.TryComplete().ShouldBeTrue();
+        sm.State.ShouldBe(E40ProcessJobState.Complete);
+        events.ShouldBe(8);
     }
 }

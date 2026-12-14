@@ -2,17 +2,20 @@ namespace Kable.Tests.Cases.Codecs;
 
 using System;
 using System.Buffers;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core.Checksums;
 using Kable.Tests.Infrastructure;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusRtuReadCandidateTests
 {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void NoiseBeforeSixByteResponse_RejectsImpossibleRequestPrefix(bool segmented)
+    public void TryDecode_NoiseBeforeSixByteResponse_RejectsImpossibleRequestPrefix(bool segmented)
     {
         var codec = new ModbusRtuCodec();
         byte[] frame = Frame(1, 2, 1, 3);
@@ -21,11 +24,11 @@ public sealed class ModbusRtuReadCandidateTests
         frame.CopyTo(input, 1);
         var buffer = Sequence(input, segmented);
 
-        Assert.False(codec.TryDecode(ref buffer, out _));
-        Assert.Equal(6, buffer.Length);
-        Assert.True(codec.TryDecode(ref buffer, out var message));
-        Assert.Equal(frame, message.ToArray());
-        Assert.True(buffer.IsEmpty);
+        codec.TryDecode(ref buffer, out _).ShouldBeFalse();
+        buffer.Length.ShouldBe(6);
+        codec.TryDecode(ref buffer, out var message).ShouldBeTrue();
+        message.ToArray().ShouldBe(frame);
+        buffer.IsEmpty.ShouldBeTrue();
     }
 
     [Theory]
@@ -33,7 +36,7 @@ public sealed class ModbusRtuReadCandidateTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
-    public void IncompleteReadRequests_PreserveAllPrefixesIncludingHighAddresses(byte function)
+    public void TryDecode_IncompleteReadRequests_PreserveAllPrefixesIncludingHighAddresses(byte function)
     {
         foreach (byte addressHigh in new byte[] { 0, 4, 255 })
         foreach (bool segmented in new[] { false, true })
@@ -43,9 +46,9 @@ public sealed class ModbusRtuReadCandidateTests
             for (int length = 4; length < frame.Length; length++)
             {
                 var buffer = Sequence(frame.AsSpan(0, length).ToArray(), segmented);
-                Assert.False(codec.TryDecode(ref buffer, out var message));
-                Assert.True(message.IsEmpty);
-                Assert.Equal(length, buffer.Length);
+                codec.TryDecode(ref buffer, out var message).ShouldBeFalse();
+                message.IsEmpty.ShouldBeTrue();
+                buffer.Length.ShouldBe(length);
             }
         }
     }
@@ -53,7 +56,7 @@ public sealed class ModbusRtuReadCandidateTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CompleteResponseWithTrailingByte_IsDecodedBeforeRequestPrefixCheck(bool segmented)
+    public void TryDecode_CompleteResponseWithTrailingByte_DecodesBeforeRequestPrefixCheck(bool segmented)
     {
         var codec = new ModbusRtuCodec();
         byte[] frame = Frame(1, 2, 1, 3);
@@ -61,28 +64,28 @@ public sealed class ModbusRtuReadCandidateTests
         frame.CopyTo(bytes, 0);
         bytes[6] = 0xAA;
         var buffer = Sequence(bytes, segmented);
-        Assert.True(codec.TryDecode(ref buffer, out var message));
-        Assert.Equal(frame, message.ToArray());
-        Assert.Equal(1, buffer.Length);
+        codec.TryDecode(ref buffer, out var message).ShouldBeTrue();
+        message.ToArray().ShouldBe(frame);
+        buffer.Length.ShouldBe(1);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LongerResponse_PreservesIncompleteSevenBytePrefix(bool segmented)
+    public void TryDecode_LongerResponse_PreservesIncompleteSevenBytePrefix(bool segmented)
     {
         var codec = new ModbusRtuCodec();
         byte[] frame = Frame(1, 3, 4, 0x12, 0x34, 0x56, 0x78);
         var buffer = Sequence(frame.AsSpan(0, 7).ToArray(), segmented);
-        Assert.False(codec.TryDecode(ref buffer, out _));
-        Assert.Equal(7, buffer.Length);
+        codec.TryDecode(ref buffer, out _).ShouldBeFalse();
+        buffer.Length.ShouldBe(7);
         var complete = Sequence(frame, segmented);
-        Assert.True(codec.TryDecode(ref complete, out var decoded));
-        Assert.Equal(frame, decoded.ToArray());
+        codec.TryDecode(ref complete, out var decoded).ShouldBeTrue();
+        decoded.ToArray().ShouldBe(frame);
     }
 
     [Fact]
-    public void SevenByteRequestPrefixValidation_AllocatesNothing()
+    public void TryDecode_SevenByteRequestPrefixValidation_AllocatesZeroBytes()
     {
         var codec = new ModbusRtuCodec();
         byte[] prefix = Frame(1, 3, 0, 0, 0, 2).AsSpan(0, 7).ToArray();

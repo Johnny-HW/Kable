@@ -66,7 +66,7 @@ internal static class IdleWaitProfile
     {
         Task<bool> wait = ring.WaitForDataAsync(ct: ct).AsTask();
         started.SetResult();
-        try { await wait.ConfigureAwait(false); }
+        try { await wait; }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 }

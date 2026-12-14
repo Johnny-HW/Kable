@@ -3,13 +3,15 @@ namespace Kable.Tests.Cases.Engine.Server;
 using System;
 using System.Buffers;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableServerFaultTests
 {
     private sealed class FaultCodec : IProtocolCodec<string>
@@ -45,8 +47,8 @@ public sealed class KableServerFaultTests
         await using var owned = client;
         listener.EnqueueConnection(context);
         await client.WriteAsciiLineAsync("BAD");
-        (await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(3))).Should().Contain("no progress");
-        server.ActiveSessionCount.Should().Be(0);
+        (await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(3))).ShouldContain("no progress");
+        server.ActiveSessionCount.ShouldBe(0);
     }
 
     [Fact]
@@ -61,7 +63,7 @@ public sealed class KableServerFaultTests
         await using var owned = client;
         listener.EnqueueConnection(context);
         await client.Output.WriteAsync(new byte[] { 0, 1 });
-        (await received.Task.WaitAsync(TimeSpan.FromSeconds(3))).Should().Be("MESSAGE");
+        (await received.Task.WaitAsync(TimeSpan.FromSeconds(3))).ShouldBe("MESSAGE");
     }
 
     [Fact]
@@ -78,8 +80,8 @@ public sealed class KableServerFaultTests
         await using var owned = client;
         listener.EnqueueConnection(context);
         await (await connected.Task.WaitAsync(TimeSpan.FromSeconds(3))).SendAsync("FAIL");
-        (await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(3))).Should().Be("encode fault");
-        context.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
+        (await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(3))).ShouldBe("encode fault");
+        context.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
     }
 
     [Fact]
@@ -95,6 +97,6 @@ public sealed class KableServerFaultTests
         await using var owned = client;
         listener.EnqueueConnection(context);
         await client.WriteAsciiLineAsync("NEXT");
-        (await received.Task.WaitAsync(TimeSpan.FromSeconds(3))).Should().Be("NEXT");
+        (await received.Task.WaitAsync(TimeSpan.FromSeconds(3))).ShouldBe("NEXT");
     }
 }

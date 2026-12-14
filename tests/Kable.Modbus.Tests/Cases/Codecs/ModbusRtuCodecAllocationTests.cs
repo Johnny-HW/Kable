@@ -1,11 +1,13 @@
 namespace Kable.Tests.Cases.Codecs;
 
 using System.Buffers;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Tests.Infrastructure;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ModbusRtuCodecAllocationTests
 {
     [Fact]

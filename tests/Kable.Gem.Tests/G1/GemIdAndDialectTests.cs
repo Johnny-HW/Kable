@@ -4,8 +4,11 @@ using System;
 using Kable.Gem.Dialects;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemIdAndDialectTests
 {
     [Fact]
@@ -16,32 +19,32 @@ public sealed class GemIdAndDialectTests
         GemId asciiLower = "ceid_lot_start";
         GemId numericAsText = "1001";
 
-        Assert.True(numeric.IsNumeric);
-        Assert.Equal(1001u, numeric.NumericValue);
-        Assert.Null(numeric.Text);
-        Assert.Equal("1001", numeric.ToString());
+        numeric.IsNumeric.ShouldBeTrue();
+        numeric.NumericValue.ShouldBe(1001u);
+        numeric.Text.ShouldBeNull();
+        numeric.ToString().ShouldBe("1001");
 
-        Assert.False(ascii.IsNumeric);
-        Assert.Equal(0u, ascii.NumericValue);
-        Assert.Equal("CEID_LOT_START", ascii.Text);
-        Assert.Equal("CEID_LOT_START", ascii.ToString());
+        ascii.IsNumeric.ShouldBeFalse();
+        ascii.NumericValue.ShouldBe(0u);
+        ascii.Text.ShouldBe("CEID_LOT_START");
+        ascii.ToString().ShouldBe("CEID_LOT_START");
 
-        Assert.NotEqual(ascii, asciiLower);
-        Assert.NotEqual(ascii.GetHashCode(), asciiLower.GetHashCode());
-        Assert.NotEqual(numeric, numericAsText);
-        Assert.Equal(new GemId("CEID_LOT_START"), ascii);
-        Assert.Equal(new GemId(1001u), numeric);
+        asciiLower.ShouldNotBe(ascii);
+        asciiLower.GetHashCode().ShouldNotBe(ascii.GetHashCode());
+        numericAsText.ShouldNotBe(numeric);
+        ascii.ShouldBe(new GemId("CEID_LOT_START"));
+        numeric.ShouldBe(new GemId(1001u));
 
-        Assert.True(GemId.TryParse("2048", out GemId parsedNum));
-        Assert.True(parsedNum.IsNumeric);
-        Assert.Equal(2048u, parsedNum.NumericValue);
+        (GemId.TryParse("2048", out GemId parsedNum)).ShouldBeTrue();
+        parsedNum.IsNumeric.ShouldBeTrue();
+        parsedNum.NumericValue.ShouldBe(2048u);
 
-        Assert.True(GemId.TryParse("CEID_LOT_START", out GemId parsedText));
-        Assert.False(parsedText.IsNumeric);
-        Assert.Equal("CEID_LOT_START", parsedText.Text);
+        (GemId.TryParse("CEID_LOT_START", out GemId parsedText)).ShouldBeTrue();
+        parsedText.IsNumeric.ShouldBeFalse();
+        parsedText.Text.ShouldBe("CEID_LOT_START");
 
-        Assert.False(GemId.TryParse(null, out _));
-        Assert.False(GemId.TryParse("   ", out _));
+        (GemId.TryParse(null, out _)).ShouldBeFalse();
+        (GemId.TryParse("   ", out _)).ShouldBeFalse();
     }
 
     [Fact]
@@ -49,41 +52,41 @@ public sealed class GemIdAndDialectTests
     {
         GemId numeric = 4200u;
         SecsItem u4 = GemIdCodec.Encode(numeric, GemIdFormat.U4);
-        Assert.Equal(SecsItemFormat.U4, u4.Format);
-        Assert.Equal(numeric, GemIdCodec.Decode(u4));
+        u4.Format.ShouldBe(SecsItemFormat.U4);
+        GemIdCodec.Decode(u4).ShouldBe(numeric);
 
         SecsItem u2 = GemIdCodec.Encode(numeric, GemIdFormat.U2);
-        Assert.Equal(SecsItemFormat.U2, u2.Format);
-        Assert.Equal(numeric, GemIdCodec.Decode(u2));
+        u2.Format.ShouldBe(SecsItemFormat.U2);
+        GemIdCodec.Decode(u2).ShouldBe(numeric);
 
         SecsItem asciiNum = GemIdCodec.Encode(numeric, GemIdFormat.Ascii);
-        Assert.Equal(SecsItemFormat.Ascii, asciiNum.Format);
-        Assert.Equal("4200", asciiNum.GetString());
-        Assert.Equal(new GemId("4200"), GemIdCodec.Decode(asciiNum));
+        asciiNum.Format.ShouldBe(SecsItemFormat.Ascii);
+        asciiNum.GetString().ShouldBe("4200");
+        GemIdCodec.Decode(asciiNum).ShouldBe(new GemId("4200"));
 
         GemId symbolic = "CEID_LOT_START";
         SecsItem symEncoded = GemIdCodec.Encode(symbolic, GemIdFormat.U4);
-        Assert.Equal(SecsItemFormat.Ascii, symEncoded.Format);
-        Assert.Equal(symbolic, GemIdCodec.Decode(symEncoded));
+        symEncoded.Format.ShouldBe(SecsItemFormat.Ascii);
+        GemIdCodec.Decode(symEncoded).ShouldBe(symbolic);
 
-        Assert.Equal(new GemId(7u), GemIdCodec.Decode(SecsItem.U1(7)));
-        Assert.Equal(new GemId(8u), GemIdCodec.Decode(SecsItem.I2(8)));
-        Assert.Equal(new GemId(9u), GemIdCodec.Decode(SecsItem.I4(9)));
-        Assert.Throws<FormatException>(() => GemIdCodec.Decode(SecsItem.I4(-1)));
-        Assert.Throws<FormatException>(() => GemIdCodec.Decode(SecsItem.L()));
-        Assert.Throws<OverflowException>(() => GemIdCodec.Encode(new GemId(70_000u), GemIdFormat.U2));
+        GemIdCodec.Decode(SecsItem.U1(7)).ShouldBe(new GemId(7u));
+        GemIdCodec.Decode(SecsItem.I2(8)).ShouldBe(new GemId(8u));
+        GemIdCodec.Decode(SecsItem.I4(9)).ShouldBe(new GemId(9u));
+        Should.Throw<FormatException>(() => GemIdCodec.Decode(SecsItem.I4(-1)));
+        Should.Throw<FormatException>(() => GemIdCodec.Decode(SecsItem.L()));
+        Should.Throw<OverflowException>(() => GemIdCodec.Encode(new GemId(70_000u), GemIdFormat.U2));
     }
 
     [Fact]
     public void GemDialectOptions_DefaultsAndSnapshot_AreIsolated()
     {
         var opts = new GemDialectOptions();
-        Assert.Equal(GemIdFormat.U4, opts.IdFormat);
-        Assert.Equal(GemClockFormat.Format16, opts.ClockFormat);
-        Assert.True(opts.S6F11RequireReply);
-        Assert.Equal(GemReportDefinitionPolicy.Overwrite, opts.ReportDefinitionPolicy);
-        Assert.True(opts.AutoInitiateS1F13);
-        Assert.False(opts.StrictDeviceIdValidation);
+        opts.IdFormat.ShouldBe(GemIdFormat.U4);
+        opts.ClockFormat.ShouldBe(GemClockFormat.Format16);
+        opts.S6F11RequireReply.ShouldBeTrue();
+        opts.ReportDefinitionPolicy.ShouldBe(GemReportDefinitionPolicy.Overwrite);
+        opts.AutoInitiateS1F13.ShouldBeTrue();
+        opts.StrictDeviceIdValidation.ShouldBeFalse();
 
         GemDialectOptions snap = opts.Snapshot();
         opts.IdFormat = GemIdFormat.U2;
@@ -93,32 +96,32 @@ public sealed class GemIdAndDialectTests
         opts.AutoInitiateS1F13 = false;
         opts.StrictDeviceIdValidation = true;
 
-        Assert.Equal(GemIdFormat.U4, snap.IdFormat);
-        Assert.Equal(GemClockFormat.Format16, snap.ClockFormat);
-        Assert.True(snap.S6F11RequireReply);
-        Assert.Equal(GemReportDefinitionPolicy.Overwrite, snap.ReportDefinitionPolicy);
-        Assert.True(snap.AutoInitiateS1F13);
-        Assert.False(snap.StrictDeviceIdValidation);
+        snap.IdFormat.ShouldBe(GemIdFormat.U4);
+        snap.ClockFormat.ShouldBe(GemClockFormat.Format16);
+        snap.S6F11RequireReply.ShouldBeTrue();
+        snap.ReportDefinitionPolicy.ShouldBe(GemReportDefinitionPolicy.Overwrite);
+        snap.AutoInitiateS1F13.ShouldBeTrue();
+        snap.StrictDeviceIdValidation.ShouldBeFalse();
     }
 
     [Fact]
     public void GemFabProfiles_ProduceDistinct200mmAnd300mmConfigurations()
     {
         GemOptions fab200 = GemFabProfiles.Fab200mm();
-        Assert.Equal(GemIdFormat.U2, fab200.Dialect.IdFormat);
-        Assert.Equal(GemClockFormat.Format12, fab200.Dialect.ClockFormat);
-        Assert.False(fab200.Dialect.EnableGem300);
-        Assert.False(fab200.Dialect.EnableFormattedRecipes);
-        Assert.False(fab200.Dialect.EnableEnhancedRemoteCommands);
-        Assert.False(fab200.Dialect.EnableFdcTrace);
+        fab200.Dialect.IdFormat.ShouldBe(GemIdFormat.U2);
+        fab200.Dialect.ClockFormat.ShouldBe(GemClockFormat.Format12);
+        fab200.Dialect.EnableGem300.ShouldBeFalse();
+        fab200.Dialect.EnableFormattedRecipes.ShouldBeFalse();
+        fab200.Dialect.EnableEnhancedRemoteCommands.ShouldBeFalse();
+        fab200.Dialect.EnableFdcTrace.ShouldBeFalse();
 
         GemOptions fab300 = GemFabProfiles.Fab300mm();
-        Assert.Equal(GemIdFormat.U4, fab300.Dialect.IdFormat);
-        Assert.Equal(GemClockFormat.Format16, fab300.Dialect.ClockFormat);
-        Assert.True(fab300.Dialect.EnableGem300);
-        Assert.True(fab300.Dialect.EnableFormattedRecipes);
-        Assert.True(fab300.Dialect.EnableEnhancedRemoteCommands);
-        Assert.True(fab300.Dialect.EnableFdcTrace);
+        fab300.Dialect.IdFormat.ShouldBe(GemIdFormat.U4);
+        fab300.Dialect.ClockFormat.ShouldBe(GemClockFormat.Format16);
+        fab300.Dialect.EnableGem300.ShouldBeTrue();
+        fab300.Dialect.EnableFormattedRecipes.ShouldBeTrue();
+        fab300.Dialect.EnableEnhancedRemoteCommands.ShouldBeTrue();
+        fab300.Dialect.EnableFdcTrace.ShouldBeTrue();
     }
 
     [Fact]
@@ -128,25 +131,25 @@ public sealed class GemIdAndDialectTests
         map.Bind(GemSemanticRoles.Clock, 1001u);
         map.Bind(GemSemanticRoles.E87.CarrierArrived, "CEID_CARRIER_ARRIVED");
 
-        Assert.Equal(2, map.Count);
-        Assert.True(map.TryGetId(GemSemanticRoles.Clock, out GemId clockId));
-        Assert.Equal(new GemId(1001u), clockId);
-        Assert.True(map.TryGetRole("CEID_CARRIER_ARRIVED", out string? role));
-        Assert.Equal(GemSemanticRoles.E87.CarrierArrived, role);
+        map.Count.ShouldBe(2);
+        (map.TryGetId(GemSemanticRoles.Clock, out GemId clockId)).ShouldBeTrue();
+        clockId.ShouldBe(new GemId(1001u));
+        (map.TryGetRole("CEID_CARRIER_ARRIVED", out string? role)).ShouldBeTrue();
+        role.ShouldBe(GemSemanticRoles.E87.CarrierArrived);
 
         // Rebinding role to a new ID cleans up old reverse mapping
         map.Bind(GemSemanticRoles.Clock, 5001u);
-        Assert.False(map.TryGetRole(1001u, out _));
-        Assert.True(map.TryGetRole(5001u, out string? reboundRole));
-        Assert.Equal(GemSemanticRoles.Clock, reboundRole);
+        (map.TryGetRole(1001u, out _)).ShouldBeFalse();
+        (map.TryGetRole(5001u, out string? reboundRole)).ShouldBeTrue();
+        reboundRole.ShouldBe(GemSemanticRoles.Clock);
 
         // Rebinding ID to a new role cleans up old forward mapping
         map.Bind(GemSemanticRoles.ControlState, 5001u);
-        Assert.False(map.TryGetId(GemSemanticRoles.Clock, out _));
-        Assert.True(map.TryGetId(GemSemanticRoles.ControlState, out GemId ctrlId));
-        Assert.Equal(new GemId(5001u), ctrlId);
+        (map.TryGetId(GemSemanticRoles.Clock, out _)).ShouldBeFalse();
+        (map.TryGetId(GemSemanticRoles.ControlState, out GemId ctrlId)).ShouldBeTrue();
+        ctrlId.ShouldBe(new GemId(5001u));
 
-        Assert.True(map.UnbindId(5001u));
-        Assert.False(map.TryGetId(GemSemanticRoles.ControlState, out _));
+        map.UnbindId(5001u).ShouldBeTrue();
+        (map.TryGetId(GemSemanticRoles.ControlState, out _)).ShouldBeFalse();
     }
 }

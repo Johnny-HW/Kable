@@ -5,10 +5,12 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Microsoft.CodeAnalysis;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemHandlerGeneratorTests
 {
     private const string AllSignaturesConsumer = """
@@ -58,20 +60,20 @@ namespace TestGemApp
     [InlineData(2, 41, "REQ41", "S2F41:REQ41")]
     [InlineData(7, 1, "RCP1", "S7Fx:RCP1")]
     [InlineData(7, 3, "RCP3", "S7Fx:RCP3")]
-    public async Task AllSupportedSignatures_RegisterAndDispatchCorrectly(
+    public async Task AllSupportedSignatures_GeneratedRouter_RegistersAndDispatchesCorrectly(
         byte stream,
         byte function,
         string? bodyTag,
         string expectedTag)
     {
         var (assembly, genDiags, emitDiags, runResult) = GemHandlerGeneratorTestHost.Compile([AllSignaturesConsumer]);
-        genDiags.Should().BeEmpty();
-        emitDiags.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        genDiags.ShouldBeEmpty();
+        emitDiags.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
         string generatedHandlers = runResult.GeneratedTrees
             .Select(static t => t.ToString())
             .First(static s => s.Contains("RegisterGeneratedHandlers"));
-        generatedHandlers.Should().Contain("ConfigureAwait(false)");
+        generatedHandlers.ShouldContain("ConfigureAwait(false)");
 
         Type routerType = assembly!.GetType("Kable.Gem.Routing.GemStreamRouter")!;
         Type engineType = assembly.GetType("TestGemApp.SampleGemEngine")!;
@@ -88,17 +90,17 @@ namespace TestGemApp
         var task = (Task)routerType.GetMethod("InvokeAsync")!.Invoke(router, [stream, function, msg, CancellationToken.None])!;
         await task;
         object? reply = task.GetType().GetProperty("Result")!.GetValue(task);
-        reply.Should().NotBeNull();
-        itemType.GetProperty("Tag")!.GetValue(reply).Should().Be(expectedTag);
+        reply.ShouldNotBeNull();
+        itemType.GetProperty("Tag")!.GetValue(reply).ShouldBe(expectedTag);
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task GuardProperty_ConditionallyRegistersHandler(bool enableOptional)
+    public async Task GuardProperty_BooleanFlag_ConditionallyRegistersHandler(bool enableOptional)
     {
         var (assembly, genDiags, _, _) = GemHandlerGeneratorTestHost.Compile([AllSignaturesConsumer]);
-        genDiags.Should().BeEmpty();
+        genDiags.ShouldBeEmpty();
 
         Type routerType = assembly!.GetType("Kable.Gem.Routing.GemStreamRouter")!;
         Type engineType = assembly.GetType("TestGemApp.SampleGemEngine")!;
@@ -111,7 +113,7 @@ namespace TestGemApp
         engineType.GetMethod("RegisterAll")!.Invoke(engine, [router]);
 
         bool contains = (bool)routerType.GetMethod("Contains")!.Invoke(router, [(byte)2, (byte)49])!;
-        contains.Should().Be(enableOptional);
+        contains.ShouldBe(enableOptional);
 
         if (enableOptional)
         {
@@ -120,26 +122,26 @@ namespace TestGemApp
             var task = (Task)routerType.GetMethod("InvokeAsync")!.Invoke(router, [(byte)2, (byte)49, msg, CancellationToken.None])!;
             await task;
             object? reply = task.GetType().GetProperty("Result")!.GetValue(task);
-            itemType.GetProperty("Tag")!.GetValue(reply).Should().Be("S2F49:ENH");
+            itemType.GetProperty("Tag")!.GetValue(reply).ShouldBe("S2F49:ENH");
         }
     }
 
     [Fact]
-    public void NonGemAssemblyWithoutGemStreamRouter_DoesNotEmitGemHandlerAttribute()
+    public void NonGemAssemblyWithoutGemStreamRouter_GeneratorRun_DoesNotEmitGemHandlerAttribute()
     {
         var (_, genDiags, emitDiags, runResult) = GemHandlerGeneratorTestHost.Compile(
             ["namespace PlainApp { public sealed class PlainService { } }"],
             includeGemStubs: false);
 
-        genDiags.Should().BeEmpty();
-        emitDiags.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
-        runResult.GeneratedTrees.Should().BeEmpty();
+        genDiags.ShouldBeEmpty();
+        emitDiags.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
+        runResult.GeneratedTrees.ShouldBeEmpty();
     }
 
     [Theory]
     [InlineData("GemConsumerTests", false)]
     [InlineData("ExternalGemConsumer", true)]
-    public void ReferencedGemLib_HandlesInternalsVisibleToAndExternalConsumersWithoutConflict(
+    public void ReferencedGemLib_InternalsVisibleToAndExternal_AvoidsAttributeConflicts(
         string consumerAssemblyName,
         bool expectLocalAttributeEmission)
     {
@@ -176,7 +178,7 @@ namespace ConsumerNs
 """;
 
         var (libBytes, libDiags) = GemHandlerGeneratorTestHost.EmitAssemblyBytes("GemLib", [libSource], includeGemStubs: true);
-        libDiags.Where(d => d.Severity >= DiagnosticSeverity.Warning).Should().BeEmpty();
+        libDiags.Where(d => d.Severity >= DiagnosticSeverity.Warning).ShouldBeEmpty();
 
         var libRef = MetadataReference.CreateFromImage(libBytes);
         var (_, genDiags, emitDiags, runResult) = GemHandlerGeneratorTestHost.Compile(
@@ -186,15 +188,15 @@ namespace ConsumerNs
             assemblyName: consumerAssemblyName,
             libRef);
 
-        genDiags.Should().BeEmpty();
-        emitDiags.Where(d => d.Id == "CS0436" || d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        genDiags.ShouldBeEmpty();
+        emitDiags.Where(d => d.Id == "CS0436" || d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         bool emittedAttr = runResult.GeneratedTrees.Any(t => t.FilePath.EndsWith("GemHandlerAttribute.g.cs", StringComparison.Ordinal));
-        emittedAttr.Should().Be(expectLocalAttributeEmission);
-        runResult.GeneratedTrees.Should().Contain(t => t.FilePath.EndsWith("GemHandlers.g.cs", StringComparison.Ordinal));
+        emittedAttr.ShouldBe(expectLocalAttributeEmission);
+        runResult.GeneratedTrees.ShouldContain(t => t.FilePath.EndsWith("GemHandlers.g.cs", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void MultiplePartialFiles_MergeIntoSingleRegisterGeneratedHandlers()
+    public void MultiplePartialFiles_SameEngineType_MergeIntoSingleRegisterGeneratedHandlers()
     {
         const string partA = """
 namespace SplitApp;
@@ -222,7 +224,7 @@ public sealed partial class SplitEngine
 """;
 
         var (assembly, genDiags, _, _) = GemHandlerGeneratorTestHost.Compile([partA, partB]);
-        genDiags.Should().BeEmpty();
+        genDiags.ShouldBeEmpty();
 
         Type routerType = assembly!.GetType("Kable.Gem.Routing.GemStreamRouter")!;
         Type engineType = assembly.GetType("SplitApp.SplitEngine")!;
@@ -230,8 +232,8 @@ public sealed partial class SplitEngine
         object engine = Activator.CreateInstance(engineType)!;
         engineType.GetMethod("Init")!.Invoke(engine, [router]);
 
-        ((bool)routerType.GetMethod("Contains")!.Invoke(router, [(byte)1, (byte)1])!).Should().BeTrue();
-        ((bool)routerType.GetMethod("Contains")!.Invoke(router, [(byte)1, (byte)15])!).Should().BeTrue();
+        ((bool)routerType.GetMethod("Contains")!.Invoke(router, [(byte)1, (byte)1])!).ShouldBeTrue();
+        ((bool)routerType.GetMethod("Contains")!.Invoke(router, [(byte)1, (byte)15])!).ShouldBeTrue();
     }
 
     [Theory]
@@ -252,7 +254,7 @@ public sealed partial class SplitEngine
     [InlineData(
         "public sealed partial class NonBoolGuard { public int Flag => 1; [GemHandler(1, 1, GuardProperty = nameof(Flag))] private SecsItem? M() => null; }",
         "KABLEGEM004")]
-    public void InvalidUsage_ReportsExpectedDiagnostic(string classDeclaration, string expectedDiagnosticId)
+    public void InvalidUsage_GeneratorCompilation_ReportsExpectedDiagnostic(string classDeclaration, string expectedDiagnosticId)
     {
         string source = $$"""
 namespace DiagGemApp
@@ -268,6 +270,6 @@ namespace DiagGemApp
 """;
 
         var (_, genDiags, _, _) = GemHandlerGeneratorTestHost.Compile([source], allowEmitFailure: true);
-        genDiags.Should().Contain(d => d.Id == expectedDiagnosticId && d.Severity == DiagnosticSeverity.Error);
+        genDiags.ShouldContain(d => d.Id == expectedDiagnosticId && d.Severity == DiagnosticSeverity.Error);
     }
 }

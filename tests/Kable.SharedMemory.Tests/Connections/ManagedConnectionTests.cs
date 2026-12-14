@@ -1,36 +1,39 @@
 namespace Kable.SharedMemory.Tests.Connections;
 
+using Common.Testing.Traits;
 using Kable.SharedMemory.Connections;
 using Kable.SharedMemory.Memory;
 using Kable.SharedMemory.Tests.Transports;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class ManagedConnectionTests
 {
     [Theory]
     [InlineData(1)]
     [InlineData(131072)]
-    public async Task NewConnection_HasMatchingGenerationAndBidirectionalData(int length)
+    public async Task NewConnection_HasMatchingGeneration_AndBidirectionalData(int length)
     {
         string name = "managed_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name, 1024);
         var (server, client) = await ConnectAsync(listener, name);
         await using var serverScope = server;
         await using var clientScope = client;
-        Assert.NotNull(server.SessionGeneration);
-        Assert.Equal(server.SessionGeneration, client.SessionGeneration);
+        server.SessionGeneration.ShouldNotBeNull();
+        client.SessionGeneration.ShouldBe(server.SessionGeneration);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         byte[] outgoing = TransportTestSupport.Pattern(length);
         Task<byte[]> atServer = TransportTestSupport.ReceiveAsync(server.Input, length, timeout.Token);
         await client.Output.WriteAsync(outgoing, timeout.Token);
-        Assert.Equal(outgoing, await atServer);
+        (await atServer).ShouldBe(outgoing);
         Task<byte[]> atClient = TransportTestSupport.ReceiveAsync(client.Input, length, timeout.Token);
         await server.Output.WriteAsync(outgoing, timeout.Token);
-        Assert.Equal(outgoing, await atClient);
+        (await atClient).ShouldBe(outgoing);
     }
 
     [Fact]
-    public async Task Reconnect_UsesFreshMappingEvenWhenOldMappingIsStillHeld()
+    public async Task Reconnect_OldMappingStillHeld_UsesFreshMapping()
     {
         string name = "restart_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name, 256);
@@ -43,17 +46,16 @@ public class ManagedConnectionTests
         var (secondServer, secondClient) = await ConnectAsync(listener, name);
         await using var serverScope = secondServer;
         await using var clientScope = secondClient;
-        Assert.NotEqual(firstServer.SessionGeneration, secondServer.SessionGeneration);
-        Assert.True(oldMapping.IsClosed);
-        Assert.Equal(0, oldMapping.Write(new byte[] { 99 }));
+        secondServer.SessionGeneration.ShouldNotBe(firstServer.SessionGeneration);
+        oldMapping.IsClosed.ShouldBeTrue();
+        oldMapping.Write(new byte[] { 99 }).ShouldBe(0);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await secondServer.Output.WriteAsync(new byte[] { 42 }, timeout.Token);
-        Assert.Equal(new byte[] { 42 },
-            await TransportTestSupport.ReceiveAsync(secondClient.Input, 1, timeout.Token));
+        (await TransportTestSupport.ReceiveAsync(secondClient.Input, 1, timeout.Token)).ShouldBe(new byte[] { 42 });
     }
 
     [Fact]
-    public async Task SecondClient_CannotReplaceAnActiveUi()
+    public async Task SecondClient_WhenUiActive_CannotReplaceActiveUi()
     {
         string name = "busy_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name);
@@ -62,48 +64,48 @@ public class ManagedConnectionTests
         await using var clientScope = client;
         using var cancelAccept = new CancellationTokenSource();
         Task pending = listener.AcceptAsync(cancelAccept.Token).AsTask();
-        await Assert.ThrowsAsync<TimeoutException>(() => new SharedMemoryClientFactory(name, 100).ConnectAsync().AsTask());
-        Assert.False(client.ConnectionClosed.IsCancellationRequested);
+        await Should.ThrowAsync<TimeoutException>(() => new SharedMemoryClientFactory(name, 100).ConnectAsync().AsTask());
+        client.ConnectionClosed.IsCancellationRequested.ShouldBeFalse();
         await client.Output.WriteAsync(new byte[] { 17 });
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        Assert.Equal(new byte[] { 17 }, await TransportTestSupport.ReceiveAsync(server.Input, 1, timeout.Token));
+        (await TransportTestSupport.ReceiveAsync(server.Input, 1, timeout.Token)).ShouldBe(new byte[] { 17 });
         cancelAccept.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        await Should.ThrowAsync<OperationCanceledException>(() => pending);
     }
 
     [Fact]
-    public async Task DuplicateListener_IsRejectedWithoutDisruptingTheFirst()
+    public async Task DuplicateListener_IsRejected_WithoutDisruptingFirst()
     {
         string name = "listener_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name);
-        Assert.Throws<IOException>(() => new SharedMemoryServerListener(name));
+        Should.Throw<IOException>(() => new SharedMemoryServerListener(name));
         var (server, client) = await ConnectAsync(listener, name);
         await client.DisposeAsync();
         await server.DisposeAsync();
     }
 
     [Fact]
-    public async Task CancelAccept_ThenAcceptAgainWorks()
+    public async Task AcceptAsync_AfterCanceledAccept_SucceedsOnSubsequentAccept()
     {
         string name = "accept_cancel_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name);
         using var cancel = new CancellationTokenSource();
         Task pending = listener.AcceptAsync(cancel.Token).AsTask();
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        await Should.ThrowAsync<OperationCanceledException>(() => pending);
         var (server, client) = await ConnectAsync(listener, name);
         await client.DisposeAsync();
         await server.DisposeAsync();
     }
 
     [Fact]
-    public async Task DisposeListener_CancelsPendingAcceptAndAllowsNewListener()
+    public async Task DisposeListener_CancelsPendingAccept_AndAllowsNewListener()
     {
         string name = "stop_" + Guid.NewGuid().ToString("N");
         var listener = new SharedMemoryServerListener(name);
         Task pending = listener.AcceptAsync().AsTask();
         await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ => await listener.DisposeAsync()));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        await Should.ThrowAsync<OperationCanceledException>(() => pending);
         await using var replacement = new SharedMemoryServerListener(name);
     }
 
@@ -118,6 +120,6 @@ public class ManagedConnectionTests
     }
 
     internal static async Task WaitClosedAsync(CancellationToken closed)
-        => await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+        => await Should.ThrowAsync<OperationCanceledException>(() =>
             Task.Delay(Timeout.Infinite, closed).WaitAsync(TimeSpan.FromSeconds(5)));
 }

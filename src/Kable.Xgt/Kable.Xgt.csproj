@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <PackageId>Kable.Xgt</PackageId>
     <Description>Asynchronous LS ELECTRIC XGT FEnet Ethernet (TCP 2004) protocol client and codec for Kable.</Description>
+    <DefineConstants>$(DefineConstants);KABLE_EXCLUDE_GENERATOR_ATTRIBUTES</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

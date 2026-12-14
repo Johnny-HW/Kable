@@ -7,18 +7,20 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class FaultKitTests
 {
     [Fact]
-    public async Task DribbleFaultPlan_SplitsInboundAndOutboundIntoSingleBytes_SessionStillDecodesFrames()
+    public async Task DribbleFaultPlan_WhenApplied_SplitsFramesAndStillDecodes()
     {
         var dribble = new DribbleFaultPlan(chunkSize: 1, applyToInbound: true, applyToOutbound: true);
         await using var context = new FaultInjectionConnectionContext(dribble);
@@ -36,13 +38,13 @@ public sealed class FaultKitTests
         string response = await session.RequestAsync<string>("PING_DRIBBLE", TimeSpan.FromSeconds(3));
         await peerTask;
 
-        response.Should().Be("ACK:PING_DRIBBLE");
-        dribble.InboundChunksEmitted.Should().BeGreaterThan(1);
-        dribble.OutboundChunksEmitted.Should().BeGreaterThan(1);
+        response.ShouldBe("ACK:PING_DRIBBLE");
+        dribble.InboundChunksEmitted.ShouldBeGreaterThan(1);
+        dribble.OutboundChunksEmitted.ShouldBeGreaterThan(1);
     }
 
     [Fact]
-    public async Task CoalesceFaultPlan_CombinesMultipleFramesIntoSingleFlush_SessionDecodesAllFrames()
+    public async Task CoalesceFaultPlan_WhenMultipleFramesSent_CombinesIntoSingleFlushAndDecodesAll()
     {
         var coalesce = new CoalesceFaultPlan(frameCount: 3, frameDelimiter: (byte)'\n');
         await using var context = new FaultInjectionConnectionContext(coalesce);
@@ -71,8 +73,8 @@ public sealed class FaultKitTests
 
         await streamTask;
 
-        autonomous.Should().Equal("$EVT_1", "$EVT_2", "$EVT_3");
-        coalesce.CoalescedFlushes.Should().Be(1);
+        autonomous.ShouldBe(new[] { "$EVT_1", "$EVT_2", "$EVT_3" });
+        coalesce.CoalescedFlushes.ShouldBe(1);
     }
 
     [Fact]
@@ -95,14 +97,14 @@ public sealed class FaultKitTests
         });
 
         string first = await session.RequestAsync<string>("REQ_1", TimeSpan.FromSeconds(2));
-        first.Should().Be("OK_1");
+        first.ShouldBe("OK_1");
 
-        Func<Task> act = async () => await session.RequestAsync<string>("REQ_2", TimeSpan.FromMilliseconds(80));
-        await act.Should().ThrowAsync<DeviceTimeoutException>();
+        await Should.ThrowAsync<DeviceTimeoutException>(async () =>
+            await session.RequestAsync<string>("REQ_2", TimeSpan.FromMilliseconds(80)));
 
         await peerTask;
-        blackhole.DroppedBytes.Should().BeGreaterThan(0);
-        session.IsConnected.Should().BeFalse();
+        blackhole.DroppedBytes.ShouldBeGreaterThan(0);
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
@@ -121,14 +123,14 @@ public sealed class FaultKitTests
             await context.WriteInboundAsync(Encoding.ASCII.GetBytes("PARTIAL_FRAME_WITHOUT_END\n"));
         });
 
-        Func<Task> act = async () => await session.RequestAsync<string>("REQ_RST", TimeSpan.FromSeconds(2));
-        var ex = await act.Should().ThrowAsync<DeviceDisconnectedException>();
+        var ex = await Should.ThrowAsync<DeviceDisconnectedException>(async () =>
+            await session.RequestAsync<string>("REQ_RST", TimeSpan.FromSeconds(2)));
 
         await peerTask;
-        resetPlan.ResetInjected.Should().BeTrue();
-        resetPlan.PassedBytes.Should().Be(4);
-        ex.Which.InnerException.Should().BeOfType<IOException>()
-            .Which.Message.Should().Be("Simulated RST");
+        resetPlan.ResetInjected.ShouldBeTrue();
+        resetPlan.PassedBytes.ShouldBe(4);
+        var ioEx = ex.InnerException.ShouldBeOfType<IOException>();
+        ioEx.Message.ShouldBe("Simulated RST");
     }
 
     [Fact]
@@ -147,16 +149,16 @@ public sealed class FaultKitTests
             await context.WriteInboundAsync(Encoding.ASCII.GetBytes($"LATE_{cmd}\n"));
         });
 
-        Func<Task> firstAct = async () => await session.RequestAsync<string>("CMD_1", TimeSpan.FromMilliseconds(150));
-        await firstAct.Should().ThrowAsync<DeviceTimeoutException>();
+        await Should.ThrowAsync<DeviceTimeoutException>(async () =>
+            await session.RequestAsync<string>("CMD_1", TimeSpan.FromMilliseconds(150)));
 
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
-        Func<Task> secondAct = async () => await session.RequestAsync<string>("CMD_2", TimeSpan.FromMilliseconds(500));
-        await secondAct.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(async () =>
+            await session.RequestAsync<string>("CMD_2", TimeSpan.FromMilliseconds(500)));
 
         await peerTask;
-        latePlan.DelayedCount.Should().Be(1);
+        latePlan.DelayedCount.ShouldBe(1);
     }
 
     [Fact]
@@ -180,8 +182,8 @@ public sealed class FaultKitTests
             context.Input.AdvanceTo(read.Buffer.End);
         }
 
-        totalRead.Should().Be(80);
-        coalesce.CoalescedFlushes.Should().Be(10);
+        totalRead.ShouldBe(80);
+        coalesce.CoalescedFlushes.ShouldBe(10);
     }
 
     internal static async Task<string> ReadAsciiLineAsync(System.IO.Pipelines.PipeReader reader)

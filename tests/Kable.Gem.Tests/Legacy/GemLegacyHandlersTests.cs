@@ -11,8 +11,11 @@ using Kable.Gem.Legacy;
 using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemLegacyHandlersTests
 {
     public static TheoryData<SecsItem, byte> S2F21ValidCases() => new()
@@ -30,7 +33,7 @@ public sealed class GemLegacyHandlersTests
 
     public static TheoryData<SecsItem?> S2F21MalformedCases() => new()
     {
-        null,
+        (SecsItem?)null,
         SecsItem.U4(1),
         SecsItem.L(),
         SecsItem.B(new byte[] { 1, 2 }),
@@ -46,7 +49,7 @@ public sealed class GemLegacyHandlersTests
 
     public static TheoryData<SecsItem?> S1F5MalformedCases() => new()
     {
-        null,
+        (SecsItem?)null,
         SecsItem.A("1"),
         SecsItem.U2(1),
         SecsItem.L(),
@@ -69,9 +72,9 @@ public sealed class GemLegacyHandlersTests
 
         SecsItem reply = await router.HandleS2F21Async(rcmd);
 
-        Assert.Equal(SecsItemFormat.Binary, reply.Format);
-        Assert.Single(reply.GetBytes().ToArray());
-        Assert.Equal(expectedCmda, reply.GetBytes()[0]);
+        reply.Format.ShouldBe(SecsItemFormat.Binary);
+        reply.GetBytes().ToArray().ShouldHaveSingleItem();
+        reply.GetBytes()[0].ShouldBe(expectedCmda);
     }
 
     [Theory]
@@ -79,7 +82,7 @@ public sealed class GemLegacyHandlersTests
     public async Task HandleS2F21Async_ThrowsFormatExceptionOnMalformedBody(SecsItem? badBody)
     {
         var router = new GemRemoteCommandRouter();
-        await Assert.ThrowsAsync<FormatException>(() => router.HandleS2F21Async(badBody));
+        await Should.ThrowAsync<FormatException>(() => router.HandleS2F21Async(badBody));
     }
 
     [Theory]
@@ -91,8 +94,8 @@ public sealed class GemLegacyHandlersTests
             static () => new GemDialectOptions());
 
         SecsItem defaultReply = handlers.HandleS1F5(sfcdItem);
-        Assert.Equal(SecsItemFormat.List, defaultReply.Format);
-        Assert.Equal(0, defaultReply.Count);
+        defaultReply.Format.ShouldBe(SecsItemFormat.List);
+        defaultReply.Count.ShouldBe(0);
 
         byte capturedSfcd = 0;
         handlers.RegisterFormattedStatusProvider(sfcd =>
@@ -102,13 +105,13 @@ public sealed class GemLegacyHandlersTests
         });
 
         SecsItem populated = handlers.HandleS1F5(sfcdItem);
-        Assert.Equal(expectedSfcd, capturedSfcd);
-        Assert.Equal(2, populated.Count);
-        Assert.Equal(expectedSfcd, populated[0].GetU1());
-        Assert.Equal("READY", populated[1].GetString());
+        capturedSfcd.ShouldBe(expectedSfcd);
+        populated.Count.ShouldBe(2);
+        populated[0].GetU1().ShouldBe(expectedSfcd);
+        populated[1].GetString().ShouldBe("READY");
 
         handlers.ClearFormattedStatusProvider();
-        Assert.Equal(0, handlers.HandleS1F5(sfcdItem).Count);
+        handlers.HandleS1F5(sfcdItem).Count.ShouldBe(0);
     }
 
     [Theory]
@@ -116,7 +119,7 @@ public sealed class GemLegacyHandlersTests
     public void HandleS1F5_ThrowsFormatExceptionOnMalformedSfcd(SecsItem? badBody)
     {
         var handlers = new GemLegacyHandlers((_, _, _, _, _) => Task.FromResult(true));
-        Assert.Throws<FormatException>(() => handlers.HandleS1F5(badBody));
+        Should.Throw<FormatException>(() => handlers.HandleS1F5(badBody));
     }
 
     [Theory]
@@ -147,21 +150,21 @@ public sealed class GemLegacyHandlersTests
             new(12u, [SecsItem.U2(7)])
         ];
 
-        Assert.True(await handlers.SendDiscreteVariableDataAsync(50u, dataSets, replyExpected));
+        (await handlers.SendDiscreteVariableDataAsync(50u, dataSets, replyExpected)).ShouldBeTrue();
 
-        var msg = Assert.Single(sent);
-        Assert.Equal((byte)6, msg.Stream);
-        Assert.Equal((byte)3, msg.Function);
-        Assert.Equal(replyExpected, msg.ReplyExpected);
+        var msg = sent.ShouldHaveSingleItem();
+        msg.Stream.ShouldBe((byte)6);
+        msg.Function.ShouldBe((byte)3);
+        msg.ReplyExpected.ShouldBe(replyExpected);
         SecsItem body = msg.Body!;
-        Assert.Equal(3, body.Count);
-        Assert.Equal(1u, body[0].GetU4());
-        Assert.Equal(expectedWireIdFormat, body[1].Format);
-        Assert.Equal(2, body[2].Count);
-        Assert.Equal(expectedWireIdFormat, body[2][0][0].Format);
-        Assert.Equal(12.5, body[2][0][1][0].GetF8());
-        Assert.Equal("WAFER_01", body[2][0][1][1].GetString());
-        Assert.Equal((ushort)7, body[2][1][1][0].GetU2());
+        body.Count.ShouldBe(3);
+        body[0].GetU4().ShouldBe(1u);
+        body[1].Format.ShouldBe(expectedWireIdFormat);
+        body[2].Count.ShouldBe(2);
+        body[2][0][0].Format.ShouldBe(expectedWireIdFormat);
+        body[2][0][1][0].GetF8().ShouldBe(12.5);
+        body[2][0][1][1].GetString().ShouldBe("WAFER_01");
+        body[2][1][1][0].GetU2().ShouldBe((ushort)7);
     }
 
     [Theory]
@@ -185,19 +188,19 @@ public sealed class GemLegacyHandlersTests
             () => dialect);
 
         SecsItem[] dataSets = [SecsItem.L(SecsItem.A("LOT1"), SecsItem.U1(3))];
-        Assert.True(await handlers.SendFormattedVariableDataAsync(pfcd, 77u, dataSets, replyExpected));
+        (await handlers.SendFormattedVariableDataAsync(pfcd, 77u, dataSets, replyExpected)).ShouldBeTrue();
 
-        var msg = Assert.Single(sent);
-        Assert.Equal((byte)6, msg.Stream);
-        Assert.Equal((byte)9, msg.Function);
-        Assert.Equal(replyExpected, msg.ReplyExpected);
+        var msg = sent.ShouldHaveSingleItem();
+        msg.Stream.ShouldBe((byte)6);
+        msg.Function.ShouldBe((byte)9);
+        msg.ReplyExpected.ShouldBe(replyExpected);
         SecsItem body = msg.Body!;
-        Assert.Equal(4, body.Count);
-        Assert.Equal(pfcd, body[0].GetBytes()[0]);
-        Assert.Equal(1u, body[1].GetU4());
-        Assert.Equal(expectedWireIdFormat, body[2].Format);
-        Assert.Single(body[3].Items);
-        Assert.Equal("LOT1", body[3][0][0].GetString());
+        body.Count.ShouldBe(4);
+        body[0].GetBytes()[0].ShouldBe(pfcd);
+        body[1].GetU4().ShouldBe(1u);
+        body[2].Format.ShouldBe(expectedWireIdFormat);
+        body[3].Items.ShouldHaveSingleItem();
+        body[3][0][0].GetString().ShouldBe("LOT1");
     }
 
     [Fact]
@@ -206,15 +209,15 @@ public sealed class GemLegacyHandlersTests
         await using var transport = new CapturingTransport();
         var handlers = new GemLegacyHandlers(transport, GemFabProfiles.Fab200mmLegacy().Dialect);
 
-        Assert.True(await handlers.SendDiscreteVariableDataAsync(100u, [new(200u, [SecsItem.U1(1)])]));
-        Assert.True(await handlers.SendFormattedVariableDataAsync(3, 101u, [SecsItem.A("ROW")]));
-        Assert.Equal(2, transport.Sent.Count);
+        (await handlers.SendDiscreteVariableDataAsync(100u, [new(200u, [SecsItem.U1(1)])])).ShouldBeTrue();
+        (await handlers.SendFormattedVariableDataAsync(3, 101u, [SecsItem.A("ROW")])).ShouldBeTrue();
+        transport.Sent.Count.ShouldBe(2);
 
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+        await Should.ThrowAsync<OperationCanceledException>(() =>
             handlers.SendDiscreteVariableDataAsync(100u, [], ct: cts.Token));
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+        await Should.ThrowAsync<OperationCanceledException>(() =>
             handlers.SendFormattedVariableDataAsync(1, 100u, [], ct: cts.Token));
     }
 

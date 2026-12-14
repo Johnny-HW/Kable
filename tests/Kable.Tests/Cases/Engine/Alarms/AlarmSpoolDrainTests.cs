@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -13,9 +12,12 @@ using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using Kable.Tests.Fixtures.Engine;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class AlarmSpoolDrainTests
 {
     [Fact(Timeout = 5000)]
@@ -59,13 +61,13 @@ public sealed class AlarmSpoolDrainTests
         var completed = await Task.WhenAny(disposeTask, Task.Delay(2000));
         stopwatch.Stop();
 
-        completed.Should().Be(disposeTask, "DisposeAsync must complete promptly within overall drain timeout");
-        stopwatch.ElapsedMilliseconds.Should().BeLessThan(1500, "Worker termination must adhere to overall drain timeout");
+        completed.ShouldBe(disposeTask, "DisposeAsync must complete promptly within overall drain timeout");
+        stopwatch.ElapsedMilliseconds.ShouldBeLessThan(1500, "Worker termination must adhere to overall drain timeout");
 
         var summary = session.SpoolSummary;
         // 일부는 저장되고, 나머지는 배출 시간 초과로 Unprocessed 또는 InDoubt로 완벽히 집계되어야 함
-        (summary.StoredCount + summary.InDoubtCount + summary.UnprocessedCount).Should().Be(29);
-        summary.UnprocessedCount.Should().BeGreaterThan(0, "Remaining alarms after overall drain timeout must be tracked as Unprocessed");
+        (summary.StoredCount + summary.InDoubtCount + summary.UnprocessedCount).ShouldBe(29);
+        summary.UnprocessedCount.ShouldBeGreaterThan(0, "Remaining alarms after overall drain timeout must be tracked as Unprocessed");
     }
 
     [Fact(Timeout = 5000)]
@@ -110,11 +112,11 @@ public sealed class AlarmSpoolDrainTests
         await Task.Delay(50);
 
         Func<Task> disposeAct = async () => await session.DisposeAsync();
-        await disposeAct.Should().ThrowAsync<AlarmBufferOverflowException>();
+        await Should.ThrowAsync<AlarmBufferOverflowException>(disposeAct);
 
         var summary = session.SpoolSummary;
-        summary.UnprocessedCount.Should().Be(2, "Failed and thrown alarms during spooling must be tracked as Unprocessed");
-        summary.StoredCount.Should().Be(1, "Successfully stored alarm must be tracked as Stored");
+        summary.UnprocessedCount.ShouldBe(2, "Failed and thrown alarms during spooling must be tracked as Unprocessed");
+        summary.StoredCount.ShouldBe(1, "Successfully stored alarm must be tracked as Stored");
     }
 
     [Fact(Timeout = 8000)]
@@ -158,18 +160,18 @@ public sealed class AlarmSpoolDrainTests
 
         // 핵심 검증 1: 기존 2.0초 고정 정리 타임아웃 시점(2.1초)에 Dispose가 먼저 완료되지 않아야 함!
         await Task.Delay(2100);
-        disposeTask.IsCompleted.Should().BeFalse("Dispose must NOT prematurely complete at fixed 2s timeout when drain timeout is 3s");
+        disposeTask.IsCompleted.ShouldBeFalse("Dispose must NOT prematurely complete at fixed 2s timeout when drain timeout is 3s");
 
         // 핵심 검증 2: 3초 배출 완료 시점 이후에는 Dispose가 정상 완료되어야 함
         await disposeTask.WaitAsync(TimeSpan.FromSeconds(3));
         stopwatch.Stop();
 
-        disposeTask.IsCompleted.Should().BeTrue();
-        stopwatch.ElapsedMilliseconds.Should().BeGreaterThanOrEqualTo(2500, "Dispose must wait for the 3s worker drain to finish");
+        disposeTask.IsCompleted.ShouldBeTrue();
+        stopwatch.ElapsedMilliseconds.ShouldBeGreaterThanOrEqualTo(2500, "Dispose must wait for the 3s worker drain to finish");
 
         // 핵심 검증 3: Dispose 반환 시점에 모든 알람(12개)의 결과가 Stored + InDoubt + Unprocessed로 정확히 집계됨
         var summary = session.SpoolSummary;
-        (summary.StoredCount + summary.InDoubtCount + summary.UnprocessedCount).Should().Be(12);
-        summary.StoredCount.Should().BeGreaterThanOrEqualTo(8, "At least 8 messages should be stored in ~2.5-3.0s");
+        (summary.StoredCount + summary.InDoubtCount + summary.UnprocessedCount).ShouldBe(12);
+        summary.StoredCount.ShouldBeGreaterThanOrEqualTo(8, "At least 8 messages should be stored in ~2.5-3.0s");
     }
 }

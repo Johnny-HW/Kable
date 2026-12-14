@@ -10,8 +10,11 @@ using Kable.Gem.Events;
 using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemStream6ExtendedTests
 {
     private static (GemVariableRegistry Vars, GemEventManager Events, GemEventHandlers Handlers) CreateContext()
@@ -43,28 +46,28 @@ public sealed class GemStream6ExtendedTests
 
         bool sent = await events.SendAnnotatedEventAsync(ceid, transport, overrides);
 
-        Assert.Equal(expectedSent, sent);
+        sent.ShouldBe(expectedSent);
         if (!expectedSent)
         {
-            Assert.Empty(transport.SentMessages);
+            transport.SentMessages.ShouldBeEmpty();
             return;
         }
 
-        var (stream, function, body) = Assert.Single(transport.SentMessages);
-        Assert.Equal((byte)6, stream);
-        Assert.Equal((byte)13, function);
-        Assert.NotNull(body);
-        Assert.Equal(ceid, body![1].GetU4());
+        var (stream, function, body) = transport.SentMessages.ShouldHaveSingleItem();
+        stream.ShouldBe((byte)6);
+        function.ShouldBe((byte)13);
+        body.ShouldNotBeNull();
+        body![1].GetU4().ShouldBe(ceid);
 
         SecsItem rpt = body[2][0];
-        Assert.Equal(10u, rpt[0].GetU4());
-        Assert.Equal(3, rpt[1].Count);
-        Assert.Equal(101u, rpt[1][0][0].GetU4());
-        Assert.Equal(300.5, rpt[1][0][1].GetF8());
-        Assert.Equal(201u, rpt[1][1][0].GetU4());
-        Assert.Equal("LOT-42", rpt[1][1][1].GetString());
-        Assert.Equal(202u, rpt[1][2][0].GetU4());
-        Assert.Equal((byte)1, rpt[1][2][1].GetU1());
+        rpt[0].GetU4().ShouldBe(10u);
+        rpt[1].Count.ShouldBe(3);
+        rpt[1][0][0].GetU4().ShouldBe(101u);
+        rpt[1][0][1].GetF8().ShouldBe(300.5);
+        rpt[1][1][0].GetU4().ShouldBe(201u);
+        rpt[1][1][1].GetString().ShouldBe("LOT-42");
+        rpt[1][2][0].GetU4().ShouldBe(202u);
+        rpt[1][2][1].GetU1().ShouldBe((byte)1);
     }
 
     [Fact]
@@ -74,38 +77,38 @@ public sealed class GemStream6ExtendedTests
 
         // S6F17 -> S6F18
         SecsItem s6f18 = handlers.HandleS6F17(SecsItem.U4(1000));
-        Assert.Equal(1000u, s6f18[1].GetU4());
+        s6f18[1].GetU4().ShouldBe(1000u);
         SecsItem s6f18Pairs = s6f18[2][0][1];
-        Assert.Equal(101u, s6f18Pairs[0][0].GetU4());
-        Assert.Equal(300.5, s6f18Pairs[0][1].GetF8());
-        Assert.Equal(201u, s6f18Pairs[1][0].GetU4());
-        Assert.Equal("DEFAULT", s6f18Pairs[1][1].GetString());
+        s6f18Pairs[0][0].GetU4().ShouldBe(101u);
+        s6f18Pairs[0][1].GetF8().ShouldBe(300.5);
+        s6f18Pairs[1][0].GetU4().ShouldBe(201u);
+        s6f18Pairs[1][1].GetString().ShouldBe("DEFAULT");
 
         // S6F19 -> S6F20
         SecsItem s6f20 = handlers.HandleS6F19(SecsItem.U4(10));
-        Assert.Equal(3, s6f20.Count);
-        Assert.Equal(300.5, s6f20[0].GetF8());
-        Assert.Equal("DEFAULT", s6f20[1].GetString());
-        Assert.Equal((byte)1, s6f20[2].GetU1());
+        s6f20.Count.ShouldBe(3);
+        s6f20[0].GetF8().ShouldBe(300.5);
+        s6f20[1].GetString().ShouldBe("DEFAULT");
+        s6f20[2].GetU1().ShouldBe((byte)1);
 
         // S6F21 -> S6F22
         SecsItem s6f22 = handlers.HandleS6F21(SecsItem.U4(10));
-        Assert.Equal(3, s6f22.Count);
-        Assert.Equal(101u, s6f22[0][0].GetU4());
-        Assert.Equal(300.5, s6f22[0][1].GetF8());
-        Assert.Equal(201u, s6f22[1][0].GetU4());
-        Assert.Equal("DEFAULT", s6f22[1][1].GetString());
-        Assert.Equal(202u, s6f22[2][0].GetU4());
-        Assert.Equal((byte)1, s6f22[2][1].GetU1());
+        s6f22.Count.ShouldBe(3);
+        s6f22[0][0].GetU4().ShouldBe(101u);
+        s6f22[0][1].GetF8().ShouldBe(300.5);
+        s6f22[1][0].GetU4().ShouldBe(201u);
+        s6f22[1][1].GetString().ShouldBe("DEFAULT");
+        s6f22[2][0].GetU4().ShouldBe(202u);
+        s6f22[2][1].GetU1().ShouldBe((byte)1);
 
         // Unknown RPTID returns empty list
-        Assert.Empty(handlers.HandleS6F19(SecsItem.U4(9999)).Items);
-        Assert.Empty(handlers.HandleS6F21(SecsItem.U4(9999)).Items);
+        handlers.HandleS6F19(SecsItem.U4(9999)).Items.ShouldBeEmpty();
+        handlers.HandleS6F21(SecsItem.U4(9999)).Items.ShouldBeEmpty();
 
         // Malformed bodies throw FormatException
-        Assert.Throws<FormatException>(() => handlers.HandleS6F17(null));
-        Assert.Throws<FormatException>(() => handlers.HandleS6F19(SecsItem.L()));
-        Assert.Throws<FormatException>(() => handlers.HandleS6F21(SecsItem.F8(1.0)));
+        Should.Throw<FormatException>(() => handlers.HandleS6F17(null));
+        Should.Throw<FormatException>(() => handlers.HandleS6F19(SecsItem.L()));
+        Should.Throw<FormatException>(() => handlers.HandleS6F21(SecsItem.F8(1.0)));
     }
 
     private sealed class RecordingTransport : IGemTransport

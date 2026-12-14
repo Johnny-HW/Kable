@@ -7,11 +7,12 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Core.Plc;
 using Kable.Generators;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 using Xunit;
 
 [S7DataBlock(15)]
@@ -30,14 +31,15 @@ public partial struct CompileTimeS7Block
     public float ActualValue { get; set; }
 }
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class S7DataBlockGeneratorTests
 {
     [Fact]
-    public void CompileTimeGeneratedStruct_RoundTripsThroughIS7StructCodec()
+    public void CompileTimeGeneratedStruct_AllFields_RoundTripsThroughIS7StructCodec()
     {
         IS7StructCodec<CompileTimeS7Block> codec = CompileTimeS7Block.S7Codec;
-        codec.DbNumber.Should().Be(15);
-        codec.ByteLength.Should().Be(8);
+        codec.DbNumber.ShouldBe((ushort)15);
+        codec.ByteLength.ShouldBe(8);
 
         var input = new CompileTimeS7Block
         {
@@ -50,15 +52,15 @@ public sealed class S7DataBlockGeneratorTests
         byte[] buffer = new byte[codec.ByteLength];
         codec.WriteTo(input, buffer);
 
-        buffer[0].Should().Be(0b0000_1001);
-        BinaryPrimitives.ReadInt16BigEndian(buffer.AsSpan(2, 2)).Should().Be(-321);
-        BinaryPrimitives.ReadSingleBigEndian(buffer.AsSpan(4, 4)).Should().Be(42.5f);
+        buffer[0].ShouldBe((byte)0b0000_1001);
+        BinaryPrimitives.ReadInt16BigEndian(buffer.AsSpan(2, 2)).ShouldBe((short)-321);
+        BinaryPrimitives.ReadSingleBigEndian(buffer.AsSpan(4, 4)).ShouldBe(42.5f);
 
         CompileTimeS7Block decoded = codec.ReadFrom(buffer);
-        decoded.Ready.Should().BeTrue();
-        decoded.Faulted.Should().BeTrue();
-        decoded.Setpoint.Should().Be(-321);
-        decoded.ActualValue.Should().Be(42.5f);
+        decoded.Ready.ShouldBeTrue();
+        decoded.Faulted.ShouldBeTrue();
+        decoded.Setpoint.ShouldBe((short)-321);
+        decoded.ActualValue.ShouldBe(42.5f);
     }
 
     [Fact]
@@ -97,14 +99,14 @@ public partial class ClassRecipeBlock
 """;
 
         var (assembly, diagnostics) = CompileWithGenerator(userSource);
-        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
 
         Type structType = assembly.GetType("TestPlcApp.FullTelemetryBlock")!;
         var codecProp = structType.GetProperty("S7Codec", BindingFlags.Public | BindingFlags.Static)!;
         object codec = codecProp.GetValue(null)!;
 
-        ((ushort)codec.GetType().GetProperty("DbNumber")!.GetValue(codec)!).Should().Be(101);
-        ((int)codec.GetType().GetProperty("ByteLength")!.GetValue(codec)!).Should().Be(64);
+        ((ushort)codec.GetType().GetProperty("DbNumber")!.GetValue(codec)!).ShouldBe((ushort)101);
+        ((int)codec.GetType().GetProperty("ByteLength")!.GetValue(codec)!).ShouldBe(64);
 
         object instance = Activator.CreateInstance(structType)!;
         structType.GetProperty("Bit0")!.SetValue(instance, true);
@@ -123,39 +125,39 @@ public partial class ClassRecipeBlock
 
         byte[] wire = new byte[64];
         InvokeWriteTo(structType, codec, instance, wire);
-        wire[0].Should().Be(0b1000_0001);
-        wire[1].Should().Be(0x5A);
-        BinaryPrimitives.ReadInt16BigEndian(wire.AsSpan(2, 2)).Should().Be(-1234);
-        BinaryPrimitives.ReadDoubleBigEndian(wire.AsSpan(18, 8)).Should().Be(98765.4321d);
-        wire[26].Should().Be(10);
-        wire[27].Should().Be(7);
+        wire[0].ShouldBe((byte)0b1000_0001);
+        wire[1].ShouldBe((byte)0x5A);
+        BinaryPrimitives.ReadInt16BigEndian(wire.AsSpan(2, 2)).ShouldBe((short)-1234);
+        BinaryPrimitives.ReadDoubleBigEndian(wire.AsSpan(18, 8)).ShouldBe(98765.4321d);
+        wire[26].ShouldBe((byte)10);
+        wire[27].ShouldBe((byte)7);
 
         object roundTripped = InvokeReadFrom(structType, codec, wire);
-        structType.GetProperty("Bit0")!.GetValue(roundTripped).Should().Be(true);
-        structType.GetProperty("Bit7")!.GetValue(roundTripped).Should().Be(true);
-        structType.GetProperty("StatusByte")!.GetValue(roundTripped).Should().Be((byte)0x5A);
-        structType.GetProperty("Signed16")!.GetValue(roundTripped).Should().Be((short)-1234);
-        structType.GetProperty("Unsigned16")!.GetValue(roundTripped).Should().Be((ushort)54321);
-        structType.GetProperty("Signed32")!.GetValue(roundTripped).Should().Be(-0x1234567);
-        structType.GetProperty("Unsigned32")!.GetValue(roundTripped).Should().Be(0xCAFEBABEu);
-        structType.GetProperty("SingleVal")!.GetValue(roundTripped).Should().Be(12.75f);
-        structType.GetProperty("DoubleVal")!.GetValue(roundTripped).Should().Be(98765.4321d);
-        structType.GetProperty("TagName")!.GetValue(roundTripped).Should().Be("LINE_01");
-        structType.GetProperty("Timestamp")!.GetValue(roundTripped).Should().Be(dt);
-        ((byte[])structType.GetProperty("RawBytes")!.GetValue(roundTripped)!).Should().Equal(new byte[] { 1, 2, 3, 4, 5, 6 });
+        structType.GetProperty("Bit0")!.GetValue(roundTripped).ShouldBe(true);
+        structType.GetProperty("Bit7")!.GetValue(roundTripped).ShouldBe(true);
+        structType.GetProperty("StatusByte")!.GetValue(roundTripped).ShouldBe((byte)0x5A);
+        structType.GetProperty("Signed16")!.GetValue(roundTripped).ShouldBe((short)-1234);
+        structType.GetProperty("Unsigned16")!.GetValue(roundTripped).ShouldBe((ushort)54321);
+        structType.GetProperty("Signed32")!.GetValue(roundTripped).ShouldBe(-0x1234567);
+        structType.GetProperty("Unsigned32")!.GetValue(roundTripped).ShouldBe(0xCAFEBABEu);
+        structType.GetProperty("SingleVal")!.GetValue(roundTripped).ShouldBe(12.75f);
+        structType.GetProperty("DoubleVal")!.GetValue(roundTripped).ShouldBe(98765.4321d);
+        structType.GetProperty("TagName")!.GetValue(roundTripped).ShouldBe("LINE_01");
+        structType.GetProperty("Timestamp")!.GetValue(roundTripped).ShouldBe(dt);
+        ((byte[])structType.GetProperty("RawBytes")!.GetValue(roundTripped)!).ShouldBe(new byte[] { 1, 2, 3, 4, 5, 6 });
 
         Type classType = assembly.GetType("TestPlcApp.ClassRecipeBlock")!;
         object classCodec = classType.GetProperty("S7Codec", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
-        ((ushort)classCodec.GetType().GetProperty("DbNumber")!.GetValue(classCodec)!).Should().Be(202);
-        ((int)classCodec.GetType().GetProperty("ByteLength")!.GetValue(classCodec)!).Should().Be(14);
+        ((ushort)classCodec.GetType().GetProperty("DbNumber")!.GetValue(classCodec)!).ShouldBe((ushort)202);
+        ((int)classCodec.GetType().GetProperty("ByteLength")!.GetValue(classCodec)!).ShouldBe(14);
         object classVal = Activator.CreateInstance(classType)!;
         classType.GetProperty("RecipeId")!.SetValue(classVal, 777);
         classType.GetProperty("Code")!.SetValue(classVal, "RCP-9");
         byte[] classWire = new byte[14];
         InvokeWriteTo(classType, classCodec, classVal, classWire);
         object classDecoded = InvokeReadFrom(classType, classCodec, classWire);
-        classType.GetProperty("RecipeId")!.GetValue(classDecoded).Should().Be(777);
-        classType.GetProperty("Code")!.GetValue(classDecoded).Should().Be("RCP-9");
+        classType.GetProperty("RecipeId")!.GetValue(classDecoded).ShouldBe(777);
+        classType.GetProperty("Code")!.GetValue(classDecoded).ShouldBe("RCP-9");
     }
 
     private static (Assembly Assembly, ImmutableArray<Diagnostic> Diagnostics) CompileWithGenerator(string userSource)
@@ -174,7 +176,7 @@ public partial class ClassRecipeBlock
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
         using var stream = new MemoryStream();
         var emitResult = outputCompilation.Emit(stream);
-        emitResult.Success.Should().BeTrue(
+        emitResult.Success.ShouldBeTrue(
             string.Join(Environment.NewLine, emitResult.Diagnostics.Select(d => d.ToString())));
 
         return (Assembly.Load(stream.ToArray()), diagnostics);

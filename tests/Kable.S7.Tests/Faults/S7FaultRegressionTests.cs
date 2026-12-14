@@ -3,12 +3,14 @@ namespace Kable.S7.Tests.Faults;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Generators;
 using Kable.S7.Codecs;
 using Kable.S7.Protocol;
 using Kable.Testing.Faults;
+using Shouldly;
 using Xunit;
 
 [S7DataBlock(55)]
@@ -21,6 +23,7 @@ public partial struct FaultRegressionDb55
     [S7Field(8, maxLength: 10)] public string LotCode { get; set; }
 }
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class S7FaultRegressionTests
 {
     [Fact]
@@ -46,11 +49,11 @@ public sealed class S7FaultRegressionTests
         await client.WriteStructAsync(FaultRegressionDb55.S7Codec, input);
         FaultRegressionDb55 output = await client.ReadStructAsync(FaultRegressionDb55.S7Codec);
 
-        Assert.True(output.Active);
-        Assert.True(output.Alarm);
-        Assert.Equal((short)314, output.CycleCount);
-        Assert.Equal(72.5f, output.Temperature);
-        Assert.Equal("LOT_99", output.LotCode);
+        output.Active.ShouldBeTrue();
+        output.Alarm.ShouldBeTrue();
+        output.CycleCount.ShouldBe((short)314);
+        output.Temperature.ShouldBe(72.5f);
+        output.LotCode.ShouldBe("LOT_99");
 
         await client.WriteMultipleVarsAsync(
         [
@@ -66,11 +69,11 @@ public sealed class S7FaultRegressionTests
             S7DataItem.FromAddress("DB10.DBB6", 1)
         ]);
 
-        Assert.Equal(new byte[] { 0x01 }, multi[0]);
-        Assert.Equal(new byte[] { 0x02, 0x03, 0x04 }, multi[1]);
-        Assert.Equal(new byte[] { 0x05 }, multi[2]);
-        Assert.True(dribble.InboundChunksEmitted > 10);
-        Assert.True(dribble.OutboundChunksEmitted > 10);
+        multi[0].ShouldBe(new byte[] { 0x01 });
+        multi[1].ShouldBe(new byte[] { 0x02, 0x03, 0x04 });
+        multi[2].ShouldBe(new byte[] { 0x05 });
+        dribble.InboundChunksEmitted.ShouldBeGreaterThan(10);
+        dribble.OutboundChunksEmitted.ShouldBeGreaterThan(10);
     }
 
     [Fact]
@@ -94,14 +97,14 @@ public sealed class S7FaultRegressionTests
         System.IO.Pipelines.ReadResult read = await context.Input.ReadAsync();
         System.Buffers.ReadOnlySequence<byte> seq = read.Buffer;
 
-        Assert.True(codec.TryDecode(ref seq, out S7Frame decoded1));
-        Assert.True(codec.TryDecode(ref seq, out S7Frame decoded2));
-        Assert.True(seq.IsEmpty);
+        codec.TryDecode(ref seq, out S7Frame decoded1).ShouldBeTrue();
+        codec.TryDecode(ref seq, out S7Frame decoded2).ShouldBeTrue();
+        seq.IsEmpty.ShouldBeTrue();
         context.Input.AdvanceTo(seq.Start);
 
         S7PduParser.ParseCotpConnectionConfirm(decoded1);
-        Assert.True(decoded2.IsCotpData);
-        Assert.Equal(1, coalesce.CoalescedFlushes);
+        decoded2.IsCotpData.ShouldBeTrue();
+        coalesce.CoalescedFlushes.ShouldBe(1);
     }
 
     [Fact]
@@ -118,9 +121,9 @@ public sealed class S7FaultRegressionTests
         await client.ConnectAsync();
         client.DefaultTimeout = TimeSpan.FromMilliseconds(90);
 
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("DB1.DBB0", 4));
-        Assert.True(blackhole.BlackholeTriggered);
-        Assert.True(blackhole.DroppedBytes > 0);
+        await Should.ThrowAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("DB1.DBB0", 4));
+        blackhole.BlackholeTriggered.ShouldBeTrue();
+        blackhole.DroppedBytes.ShouldBeGreaterThan(0);
     }
 
     [Fact]
@@ -136,8 +139,8 @@ public sealed class S7FaultRegressionTests
 
         await client.ConnectAsync();
 
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.ReadBytesAsync("DB1.DBB0", 8));
-        Assert.True(reset.ResetInjected);
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => client.ReadBytesAsync("DB1.DBB0", 8));
+        reset.ResetInjected.ShouldBeTrue();
     }
 
     [Fact]
@@ -154,7 +157,7 @@ public sealed class S7FaultRegressionTests
         await client.ConnectAsync();
         client.DefaultTimeout = TimeSpan.FromMilliseconds(60);
 
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("DB1.DBB0", 4));
-        Assert.Equal(1, late.DelayedCount);
+        await Should.ThrowAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("DB1.DBB0", 4));
+        late.DelayedCount.ShouldBe(1);
     }
 }

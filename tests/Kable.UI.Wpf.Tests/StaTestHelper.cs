@@ -12,6 +12,7 @@ internal static class StaTestHelper
         ExceptionDispatchInfo? captured = null;
         var thread = new Thread(() =>
         {
+            _ = System.Windows.Application.Current;
             var dispatcher = Dispatcher.CurrentDispatcher;
             try
             {

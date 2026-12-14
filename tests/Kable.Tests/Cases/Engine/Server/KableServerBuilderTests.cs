@@ -2,12 +2,14 @@ namespace Kable.Tests.Cases.Engine.Server;
 
 using System;
 using System.Buffers;
-using FluentAssertions;
 using Kable.Builder;
 using Kable.Codecs;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class KableServerBuilderTests
 {
     [Fact]
@@ -17,7 +19,7 @@ public sealed class KableServerBuilderTests
             .WithListener(new TestMemoryConnectionListener()).UseCodec(() => new DummyCodec());
         await using var server = builder.Build();
         Action build = () => builder.Build();
-        build.Should().Throw<InvalidOperationException>();
+        Should.Throw<InvalidOperationException>(build);
     }
 
     [Fact]
@@ -48,7 +50,8 @@ public sealed class KableServerBuilderTests
             .UseCodec(() => new DummyCodec());
 
         var act = () => builder.Build();
-        act.Should().Throw<InvalidOperationException>().WithMessage("*No listener configured*");
+        var ex = Should.Throw<InvalidOperationException>(act);
+        ex.Message.ShouldContain("No listener configured");
     }
 
     [Fact]
@@ -58,7 +61,8 @@ public sealed class KableServerBuilderTests
             .WithListener(new TestMemoryConnectionListener());
 
         var act = () => builder.Build();
-        act.Should().Throw<InvalidOperationException>().WithMessage("*No codec factory configured*");
+        var ex = Should.Throw<InvalidOperationException>(act);
+        ex.Message.ShouldContain("No codec factory configured");
     }
 
     [Fact]
@@ -70,7 +74,7 @@ public sealed class KableServerBuilderTests
             .ConfigureOptions(opt => opt.MaxConnections = 500)
             .Build();
 
-        server.Should().NotBeNull();
-        server.IsRunning.Should().BeFalse();
+        server.ShouldNotBeNull();
+        server.IsRunning.ShouldBeFalse();
     }
 }

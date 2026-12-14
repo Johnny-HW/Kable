@@ -2,15 +2,20 @@ namespace Kable.Tests.Cases.Observability;
 
 using System;
 using System.IO;
-using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class PcapObserverLifecycleTests
 {
+    private static readonly DateTime FixedUtc = TestClock.DefaultUtcStart.UtcDateTime;
+
     private static PacketTraceRecord Trace(byte[] bytes, TrafficKind kind = TrafficKind.AperiodicCommand) =>
-        new(DateTime.UtcNow, PacketDirection.Rx, kind, "TEST", bytes, null, TimeSpan.Zero);
+        new(FixedUtc, PacketDirection.Rx, kind, "TEST", bytes, null, TimeSpan.Zero);
 
     [Fact]
     public async Task Dispose_DrainsOwnedSnapshotsInOrder_AndCompletesReaders()
@@ -24,20 +29,20 @@ public sealed class PcapObserverLifecycleTests
         observer.OnPacketTrace(Trace([3, 4]));
         var first = observer.DisposeAsync().AsTask();
         var second = observer.DisposeAsync().AsTask();
-        Assert.False(first.IsCompleted);
+        first.IsCompleted.ShouldBeFalse();
         stream.Release.TrySetResult(true);
         await Task.WhenAll(first, second);
         await observer.Completion;
         var data = stream.ToArray();
-        Assert.Equal(1, data[40]);
-        Assert.Equal(3, data[58]);
+        data[40].ShouldBe((byte)1);
+        data[58].ShouldBe((byte)3);
         while (observer.CommandStream.TryRead(out _)) { }
         await observer.CommandStream.Completion;
         await observer.AlarmStream.Completion;
         await observer.PeriodicStream.Completion;
-        Assert.Equal(1, stream.DisposeCount);
+        stream.DisposeCount.ShouldBe(1);
         observer.OnPacketTrace(Trace([5]));
-        Assert.False(observer.CommandStream.TryRead(out _));
+        observer.CommandStream.TryRead(out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -49,14 +54,14 @@ public sealed class PcapObserverLifecycleTests
         await stream.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         observer.OnPacketTrace(Trace([2]));
         observer.OnPacketTrace(Trace([3]));
-        Assert.IsType<IOException>(observer.LastError);
+        observer.LastError.ShouldBeOfType<IOException>();
         observer.OnPacketTrace(Trace([4]));
         stream.Release.TrySetResult(true);
-        await Assert.ThrowsAsync<IOException>(() => observer.Completion);
-        await Assert.ThrowsAsync<IOException>(() => observer.DisposeAsync().AsTask());
+        await Should.ThrowAsync<IOException>(() => observer.Completion);
+        await Should.ThrowAsync<IOException>(() => observer.DisposeAsync().AsTask());
         while (observer.CommandStream.TryRead(out _)) { }
-        await Assert.ThrowsAsync<IOException>(() => observer.CommandStream.Completion);
-        Assert.Equal(1, stream.DisposeCount);
+        await Should.ThrowAsync<IOException>(() => observer.CommandStream.Completion);
+        stream.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -66,10 +71,10 @@ public sealed class PcapObserverLifecycleTests
         stream.Release.TrySetResult(true);
         var observer = new PcapStreamObserver(stream, new());
         observer.OnPacketTrace(Trace([1]));
-        await Assert.ThrowsAsync<IOException>(() => observer.Completion);
-        Assert.IsType<IOException>(observer.LastError);
-        await Assert.ThrowsAsync<IOException>(() => observer.DisposeAsync().AsTask());
-        Assert.Equal(1, stream.DisposeCount);
+        await Should.ThrowAsync<IOException>(() => observer.Completion);
+        observer.LastError.ShouldBeOfType<IOException>();
+        await Should.ThrowAsync<IOException>(() => observer.DisposeAsync().AsTask());
+        stream.DisposeCount.ShouldBe(1);
     }
 
     [Fact]
@@ -85,12 +90,12 @@ public sealed class PcapObserverLifecycleTests
             observer.OnPacketTrace(Trace([1], kind));
             observer.OnPacketTrace(Trace([2], kind));
         }
-        Assert.Equal(1, observer.DroppedCommandCount);
-        Assert.Equal(1, observer.DroppedPeriodicCount);
-        Assert.Equal(1, observer.DroppedAlarmCount);
-        Assert.True(observer.CommandStream.TryRead(out var last));
-        Assert.Equal(2, last.RawBytes.Span[0]);
-        Assert.False(observer.CommandStream.TryRead(out _));
+        observer.DroppedCommandCount.ShouldBe(1);
+        observer.DroppedPeriodicCount.ShouldBe(1);
+        observer.DroppedAlarmCount.ShouldBe(1);
+        observer.CommandStream.TryRead(out var last).ShouldBeTrue();
+        last.RawBytes.Span[0].ShouldBe((byte)2);
+        observer.CommandStream.TryRead(out _).ShouldBeFalse();
         stream.Release.TrySetResult(true);
         await observer.DisposeAsync();
     }
@@ -104,9 +109,9 @@ public sealed class PcapObserverLifecycleTests
         observer.OnPacketTrace(Trace(new byte[70000]));
         await observer.DisposeAsync();
         var data = stream.ToArray();
-        Assert.Equal(65535u, BitConverter.ToUInt32(data, 32));
-        Assert.Equal(70000u, BitConverter.ToUInt32(data, 36));
-        Assert.Equal(24 + 16 + 65535, data.Length);
+        BitConverter.ToUInt32(data, 32).ShouldBe(65535u);
+        BitConverter.ToUInt32(data, 36).ShouldBe(70000u);
+        data.Length.ShouldBe(24 + 16 + 65535);
     }
 
     [Theory]
@@ -129,6 +134,6 @@ public sealed class PcapObserverLifecycleTests
             case 3: options.AlarmCapacity = capacity; break;
         }
         using var stream = new MemoryStream();
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PcapStreamObserver(stream, options));
+        Should.Throw<ArgumentOutOfRangeException>(() => new PcapStreamObserver(stream, options));
     }
 }

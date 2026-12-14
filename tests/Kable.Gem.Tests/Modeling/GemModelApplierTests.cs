@@ -11,8 +11,11 @@ using Kable.Gem.Models;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Microsoft.Extensions.Time.Testing;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemModelApplierTests
 {
     public static TheoryData<string, GemIdFormat, GemClockFormat, int, GemId, GemId, GemId, GemId, GemId> EngineIntegrationProfiles()
@@ -168,52 +171,52 @@ public sealed class GemModelApplierTests
         engine.State.EstablishComm();
         engine.State.GoRemote();
 
-        Assert.Equal(expectedIdFormat, engine.Options.Dialect.IdFormat);
-        Assert.Equal(expectedClockFormat, engine.Clock.ClockFormat);
-        Assert.Equal(expectedClockLength, engine.Clock.FormatTime().Length);
-        Assert.Equal(doc.Dialect?.StrictDeviceIdValidation ?? false, engine.Router.ValidateDeviceId);
-        Assert.Equal(doc.DeviceId, engine.Router.ExpectedDeviceId);
-        Assert.Equal(1, applied.EventLinkCount);
-        Assert.Equal(2, applied.RoleBindingCount);
+        engine.Options.Dialect.IdFormat.ShouldBe(expectedIdFormat);
+        engine.Clock.ClockFormat.ShouldBe(expectedClockFormat);
+        engine.Clock.FormatTime().Length.ShouldBe(expectedClockLength);
+        engine.Router.ValidateDeviceId.ShouldBe(doc.Dialect?.StrictDeviceIdValidation ?? false);
+        engine.Router.ExpectedDeviceId.ShouldBe(doc.DeviceId);
+        applied.EventLinkCount.ShouldBe(1);
+        applied.RoleBindingCount.ShouldBe(2);
 
-        Assert.True(engine.Roles.TryGetId(GemSemanticRoles.ProcessState, out GemId boundProcessState));
-        Assert.Equal(svid, boundProcessState);
-        Assert.True(engine.Roles.TryGetId(GemSemanticRoles.E87.CarrierArrived, out GemId boundCarrierArrived));
-        Assert.Equal(ceid, boundCarrierArrived);
+        (engine.Roles.TryGetId(GemSemanticRoles.ProcessState, out GemId boundProcessState)).ShouldBeTrue();
+        boundProcessState.ShouldBe(svid);
+        (engine.Roles.TryGetId(GemSemanticRoles.E87.CarrierArrived, out GemId boundCarrierArrived)).ShouldBeTrue();
+        boundCarrierArrived.ShouldBe(ceid);
 
-        Assert.True(engine.Variables.TryGetValue(svid, out SecsItem? svVal));
-        Assert.Equal(12.5, svVal!.GetF8());
+        (engine.Variables.TryGetValue(svid, out SecsItem? svVal)).ShouldBeTrue();
+        svVal!.GetF8().ShouldBe(12.5);
 
-        Assert.Equal((byte)0, engine.Variables.TrySetEcidBatch([(ecid, SecsItem.U2(7))]));
-        Assert.Equal((byte)3, engine.Variables.TrySetEcidBatch([(ecid, SecsItem.U2(99))]));
+        (engine.Variables.TrySetEcidBatch([(ecid, SecsItem.U2(7))])).ShouldBe((byte)0);
+        (engine.Variables.TrySetEcidBatch([(ecid, SecsItem.U2(99))])).ShouldBe((byte)3);
 
-        Assert.Equal<GemId>([rptid], engine.Events.GetLinkedReportIds(ceid));
-        Assert.True(await engine.TriggerEventAsync(ceid));
-        var eventMsg = Assert.Single(transport.Sent);
-        Assert.Equal((byte)6, eventMsg.Stream);
-        Assert.Equal((byte)11, eventMsg.Function);
-        Assert.Equal(doc.ResolveDialect().S6F11RequireReply, eventMsg.ReplyExpected);
+        engine.Events.GetLinkedReportIds(ceid).ShouldBe(new GemId[] { rptid });
+        (await engine.TriggerEventAsync(ceid)).ShouldBeTrue();
+        var eventMsg = transport.Sent.ShouldHaveSingleItem();
+        eventMsg.Stream.ShouldBe((byte)6);
+        eventMsg.Function.ShouldBe((byte)11);
+        eventMsg.ReplyExpected.ShouldBe(doc.ResolveDialect().S6F11RequireReply);
         SecsItemFormat expectedSecsIdFormat = expectedIdFormat == GemIdFormat.U2
             ? SecsItemFormat.U2
             : expectedIdFormat == GemIdFormat.U4
                 ? SecsItemFormat.U4
                 : SecsItemFormat.Ascii;
-        Assert.Equal(expectedSecsIdFormat, eventMsg.Body![1].Format);
+        eventMsg.Body![1].Format.ShouldBe(expectedSecsIdFormat);
 
-        Assert.True(await engine.SetAlarmAsync(alid));
-        Assert.True(engine.Alarms.IsAlarmSet(alid));
+        (await engine.SetAlarmAsync(alid)).ShouldBeTrue();
+        engine.Alarms.IsAlarmSet(alid).ShouldBeTrue();
 
         GemRemoteCommandResult okCmd = await engine.Commands.ExecuteAsync(
             new GemRemoteCommandRequest(
                 "START_PROCESS",
                 new Dictionary<string, SecsItem>(StringComparer.Ordinal) { ["RECIPE"] = SecsItem.A("REC_1") }));
-        Assert.Equal(GemHcack.Acknowledge, okCmd.Hcack);
+        okCmd.Hcack.ShouldBe(GemHcack.Acknowledge);
 
         GemRemoteCommandResult badParamCmd = await engine.Commands.ExecuteAsync(
             new GemRemoteCommandRequest(
                 "START_PROCESS",
                 new Dictionary<string, SecsItem>(StringComparer.Ordinal) { ["UNKNOWN_PARAM"] = SecsItem.A("X") }));
-        Assert.Equal(GemHcack.InvalidParameter, badParamCmd.Hcack);
+        badParamCmd.Hcack.ShouldBe(GemHcack.InvalidParameter);
     }
 
     [Fact]
@@ -231,8 +234,8 @@ public sealed class GemModelApplierTests
         await using var transport = new NullGemTransport(1);
         await using var engine = new GemEngine(transport, new GemOptions { RegisterDevelopmentDefaults = false });
 
-        var ex = Assert.Throws<GemModelValidationException>(() => GemModelApplier.Apply(doc, engine));
-        Assert.Contains(ex.ValidationResult.Diagnostics, d => d.Code == "GEM_MODEL_ID_OVERFLOW");
+        var ex = Should.Throw<GemModelValidationException>(() => GemModelApplier.Apply(doc, engine));
+        ex.ValidationResult.Diagnostics.ShouldContain(d => d.Code == "GEM_MODEL_ID_OVERFLOW");
     }
 
     private sealed class NullGemTransport(ushort deviceId) : IGemTransport

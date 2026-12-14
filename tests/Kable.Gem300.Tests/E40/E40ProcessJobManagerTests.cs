@@ -3,7 +3,8 @@ namespace Kable.Gem300.Tests.E40;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem.Models;
@@ -15,6 +16,7 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E40ProcessJobManagerTests
 {
     private static SecsItem BuildPrJobCreateEnh(
@@ -47,7 +49,7 @@ public sealed class E40ProcessJobManagerTests
         await engine.Router.DispatchAsync(
             transport,
             HsmsMessage.CreateData(1, 16, function, replyExpected: true, systemBytes: 100, body));
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         return reply.Body!;
     }
 
@@ -100,10 +102,10 @@ public sealed class E40ProcessJobManagerTests
             11,
             BuildPrJobCreateEnh("PJ01", materialFormat, "MAT01", "RCP01", processStart));
 
-        s16f12[0].GetString().Should().Be("PJ01");
-        s16f12[1][0].GetBoolean().Should().Be(expectedAck);
-        pjManager.TryGetJob("PJ01", out E40ProcessJob? job).Should().BeTrue();
-        job!.State.Should().Be(expectedState);
+        s16f12[0].GetString().ShouldBe("PJ01");
+        s16f12[1][0].GetBoolean().ShouldBe(expectedAck);
+        pjManager.TryGetJob("PJ01", out E40ProcessJob? job).ShouldBeTrue();
+        job!.State.ShouldBe(expectedState);
 
         // Verify E39 live attribute projection
         SecsItem s14f1 = SecsItem.L(
@@ -113,10 +115,10 @@ public sealed class E40ProcessJobManagerTests
             SecsItem.L(),
             SecsItem.L(SecsItem.A("PRState"), SecsItem.A("RecID")));
         await engine.Router.DispatchAsync(transport, HsmsMessage.CreateData(1, 14, 1, true, 101, s14f1));
-        transport.Replies.TryDequeue(out var s14f2).Should().BeTrue();
-        s14f2.Body![0][0][1][0][1].GetU1().Should().Be((byte)expectedState);
-        s14f2.Body![0][0][1][1][1].GetString().Should().Be("RCP01");
-        transport.SentPrimaries.Should().Contain(p => p.Stream == 6 && p.Function == 11);
+        transport.Replies.TryDequeue(out var s14f2).ShouldBeTrue();
+        s14f2.Body![0][0][1][0][1].GetU1().ShouldBe((byte)expectedState);
+        s14f2.Body![0][0][1][1][1].GetString().ShouldBe("RCP01");
+        transport.SentPrimaries.ShouldContain(p => p.Stream == 6 && p.Function == 11);
     }
 
     [Theory]
@@ -148,20 +150,20 @@ public sealed class E40ProcessJobManagerTests
         }
 
         SecsItem s16f16 = await SendS16Async(engine, transport, 15, SecsItem.L(SecsItem.U4(10), SecsItem.L(jobDefs)));
-        s16f16[1][0].GetBoolean().Should().Be(expectBatchSuccess);
-        s16f16[0].Count.Should().Be(expectBatchSuccess ? batchSize : 0);
+        s16f16[1][0].GetBoolean().ShouldBe(expectBatchSuccess);
+        s16f16[0].Count.ShouldBe(expectBatchSuccess ? batchSize : 0);
 
         SecsItem spaceBefore = await SendS16Async(engine, transport, 21, SecsItem.L());
-        spaceBefore.GetU4().Should().Be(expectedRemainingSpace);
+        spaceBefore.GetU4().ShouldBe(expectedRemainingSpace);
 
         if (expectBatchSuccess)
         {
             SecsItem allJobs = await SendS16Async(engine, transport, 19, SecsItem.L());
-            allJobs.Count.Should().Be(batchSize);
+            allJobs.Count.ShouldBe(batchSize);
 
             SecsItem dequeueAck = await SendS16Async(engine, transport, 17, SecsItem.L(SecsItem.A("PJ01")));
-            dequeueAck[1][0].GetBoolean().Should().BeTrue();
-            (await SendS16Async(engine, transport, 21, SecsItem.L())).GetU4().Should().Be(expectedRemainingSpace + 1);
+            dequeueAck[1][0].GetBoolean().ShouldBeTrue();
+            (await SendS16Async(engine, transport, 21, SecsItem.L())).GetU4().ShouldBe(expectedRemainingSpace + 1);
         }
     }
 
@@ -194,7 +196,7 @@ public sealed class E40ProcessJobManagerTests
                 transport,
                 5,
                 SecsItem.L(SecsItem.U4(1), SecsItem.A("PJ-CMD"), SecsItem.A(firstCommand), SecsItem.L()));
-            firstAck[1][0].GetBoolean().Should().BeTrue();
+            firstAck[1][0].GetBoolean().ShouldBeTrue();
         }
 
         SecsItem secondAck = await SendS16Async(
@@ -202,10 +204,10 @@ public sealed class E40ProcessJobManagerTests
             transport,
             27,
             SecsItem.L(SecsItem.A("PJ-CMD"), SecsItem.A(secondCommand), SecsItem.L()));
-        secondAck[1][0].GetBoolean().Should().Be(expectSecondSuccess);
+        secondAck[1][0].GetBoolean().ShouldBe(expectSecondSuccess);
 
-        pjManager.TryGetJob("PJ-CMD", out E40ProcessJob? job).Should().BeTrue();
-        job!.State.Should().Be(expectedFinalState);
+        pjManager.TryGetJob("PJ-CMD", out E40ProcessJob? job).ShouldBeTrue();
+        job!.State.ShouldBe(expectedFinalState);
     }
 
     [Fact]
@@ -232,8 +234,8 @@ public sealed class E40ProcessJobManagerTests
             11,
             BuildPrJobCreateEnh("PJ-REJECT", (byte)E40MaterialFormat.Carriers, "CARR-UNVERIFIED"));
 
-        s16f12[1][0].GetBoolean().Should().BeFalse();
-        pjManager.TryGetJob("PJ-REJECT", out _).Should().BeFalse();
+        s16f12[1][0].GetBoolean().ShouldBeFalse();
+        pjManager.TryGetJob("PJ-REJECT", out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -246,10 +248,10 @@ public sealed class E40ProcessJobManagerTests
         pjManager.RegisterHandlers(engine.Router);
 
         SecsItem create = BuildPrJobCreateEnh("PJ-DUP", (byte)E40MaterialFormat.Carriers, "CARR01", "RCP01", processStart: true);
-        (await SendS16Async(engine, transport, 11, create))[1][0].GetBoolean().Should().BeTrue();
-        (await SendS16Async(engine, transport, 11, create))[1][0].GetBoolean().Should().BeFalse();
+        (await SendS16Async(engine, transport, 11, create))[1][0].GetBoolean().ShouldBeTrue();
+        (await SendS16Async(engine, transport, 11, create))[1][0].GetBoolean().ShouldBeFalse();
 
         SecsItem dequeueRunning = await SendS16Async(engine, transport, 17, SecsItem.L(SecsItem.A("PJ-DUP")));
-        dequeueRunning[1][0].GetBoolean().Should().BeFalse();
+        dequeueRunning[1][0].GetBoolean().ShouldBeFalse();
     }
 }

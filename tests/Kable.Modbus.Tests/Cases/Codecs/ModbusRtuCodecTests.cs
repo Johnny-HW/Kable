@@ -2,14 +2,17 @@ namespace Kable.Tests.Cases.Codecs;
 
 using System;
 using System.Buffers;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core.Checksums;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ModbusRtuCodecTests
 {
     [Fact]
-    public void Encode_AppendsCrcAutomatically()
+    public void Encode_ValidPdu_AppendsCrcAutomatically()
     {
         var codec = new ModbusRtuCodec();
         var bufferWriter = new ArrayBufferWriter<byte>();
@@ -19,8 +22,8 @@ public class ModbusRtuCodecTests
         codec.Encode(pdu, bufferWriter);
 
         var encoded = bufferWriter.WrittenSpan;
-        Assert.Equal(8, encoded.Length);
-        Assert.True(Crc16Modbus.Validate(encoded));
+        encoded.Length.ShouldBe(8);
+        Crc16Modbus.Validate(encoded).ShouldBeTrue();
     }
 
     [Fact]
@@ -36,9 +39,9 @@ public class ModbusRtuCodecTests
         var seq = new ReadOnlySequence<byte>(frame);
         bool success = codec.TryDecode(ref seq, out var message);
 
-        Assert.True(success);
-        Assert.Equal(6, message.Length);
-        Assert.Equal(0, seq.Length); // 버퍼 소비 완료
+        success.ShouldBeTrue();
+        message.Length.ShouldBe(6);
+        seq.Length.ShouldBe(0); // 버퍼 소비 완료
     }
 
     [Fact]
@@ -50,7 +53,7 @@ public class ModbusRtuCodecTests
         var seq = new ReadOnlySequence<byte>(corruptFrame);
 
         bool success = codec.TryDecode(ref seq, out var message);
-        Assert.False(success);
-        Assert.Equal(7, seq.Length); // 1바이트 드롭되어 재동기화 시도
+        success.ShouldBeFalse();
+        seq.Length.ShouldBe(7); // 1바이트 드롭되어 재동기화 시도
     }
 }

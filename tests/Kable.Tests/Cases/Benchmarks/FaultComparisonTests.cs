@@ -1,18 +1,21 @@
 using Kable.Comparison.Adapters;
 using Kable.Comparison.Faults;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Benchmarks;
 
 [Collection("SessionSoakTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class FaultComparisonTests
 {
     [Fact]
     public async Task Late_reply_probe_detects_an_unsafe_adapter()
     {
         var row = await FaultProbes.RunAsync("DotNet", "raw", "late-reply", 1);
-        Assert.Equal("WrongReply", row.Outcome);
-        Assert.Equal("A", row.Detail);
+        row.Outcome.ShouldBe("WrongReply");
+        row.Detail.ShouldBe("A");
     }
 
     [Theory]
@@ -24,7 +27,7 @@ public class FaultComparisonTests
     public async Task Common_policy_rejects_reuse_after_cancellation(string name)
     {
         var row = await FaultProbes.RunAsync(name, "guarded", "late-reply", 1);
-        Assert.Equal("SafeRejected", row.Outcome);
+        row.Outcome.ShouldBe("SafeRejected");
     }
 
     [Theory]
@@ -36,8 +39,8 @@ public class FaultComparisonTests
     public async Task Common_policy_does_not_send_precanceled_commands(string name)
     {
         var row = await FaultProbes.RunAsync(name, "guarded", "pre-cancel", 1);
-        Assert.Equal("Pass", row.Outcome);
-        Assert.Equal(0, row.SentCommands);
+        row.Outcome.ShouldBe("Pass");
+        row.SentCommands.ShouldBe(0);
     }
 
     [Theory]
@@ -49,9 +52,9 @@ public class FaultComparisonTests
     public async Task Common_policy_finishes_all_queued_calls_after_disconnect(string name)
     {
         var row = await FaultProbes.RunAsync(name, "guarded", "queued-disconnect", 1);
-        Assert.Equal("Pass", row.Outcome);
-        Assert.Contains("completed=16/16", row.Detail);
-        Assert.Equal(1, row.SentCommands);
+        row.Outcome.ShouldBe("Pass");
+        row.Detail.ShouldContain("completed=16/16");
+        row.SentCommands.ShouldBe(1);
     }
 
     [Theory]
@@ -63,8 +66,8 @@ public class FaultComparisonTests
     public async Task Raw_adapters_also_check_cancellation_before_sending(string name)
     {
         var row = await FaultProbes.RunAsync(name, "raw", "pre-cancel", 1);
-        Assert.Equal("Pass", row.Outcome);
-        Assert.Equal(0, row.SentCommands);
+        row.Outcome.ShouldBe("Pass");
+        row.SentCommands.ShouldBe(0);
     }
 
     [Fact]
@@ -72,6 +75,6 @@ public class FaultComparisonTests
     {
         var row = new FaultRow("test", "raw", "late-reply", 1,
             "WrongReply", "A", 1, 0, 2, "");
-        Assert.False(row.Passed);
+        row.Passed.ShouldBeFalse();
     }
 }

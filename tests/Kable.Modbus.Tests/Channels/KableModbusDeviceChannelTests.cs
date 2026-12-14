@@ -2,29 +2,32 @@ using System;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Channels;
 using Kable.Core;
+using Shouldly;
 using Xunit;
 
 namespace Kable.Tests.Channels;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class KableModbusDeviceChannelTests
 {
     [Fact]
-    public async Task OpenAndClose_ControlsConnectionLifecycle()
+    public async Task Lifecycle_OpenAndClose_ControlsConnection()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory, "TEST_UNIT");
 
-        Assert.False(channel.IsOpen);
+        channel.IsOpen.ShouldBeFalse();
 
         await channel.OpenAsync();
-        Assert.True(channel.IsOpen);
-        Assert.Equal(1, factory.ConnectCount);
+        channel.IsOpen.ShouldBeTrue();
+        factory.ConnectCount.ShouldBe(1);
 
         await channel.CloseAsync();
-        Assert.False(channel.IsOpen);
-        Assert.True(factory.Context.IsDisposed);
+        channel.IsOpen.ShouldBeFalse();
+        factory.Context.IsDisposed.ShouldBeTrue();
     }
 
     [Fact]
@@ -33,14 +36,14 @@ public class KableModbusDeviceChannelTests
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory, "TEST_UNIT");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Should.ThrowAsync<InvalidOperationException>(async () =>
         {
             await channel.SendAndReceiveFrameAsync([0x01, 0x05, 0x00, 0x00, 0xFF, 0x00], TimeSpan.FromSeconds(1));
         });
     }
 
     [Fact]
-    public async Task SendAndReceiveFrameAsync_EncodesPduAndReturnsDecodedPdu()
+    public async Task SendAndReceiveFrameAsync_ValidPdu_EncodesAndReturnsDecodedPdu()
     {
         var factory = new MockTestConnectionFactory();
         await using var channel = new KableModbusDeviceChannel(factory, "TEST_UNIT");
@@ -53,7 +56,7 @@ public class KableModbusDeviceChannelTests
         {
             var readResult = await factory.Context.TestOutputReader.ReadAsync();
             var buffer = readResult.Buffer;
-            Assert.True(buffer.Length >= 8); // 6 bytes PDU + 2 bytes CRC
+            buffer.Length.ShouldBeGreaterThanOrEqualTo(8); // 6 bytes PDU + 2 bytes CRC
             factory.Context.TestOutputReader.AdvanceTo(buffer.End);
 
             // Server responds with echo + valid CRC:
@@ -67,7 +70,7 @@ public class KableModbusDeviceChannelTests
 
         byte[] expectedFullFrame = new byte[requestPdu.Length + 2];
         Kable.Core.Checksums.Crc16Modbus.Append(requestPdu, expectedFullFrame);
-        Assert.Equal(expectedFullFrame, response);
+        response.ShouldBe(expectedFullFrame);
         await serverTask;
     }
 }

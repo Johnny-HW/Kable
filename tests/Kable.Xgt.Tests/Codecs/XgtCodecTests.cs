@@ -2,15 +2,18 @@ namespace Kable.Xgt.Tests.Codecs;
 
 using System;
 using System.Buffers;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.Xgt.Codecs;
 using Kable.Xgt.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class XgtCodecTests
 {
     [Fact]
-    public void EncodeAndDecode_RoundTripsHeaderPayloadAndBcc()
+    public void EncodeAndDecode_ClientFrame_RoundTripsHeaderPayloadAndBcc()
     {
         var codec = new XgtCodec();
         var writer = new ArrayBufferWriter<byte>();
@@ -20,20 +23,20 @@ public sealed class XgtCodecTests
         codec.Encode(frame, writer);
         byte[] wire = writer.WrittenSpan.ToArray();
 
-        Assert.Equal(XgtProtocolConstants.HeaderSize + payload.Length, wire.Length);
-        Assert.Equal(XgtHeader.ComputeBcc(wire.AsSpan(0, 19)), wire[19]);
-        Assert.True(codec.SupportsCorrelationId);
-        Assert.Equal("002A", codec.ExtractCorrelationId(frame));
+        wire.Length.ShouldBe(XgtProtocolConstants.HeaderSize + payload.Length);
+        wire[19].ShouldBe(XgtHeader.ComputeBcc(wire.AsSpan(0, 19)));
+        codec.SupportsCorrelationId.ShouldBeTrue();
+        codec.ExtractCorrelationId(frame).ShouldBe("002A");
 
         var seq = new ReadOnlySequence<byte>(wire);
-        Assert.True(codec.TryDecode(ref seq, out XgtFrame decoded));
-        Assert.Equal(0, seq.Length);
-        Assert.Equal((ushort)0x002A, decoded.InvokeId);
-        Assert.Equal(XgtCpuInfo.Xgi, decoded.Header.CpuInfo);
-        Assert.Equal((ushort)0x0102, decoded.Header.PlcInfo);
-        Assert.Equal((byte)0x03, decoded.Header.FEnetPosition);
-        Assert.Equal(payload, decoded.Payload.ToArray());
-        Assert.False(codec.IsAutonomousMessage(decoded));
+        codec.TryDecode(ref seq, out XgtFrame decoded).ShouldBeTrue();
+        seq.Length.ShouldBe(0);
+        decoded.InvokeId.ShouldBe((ushort)0x002A);
+        decoded.Header.CpuInfo.ShouldBe(XgtCpuInfo.Xgi);
+        decoded.Header.PlcInfo.ShouldBe((ushort)0x0102);
+        decoded.Header.FEnetPosition.ShouldBe((byte)0x03);
+        decoded.Payload.ToArray().ShouldBe(payload);
+        codec.IsAutonomousMessage(decoded).ShouldBeFalse();
     }
 
     [Fact]
@@ -50,20 +53,20 @@ public sealed class XgtCodecTests
         byte[] combined = writer.WrittenSpan.ToArray();
 
         var partialHeader = new ReadOnlySequence<byte>(combined.AsMemory(0, 12));
-        Assert.False(codec.TryDecode(ref partialHeader, out _));
-        Assert.Equal(12, partialHeader.Length);
+        codec.TryDecode(ref partialHeader, out _).ShouldBeFalse();
+        partialHeader.Length.ShouldBe(12);
 
         var partialPayload = new ReadOnlySequence<byte>(combined.AsMemory(0, firstLen - 1));
-        Assert.False(codec.TryDecode(ref partialPayload, out _));
-        Assert.Equal(firstLen - 1, partialPayload.Length);
+        codec.TryDecode(ref partialPayload, out _).ShouldBeFalse();
+        partialPayload.Length.ShouldBe(firstLen - 1);
 
         var coalesced = new ReadOnlySequence<byte>(combined);
-        Assert.True(codec.TryDecode(ref coalesced, out XgtFrame decoded1));
-        Assert.Equal("0001", codec.ExtractCorrelationId(decoded1));
+        codec.TryDecode(ref coalesced, out XgtFrame decoded1).ShouldBeTrue();
+        codec.ExtractCorrelationId(decoded1).ShouldBe("0001");
 
-        Assert.True(codec.TryDecode(ref coalesced, out XgtFrame decoded2));
-        Assert.Equal("ABCD", codec.ExtractCorrelationId(decoded2));
-        Assert.Equal(0, coalesced.Length);
+        codec.TryDecode(ref coalesced, out XgtFrame decoded2).ShouldBeTrue();
+        codec.ExtractCorrelationId(decoded2).ShouldBe("ABCD");
+        coalesced.Length.ShouldBe(0);
     }
 
     [Fact]
@@ -78,7 +81,7 @@ public sealed class XgtCodecTests
         corrupted[19] = XgtHeader.ComputeBcc(corrupted.AsSpan(0, 19));
 
         var seq = new ReadOnlySequence<byte>(corrupted);
-        Assert.Throws<ProtocolViolationException>(() => codec.TryDecode(ref seq, out _));
+        Should.Throw<ProtocolViolationException>(() => codec.TryDecode(ref seq, out _));
     }
 
     [Fact]
@@ -92,7 +95,7 @@ public sealed class XgtCodecTests
         corrupted[19] ^= 0xFF;
 
         var seq = new ReadOnlySequence<byte>(corrupted);
-        Assert.Throws<ProtocolViolationException>(() => codec.TryDecode(ref seq, out _));
+        Should.Throw<ProtocolViolationException>(() => codec.TryDecode(ref seq, out _));
     }
 
     [Fact]
@@ -103,28 +106,28 @@ public sealed class XgtCodecTests
         var oversized = XgtFrame.CreateClientFrame(9, new byte[40]);
         var writer = new ArrayBufferWriter<byte>();
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => limitedCodec.Encode(oversized, writer));
+        Should.Throw<ArgumentOutOfRangeException>(() => limitedCodec.Encode(oversized, writer));
 
         wireCodec.Encode(oversized, writer);
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.Throws<ProtocolViolationException>(() => limitedCodec.TryDecode(ref seq, out _));
+        Should.Throw<ProtocolViolationException>(() => limitedCodec.TryDecode(ref seq, out _));
     }
 
     [Fact]
-    public void TryExtractCorrelationKey_ReturnsInvokeIdWithoutAllocating()
+    public void TryExtractCorrelationKey_ValidFrame_ReturnsInvokeIdWithoutAllocating()
     {
         var codec = new XgtCodec();
         var frame = XgtFrame.CreateClientFrame(invokeId: 0xABCD, new byte[] { 0x01 });
 
-        Assert.IsAssignableFrom<Kable.Codecs.INumericCorrelationCodec<XgtFrame>>(codec);
-        Assert.True(codec.TryExtractCorrelationKey(frame, out ulong key));
-        Assert.Equal(0xABCDUL, key);
+        codec.ShouldBeAssignableTo<Kable.Codecs.INumericCorrelationCodec<XgtFrame>>();
+        codec.TryExtractCorrelationKey(frame, out ulong key).ShouldBeTrue();
+        key.ShouldBe(0xABCDUL);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
         {
-            Assert.True(codec.TryExtractCorrelationKey(frame, out _));
+            codec.TryExtractCorrelationKey(frame, out _).ShouldBeTrue();
         }
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBe(0);
     }
 }

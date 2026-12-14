@@ -2,20 +2,24 @@ namespace Kable.Melsec.Tests;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Melsec.Protocol;
 using Kable.Observability;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class MelsecClientLifecycleTests
 {
     [Fact]
-    public async Task ConnectStartDisconnectDispose_ManageLifecycleAndFactory()
+    public async Task ConnectStartDisconnectDispose_LifecycleCalls_ManageFactoryAndState()
     {
         var created = new List<FakeMelsecSession>();
         await using var client = new MelsecPlcClient(
@@ -27,25 +31,25 @@ public sealed class MelsecClientLifecycleTests
             },
             new MelsecOptions());
 
-        Assert.False(client.IsConnected);
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.ReadWordsAsync(MelsecDeviceCode.D, 0, 1));
+        client.IsConnected.ShouldBeFalse();
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => client.ReadWordsAsync(MelsecDeviceCode.D, 0, 1));
 
         await client.StartAsync();
-        Assert.Single(created);
-        Assert.True(client.IsConnected);
+        created.ShouldHaveSingleItem();
+        client.IsConnected.ShouldBeTrue();
 
         await client.DisconnectAsync();
-        Assert.False(client.IsConnected);
-        Assert.Equal(1, created[0].StopCount);
-        Assert.Equal(1, created[0].DisposeCount);
+        client.IsConnected.ShouldBeFalse();
+        created[0].StopCount.ShouldBe(1);
+        created[0].DisposeCount.ShouldBe(1);
 
         await client.ConnectAsync();
-        Assert.Equal(2, created.Count);
-        Assert.True(client.IsConnected);
+        created.Count.ShouldBe(2);
+        client.IsConnected.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task PlcEndCodeError_ThrowsMelsecExceptionWithEndCode()
+    public async Task ReadAndWriteWords_PlcEndCodeError_ThrowsMelsecExceptionWithEndCode()
     {
         var session = new FakeMelsecSession
         {
@@ -54,11 +58,11 @@ public sealed class MelsecClientLifecycleTests
         await using var client = new MelsecPlcClient(session, new MelsecOptions());
         await client.ConnectAsync();
 
-        var readEx = await Assert.ThrowsAsync<MelsecException>(() => client.ReadWordsAsync(MelsecDeviceCode.D, 100, 1));
-        Assert.Equal((ushort)0xC059, readEx.EndCode);
+        var readEx = await Should.ThrowAsync<MelsecException>(() => client.ReadWordsAsync(MelsecDeviceCode.D, 100, 1));
+        readEx.EndCode.ShouldBe((ushort)0xC059);
 
-        var writeEx = await Assert.ThrowsAsync<MelsecException>(() => client.WriteWordsAsync(MelsecDeviceCode.D, 100, [1]));
-        Assert.Equal((ushort)0xC059, writeEx.EndCode);
+        var writeEx = await Should.ThrowAsync<MelsecException>(() => client.WriteWordsAsync(MelsecDeviceCode.D, 100, [1]));
+        writeEx.EndCode.ShouldBe((ushort)0xC059);
     }
 
     [Fact]
@@ -71,15 +75,15 @@ public sealed class MelsecClientLifecycleTests
         await using var client = new MelsecPlcClient(session, new MelsecOptions());
         await client.ConnectAsync();
 
-        var ex = await Assert.ThrowsAsync<MelsecException>(() => client.WriteWordsAsync(MelsecDeviceCode.D, 100, [1]));
-        Assert.Null(ex.EndCode);
+        var ex = await Should.ThrowAsync<MelsecException>(() => client.WriteWordsAsync(MelsecDeviceCode.D, 100, [1]));
+        ex.EndCode.ShouldBeNull();
     }
 
     [Fact]
     public async Task OptionsOnlyConstructor_AndDiRegistration_CreateClients()
     {
         await using var direct = new MelsecPlcClient(new MelsecOptions { Host = "127.0.0.1", Port = 5000 });
-        Assert.False(direct.IsConnected);
+        direct.IsConnected.ShouldBeFalse();
 
         var services = new FakeServiceCollection();
         services.AddKableMelsec(o =>
@@ -90,9 +94,9 @@ public sealed class MelsecClientLifecycleTests
             o.PcNo = 2;
         });
 
-        var descriptor = Assert.Single(services, d => d.ServiceType == typeof(IMelsecPlcClient));
-        Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
-        Assert.NotNull(descriptor.ImplementationFactory);
+        var descriptor = services.Where(d => d.ServiceType == typeof(IMelsecPlcClient)).ShouldHaveSingleItem();
+        descriptor.Lifetime.ShouldBe(ServiceLifetime.Singleton);
+        descriptor.ImplementationFactory.ShouldNotBeNull();
     }
 
     private sealed class FakeServiceCollection : List<ServiceDescriptor>, IServiceCollection

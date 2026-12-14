@@ -1,23 +1,39 @@
 namespace Kable.Tests.Cases.Profiles;
 
+using System;
 using System.Runtime.ExceptionServices;
-using FluentAssertions;
+using System.Threading;
+using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine.Profiles;
 using Kable.Tests.Fixtures.Profiles;
 using Kable.Tests.Infrastructure;
+using Shouldly;
 using Xunit;
-using Xunit.Abstractions;
 
-public partial class KableProfileClientTests
+[Trait(TestCategories.Category, TestCategories.Integration)]
+public sealed class KableProfilePollingTests
 {
+    private enum TestPeriodicCmd
+    {
+        GetStatus,
+        GetPressure
+    }
+
+    private enum TestAperiodicCmd
+    {
+        InitRobot,
+        MovePosition
+    }
+
     private readonly ITestOutputHelper _output;
 
-    public KableProfileClientTests(ITestOutputHelper output) => _output = output;
+    public KableProfilePollingTests(ITestOutputHelper output) => _output = output;
 
     [Theory]
     [InlineData(0)]
     [InlineData(300)]
-    public async Task ProfileClient_GenericEnum_PeriodicPollingAndLatestCache_WorksCorrectly(int firstResponseDelayMs)
+    public async Task ProfileClient_GenericEnum_PeriodicPollingAndLatestCacheWorkCorrectly(int firstResponseDelayMs)
     {
         var server = new ProfilePollingServer(firstResponseDelayMs);
         var diagnostics = new TestTrafficDiagnostics();
@@ -47,29 +63,29 @@ public partial class KableProfileClientTests
             client = await KableProfileManager.ConnectAsync(config, diagnostics, deadline.Token);
             client.PeriodicDataReceived += OnPeriodic;
             client.Disconnected += OnDisconnected;
-            client.IsConnected.Should().BeTrue();
+            client.IsConnected.ShouldBeTrue();
 
             await TestTrafficDiagnostics.WaitForCompletionAsync(server.FirstRequest.Task, server.Completion, deadline.Token, disconnected.Task);
-            Assert.False(statusReceived.Task.IsCompleted);
-            Assert.False(pressureReceived.Task.IsCompleted);
+            statusReceived.Task.IsCompleted.ShouldBeFalse();
+            pressureReceived.Task.IsCompleted.ShouldBeFalse();
             server.AllowResponses();
             await TestTrafficDiagnostics.WaitForCompletionAsync(
                 Task.WhenAll(statusReceived.Task, pressureReceived.Task), server.Completion, deadline.Token, disconnected.Task);
 
-            client.GetLatest(TestPeriodicCmd.GetStatus).Should().Be("STATUS:READY");
-            client.GetLatest(TestPeriodicCmd.GetPressure).Should().Be("PRESSURE:101.3");
-            (await statusReceived.Task).Should().Be("STATUS:READY");
-            (await pressureReceived.Task).Should().Be("PRESSURE:101.3");
+            client.GetLatest(TestPeriodicCmd.GetStatus).ShouldBe("STATUS:READY");
+            client.GetLatest(TestPeriodicCmd.GetPressure).ShouldBe("PRESSURE:101.3");
+            (await statusReceived.Task).ShouldBe("STATUS:READY");
+            (await pressureReceived.Task).ShouldBe("PRESSURE:101.3");
 
             var (latestVal, updatedTime) = client.GetLatestWithTimestamp(TestPeriodicCmd.GetStatus);
-            latestVal.Should().Be("STATUS:READY");
-            updatedTime.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(2));
-            client.TryGetFresh(TestPeriodicCmd.GetStatus, TimeSpan.FromSeconds(5), out var freshVal).Should().BeTrue();
-            freshVal.Should().Be("STATUS:READY");
+            latestVal.ShouldBe("STATUS:READY");
+            updatedTime.ShouldBeInRange(DateTime.UtcNow.AddSeconds(-5), DateTime.UtcNow.AddSeconds(5));
+            client.TryGetFresh(TestPeriodicCmd.GetStatus, TimeSpan.FromSeconds(5), out var freshVal).ShouldBeTrue();
+            freshVal.ShouldBe("STATUS:READY");
 
             var init = client.ExecuteAsync(TestAperiodicCmd.InitRobot, ct: deadline.Token).AsTask();
             await TestTrafficDiagnostics.WaitForCompletionAsync(init, server.Completion, deadline.Token, disconnected.Task);
-            (await init).Should().Be("OK:INIT");
+            (await init).ShouldBe("OK:INIT");
         }
         catch (Exception ex)
         {

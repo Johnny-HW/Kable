@@ -4,15 +4,18 @@ using System;
 using System.Buffers.Binary;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.S7.Protocol;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class S7ClientTests
 {
     [Fact]
-    public async Task ConnectAndDisconnect_PerformsCotpAndSetupCommHandshake()
+    public async Task ConnectAndDisconnect_DefaultRackSlot_PerformsCotpAndSetupCommHandshake()
     {
         await using var server = new MockS7Server { ServerMaxPduSize = 480 };
         await using var client = new S7Client(new S7Options
@@ -26,16 +29,16 @@ public sealed class S7ClientTests
 
         await client.ConnectAsync();
 
-        Assert.True(client.IsConnected);
-        Assert.Equal((ushort)480, client.NegotiatedPduSize);
-        Assert.Equal(1, server.CotpConnectCount);
-        Assert.Equal(1, server.SetupCommCount);
-        Assert.Equal((ushort)0x0100, server.LastLocalTsap);
-        Assert.Equal((ushort)0x0102, server.LastRemoteTsap);
+        client.IsConnected.ShouldBeTrue();
+        client.NegotiatedPduSize.ShouldBe((ushort)480);
+        server.CotpConnectCount.ShouldBe(1);
+        server.SetupCommCount.ShouldBe(1);
+        server.LastLocalTsap.ShouldBe((ushort)0x0100);
+        server.LastRemoteTsap.ShouldBe((ushort)0x0102);
 
         await client.DisconnectAsync();
-        Assert.False(client.IsConnected);
-        Assert.Equal((ushort)0, client.NegotiatedPduSize);
+        client.IsConnected.ShouldBeFalse();
+        client.NegotiatedPduSize.ShouldBe((ushort)0);
     }
 
     [Fact]
@@ -57,13 +60,13 @@ public sealed class S7ClientTests
 
         await client.ConnectAsync();
 
-        Assert.Equal((ushort)0x4D57, server.LastLocalTsap);
-        Assert.Equal((ushort)0x4D58, server.LastRemoteTsap);
-        Assert.Equal((ushort)480, client.NegotiatedPduSize);
+        server.LastLocalTsap.ShouldBe((ushort)0x4D57);
+        server.LastRemoteTsap.ShouldBe((ushort)0x4D58);
+        client.NegotiatedPduSize.ShouldBe((ushort)480);
     }
 
     [Fact]
-    public async Task ReadAndWriteBytes_SupportsDbFlagsInputsAndOutputs()
+    public async Task ReadAndWriteBytes_AllS7Areas_SupportsDbFlagsInputsAndOutputs()
     {
         await using var server = new MockS7Server();
         await using var client = new S7Client(new S7Options { Host = "127.0.0.1", Port = server.Port });
@@ -71,19 +74,19 @@ public sealed class S7ClientTests
 
         byte[] dbPayload = [0xDE, 0xAD, 0xBE, 0xEF, 0x42];
         await client.WriteBytesAsync("DB1.DBB10", dbPayload);
-        Assert.Equal(dbPayload, await client.ReadBytesAsync(S7Area.DataBlock, 1, 10, dbPayload.Length));
+        (await client.ReadBytesAsync(S7Area.DataBlock, 1, 10, dbPayload.Length)).ShouldBe(dbPayload);
 
         byte[] flagPayload = [0x11, 0x22, 0x33];
         await client.WriteBytesAsync("MB4", flagPayload);
-        Assert.Equal(flagPayload, await client.ReadBytesAsync("MB4", flagPayload.Length));
+        (await client.ReadBytesAsync("MB4", flagPayload.Length)).ShouldBe(flagPayload);
 
         byte[] inputPayload = [0xAA, 0x55];
         inputPayload.CopyTo(server.GetAreaMemory(S7Area.Inputs).AsSpan(2));
-        Assert.Equal(inputPayload, await client.ReadBytesAsync("IB2", 2));
+        (await client.ReadBytesAsync("IB2", 2)).ShouldBe(inputPayload);
 
         byte[] outputPayload = [0x7E, 0x81];
         await client.WriteBytesAsync("QB5", outputPayload);
-        Assert.Equal(outputPayload, await client.ReadBytesAsync(S7Area.Outputs, 0, 5, 2));
+        (await client.ReadBytesAsync(S7Area.Outputs, 0, 5, 2)).ShouldBe(outputPayload);
     }
 
     [Fact]
@@ -98,7 +101,7 @@ public sealed class S7ClientTests
         });
 
         await client.ConnectAsync();
-        Assert.Equal((ushort)64, client.NegotiatedPduSize);
+        client.NegotiatedPduSize.ShouldBe((ushort)64);
 
         byte[] expected = new byte[200];
         for (int i = 0; i < expected.Length; i++)
@@ -109,13 +112,13 @@ public sealed class S7ClientTests
         await client.WriteBytesAsync(S7Area.DataBlock, 5, 0, expected);
         byte[] actual = await client.ReadBytesAsync(S7Area.DataBlock, 5, 0, expected.Length);
 
-        Assert.Equal(expected, actual);
-        Assert.True(server.WriteRequestCount > 1);
-        Assert.True(server.ReadRequestCount > 1);
+        actual.ShouldBe(expected);
+        server.WriteRequestCount.ShouldBeGreaterThan(1);
+        server.ReadRequestCount.ShouldBeGreaterThan(1);
     }
 
     [Fact]
-    public async Task TypedOperations_RoundTripBigEndianValues()
+    public async Task TypedOperations_BigEndianValues_RoundTripAccurately()
     {
         await using var server = new MockS7Server();
         await using var client = new S7Client(new S7Options { Host = "127.0.0.1", Port = server.Port });
@@ -125,17 +128,17 @@ public sealed class S7ClientTests
         await client.WriteInt32Async("DB1.DBD2", 0x12345678);
         await client.WriteSingleAsync("DB1.DBD6", 3.25f);
 
-        Assert.Equal((short)-12345, await client.ReadInt16Async("DB1.DBW0"));
-        Assert.Equal(0x12345678, await client.ReadInt32Async("DB1.DBD2"));
-        Assert.Equal(3.25f, await client.ReadSingleAsync("DB1.DBD6"));
+        (await client.ReadInt16Async("DB1.DBW0")).ShouldBe((short)-12345);
+        (await client.ReadInt32Async("DB1.DBD2")).ShouldBe(0x12345678);
+        (await client.ReadSingleAsync("DB1.DBD6")).ShouldBe(3.25f);
 
         byte[] rawInt32 = await client.ReadBytesAsync("DB1.DBD2", 4);
-        Assert.Equal(new byte[] { 0x12, 0x34, 0x56, 0x78 }, rawInt32);
-        Assert.Equal(0x12345678, BinaryPrimitives.ReadInt32BigEndian(rawInt32));
+        rawInt32.ShouldBe(new byte[] { 0x12, 0x34, 0x56, 0x78 });
+        BinaryPrimitives.ReadInt32BigEndian(rawInt32).ShouldBe(0x12345678);
     }
 
     [Fact]
-    public async Task BitOperations_ModifyOnlyTargetedBitAndPreserveNeighbors()
+    public async Task BitOperations_TargetedBit_ModifiesOnlyTargetAndPreservesNeighbors()
     {
         await using var server = new MockS7Server();
         await using var client = new S7Client(new S7Options { Host = "127.0.0.1", Port = server.Port });
@@ -143,42 +146,42 @@ public sealed class S7ClientTests
 
         await client.WriteBytesAsync("DB1.DBB0", new byte[] { 0b1010_0001 });
         await client.WriteBitAsync("DB1.DBX0.3", true);
-        Assert.True(await client.ReadBitAsync("DB1.DBX0.3"));
-        Assert.Equal(new byte[] { 0b1010_1001 }, await client.ReadBytesAsync("DB1.DBB0", 1));
+        (await client.ReadBitAsync("DB1.DBX0.3")).ShouldBeTrue();
+        (await client.ReadBytesAsync("DB1.DBB0", 1)).ShouldBe(new byte[] { 0b1010_1001 });
 
         await client.WriteBitAsync("DB1.DBX0.0", false);
-        Assert.False(await client.ReadBitAsync("DB1.DBX0.0"));
-        Assert.Equal(new byte[] { 0b1010_1000 }, await client.ReadBytesAsync("DB1.DBB0", 1));
+        (await client.ReadBitAsync("DB1.DBX0.0")).ShouldBeFalse();
+        (await client.ReadBytesAsync("DB1.DBB0", 1)).ShouldBe(new byte[] { 0b1010_1000 });
 
         await client.WriteBitAsync("M0.1", true);
-        Assert.True(await client.ReadBitAsync("M0.1"));
+        (await client.ReadBitAsync("M0.1")).ShouldBeTrue();
 
         await client.WriteBitAsync("Q1.7", true);
-        Assert.True(await client.ReadBitAsync("Q1.7"));
+        (await client.ReadBitAsync("Q1.7")).ShouldBeTrue();
 
         server.GetAreaMemory(S7Area.Inputs)[0] = 0x01;
-        Assert.True(await client.ReadBitAsync("I0.0"));
+        (await client.ReadBitAsync("I0.0")).ShouldBeTrue();
     }
 
     [Fact]
-    public async Task PlcErrorCodes_ThrowS7ExceptionWithErrorDetails()
+    public async Task ReadBytes_PlcErrorCodes_ThrowS7ExceptionWithErrorDetails()
     {
         await using var server = new MockS7Server();
         await using var client = new S7Client(new S7Options { Host = "127.0.0.1", Port = server.Port });
         await client.ConnectAsync();
 
         server.InjectReturnCode(S7Area.DataBlock, 99, S7ReturnCode.ObjectDoesNotExist);
-        var itemEx = await Assert.ThrowsAsync<S7Exception>(() => client.ReadBytesAsync(S7Area.DataBlock, 99, 0, 4));
-        Assert.Equal(S7ReturnCode.ObjectDoesNotExist, itemEx.ReturnCode);
+        var itemEx = await Should.ThrowAsync<S7Exception>(() => client.ReadBytesAsync(S7Area.DataBlock, 99, 0, 4));
+        itemEx.ReturnCode.ShouldBe(S7ReturnCode.ObjectDoesNotExist);
 
         server.InjectHeaderError(0x81, 0x04);
-        var headerEx = await Assert.ThrowsAsync<S7Exception>(() => client.ReadBytesAsync("MB0", 2));
-        Assert.Equal((byte)0x81, headerEx.ErrorClass);
-        Assert.Equal((byte)0x04, headerEx.S7ErrorCode);
+        var headerEx = await Should.ThrowAsync<S7Exception>(() => client.ReadBytesAsync("MB0", 2));
+        headerEx.ErrorClass.ShouldBe((byte)0x81);
+        headerEx.S7ErrorCode.ShouldBe((byte)0x04);
     }
 
     [Fact]
-    public async Task TimeoutCancellationAndFailFastDisconnect_ThrowExpectedExceptions()
+    public async Task ReadBytes_TimeoutCancellationAndDisconnect_ThrowExpectedExceptions()
     {
         await using var server = new MockS7Server();
         await using var client = new S7Client(new S7Options
@@ -193,7 +196,7 @@ public sealed class S7ClientTests
         server.ResponseDelay = TimeSpan.FromSeconds(2);
         using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ReadBytesAsync("MB0", 4, cts.Token));
+            await Should.ThrowAsync<OperationCanceledException>(() => client.ReadBytesAsync("MB0", 4, cts.Token));
         }
 
         await client.DisconnectAsync();
@@ -203,7 +206,7 @@ public sealed class S7ClientTests
 
         server.ResponseDelay = TimeSpan.FromSeconds(2);
         client.DefaultTimeout = TimeSpan.FromMilliseconds(100);
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("MB0", 4));
+        await Should.ThrowAsync<DeviceTimeoutException>(() => client.ReadBytesAsync("MB0", 4));
 
         // Reconnect and force-drop connection from server side for Fail-Fast disconnect verification
         await client.DisconnectAsync();
@@ -212,6 +215,6 @@ public sealed class S7ClientTests
         await client.ConnectAsync();
 
         server.DropAllClients();
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.ReadBytesAsync("MB0", 4));
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => client.ReadBytesAsync("MB0", 4));
     }
 }

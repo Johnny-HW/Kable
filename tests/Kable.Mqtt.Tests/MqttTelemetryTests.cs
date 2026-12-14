@@ -6,14 +6,18 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Async;
+using Common.Testing.Traits;
 using Kable.Mqtt;
 using Kable.Mqtt.Telemetry;
 using MQTTnet;
 using MQTTnet.Client;
 using MQTTnet.Server;
+using Shouldly;
 using Xunit;
 
-public class MqttTelemetryTests
+[Trait(TestCategories.Category, TestCategories.Integration)]
+public sealed class MqttTelemetryTests
 {
     internal static async Task<(MqttServer Server, int Port)> StartBrokerOnDynamicPortAsync(MqttFactory factory)
     {
@@ -56,7 +60,7 @@ public class MqttTelemetryTests
 
         try
         {
-            var receivedTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var receivedSignal = new AsyncTestSignal<string>();
 
             using var subscriberClient = mqttFactory.CreateMqttClient();
             var subOptions = new MqttClientOptionsBuilder()
@@ -67,7 +71,7 @@ public class MqttTelemetryTests
             subscriberClient.ApplicationMessageReceivedAsync += e =>
             {
                 string payloadString = System.Text.Encoding.UTF8.GetString(e.ApplicationMessage.PayloadSegment);
-                receivedTcs.TrySetResult(payloadString);
+                receivedSignal.TrySetResult(payloadString);
                 return Task.CompletedTask;
             };
 
@@ -87,15 +91,12 @@ public class MqttTelemetryTests
                 var metric = new TelemetryMetric("pump_pressure", 4.25);
                 await publisher.PublishMetricAsync(metric);
 
-                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                using var registration = timeoutCts.Token.Register(() => receivedTcs.TrySetCanceled(timeoutCts.Token));
-
-                string receivedJson = await receivedTcs.Task;
-                Assert.NotNull(receivedJson);
+                string receivedJson = await receivedSignal.WaitAsync(TimeSpan.FromSeconds(5));
+                receivedJson.ShouldNotBeNull();
 
                 using var doc = JsonDocument.Parse(receivedJson);
-                Assert.Equal("pump_pressure", doc.RootElement.GetProperty("name").GetString());
-                Assert.Equal(4.25, doc.RootElement.GetProperty("value").GetDouble());
+                doc.RootElement.GetProperty("name").GetString().ShouldBe("pump_pressure");
+                doc.RootElement.GetProperty("value").GetDouble().ShouldBe(4.25);
             }
             finally
             {

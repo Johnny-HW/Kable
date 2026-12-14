@@ -1,7 +1,8 @@
 namespace Kable.Gem300.Tests.E87;
 
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Gem;
 using Kable.Gem.Dialects;
 using Kable.Gem300.E39;
@@ -11,6 +12,7 @@ using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E87CarrierActionsTheoryTests
 {
     private static Task<SecsItem> SendAsync(
@@ -31,7 +33,7 @@ public sealed class E87CarrierActionsTheoryTests
         await engine.Router.DispatchAsync(
             transport,
             HsmsMessage.CreateData(1, 3, function, replyExpected: true, systemBytes: 42, body));
-        transport.Replies.TryDequeue(out var reply).Should().BeTrue();
+        transport.Replies.TryDequeue(out var reply).ShouldBeTrue();
         return reply.Body!;
     }
 
@@ -62,14 +64,14 @@ public sealed class E87CarrierActionsTheoryTests
         E87CarrierStateMachine carrier = await cms.CarrierArrivedAsync(1, "CARR01", [E87SlotState.CorrectlyOccupied, E87SlotState.Empty]);
         if (startAccess)
         {
-            carrier.TryStartAccess().Should().BeTrue();
+            carrier.TryStartAccess().ShouldBeTrue();
         }
 
         SecsItem s3f17 = SecsItem.L(SecsItem.U4(1), SecsItem.A(action), SecsItem.A("CARR01"), SecsItem.U1(1), SecsItem.L());
         SecsItem ack = await SendAsync(engine, transport, 17, s3f17);
 
-        ((E87Caack)ack[0].GetU1()).Should().Be(expectedCaack);
-        port.TransferState.Should().Be(expectedPortState);
+        ((E87Caack)ack[0].GetU1()).ShouldBe(expectedCaack);
+        port.TransferState.ShouldBe(expectedPortState);
     }
 
     [Theory]
@@ -94,7 +96,7 @@ public sealed class E87CarrierActionsTheoryTests
 
         if (!useS3F17 && action == "CancelReservationAtPort")
         {
-            port.TryReserve().Should().BeTrue();
+            port.TryReserve().ShouldBeTrue();
         }
 
         SecsItem paramList = paramName is null
@@ -106,6 +108,6 @@ public sealed class E87CarrierActionsTheoryTests
             : SecsItem.L(SecsItem.A(action), SecsItem.U1(1), paramList);
 
         SecsItem ack = await SendAsync(engine, transport, useS3F17 ? (byte)17 : (byte)25, body);
-        ((E87Caack)ack[0].GetU1()).Should().Be(expectedCaack);
+        ((E87Caack)ack[0].GetU1()).ShouldBe(expectedCaack);
     }
 }

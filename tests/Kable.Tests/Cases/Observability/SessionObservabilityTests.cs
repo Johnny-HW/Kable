@@ -4,7 +4,6 @@ using System;
 using System.Buffers;
 using System.IO;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
@@ -12,8 +11,11 @@ using Kable.Exceptions;
 using Kable.Observability;
 using Kable.Tests.Fixtures;
 using NSubstitute;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionObservabilityTests
 {
     private sealed class SignalingObserver : ICommObserver
@@ -130,7 +132,7 @@ public sealed class SessionObservabilityTests
 
             Func<Task> actTimeout = async () =>
                 await session.RequestAsync<string>("SILENT_REQ", TimeSpan.FromMilliseconds(50));
-            await actTimeout.Should().ThrowAsync<DeviceTimeoutException>();
+            await Should.ThrowAsync<DeviceTimeoutException>(actTimeout);
 
             mockObserver.Received().OnPacketTrace(Arg.Is<PacketTraceRecord>(r =>
                 r.Level == LogLevel.Warning &&
@@ -199,7 +201,7 @@ public sealed class SessionObservabilityTests
 
         Func<Task> act = async () => await session.RequestAsync<string>("TEST_REQ", TimeSpan.FromSeconds(2));
 
-        await act.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(act);
 
         mockObserver.Received().OnPacketTrace(Arg.Is<PacketTraceRecord>(r =>
             r.Level == LogLevel.Error &&

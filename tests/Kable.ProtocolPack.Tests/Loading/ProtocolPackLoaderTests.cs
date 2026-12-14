@@ -1,11 +1,15 @@
 using System.Globalization;
 using System.Linq;
+using Common.Testing.IO;
+using Common.Testing.Traits;
 using Kable.ProtocolPack.Loading;
 using Kable.ProtocolPack.Tests.Support;
+using Shouldly;
 using Xunit;
 
 namespace Kable.ProtocolPack.Tests.Loading;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ProtocolPackLoaderTests
 {
     [Fact]
@@ -13,23 +17,23 @@ public sealed class ProtocolPackLoaderTests
     {
         var pack = ProtocolPackLoader.Load(PackTestFolder.MassHunter);
 
-        Assert.Equal(1, pack.ProtocolPackVersion);
-        Assert.Equal("MassHunter-7700", pack.Name);
-        Assert.Equal("AsciiLine", pack.Codec);
-        Assert.Equal("Tcp", pack.Endpoint?.Transport);
-        Assert.Equal(9000, pack.Endpoint?.Port);
-        Assert.Equal(3, pack.Commands.Count);
-        Assert.Empty(pack.Maps);
+        pack.ProtocolPackVersion.ShouldBe(1);
+        pack.Name.ShouldBe("MassHunter-7700");
+        pack.Codec.ShouldBe("AsciiLine");
+        pack.Endpoint?.Transport.ShouldBe("Tcp");
+        pack.Endpoint?.Port.ShouldBe(9000);
+        pack.Commands.Count.ShouldBe(3);
+        pack.Maps.ShouldBeEmpty();
 
-        Assert.Contains(pack.Commands, c => c.Name == "IgnitePlasma" && c.Match == "oPON");
-        Assert.Contains(pack.Commands, c => c.Name == "QueryStatus" && c.Match == "qSTAT");
-        Assert.Contains(pack.Commands, c => c.Name == "Abort" && c.Match == "oABORT");
+        pack.Commands.ShouldContain(c => c.Name == "IgnitePlasma" && c.Match == "oPON");
+        pack.Commands.ShouldContain(c => c.Name == "QueryStatus" && c.Match == "qSTAT");
+        pack.Commands.ShouldContain(c => c.Name == "Abort" && c.Match == "oABORT");
 
         var ignite = pack.Commands.Single(c => c.Name == "IgnitePlasma");
-        Assert.Equal(new[] { "ACK" }, ignite.Ok?.Replies);
-        Assert.Equal(2, ignite.Errors.Count);
-        Assert.Contains(ignite.Errors, e => e.Name == "busy" && e.Replies.Contains("ERR:BUSY"));
-        Assert.Equal(new[] { "NAK" }, pack.Unmatched?.Replies);
+        ignite.Ok?.Replies.ShouldBe(new[] { "ACK" });
+        ignite.Errors.Count.ShouldBe(2);
+        ignite.Errors.ShouldContain(e => e.Name == "busy" && e.Replies.Contains("ERR:BUSY"));
+        pack.Unmatched?.Replies.ShouldBe(new[] { "NAK" });
     }
 
     [Fact]
@@ -37,25 +41,25 @@ public sealed class ProtocolPackLoaderTests
     {
         var pack = ProtocolPackLoader.Load(PackTestFolder.AbbTalys);
 
-        Assert.Equal("ABB-TALYS", pack.Name);
-        Assert.Equal("ModbusTcp", pack.Codec);
-        Assert.Equal(1, pack.UnitId);
-        Assert.Empty(pack.Commands);
-        Assert.Equal(3, pack.Maps.Count);
+        pack.Name.ShouldBe("ABB-TALYS");
+        pack.Codec.ShouldBe("ModbusTcp");
+        pack.UnitId.ShouldBe((byte)1);
+        pack.Commands.ShouldBeEmpty();
+        pack.Maps.Count.ShouldBe(3);
 
         var status = pack.Maps.Single(m => m.Name == "StatusBlock");
-        Assert.Equal("holding", status.Table);
-        Assert.Equal(100, status.Addr);
-        Assert.Equal(new[] { 1, 0, 42 }, status.Values.Select(ToInt32).ToArray());
+        status.Table.ShouldBe("holding");
+        status.Addr.ShouldBe(100);
+        status.Values.Select(ToInt32).ToArray().ShouldBe(new[] { 1, 0, 42 });
 
         var spare = pack.Maps.Single(m => m.Name == "Spare");
-        Assert.Equal(200, spare.Range?.Start);
-        Assert.Equal(16, spare.Range?.Count);
-        Assert.Equal(0, ToInt32(spare.Fill!));
+        spare.Range?.Start.ShouldBe(200);
+        spare.Range?.Count.ShouldBe(16);
+        ToInt32(spare.Fill!).ShouldBe(0);
 
         var coils = pack.Maps.Single(m => m.Name == "Digitals");
-        Assert.Equal("coil", coils.Table);
-        Assert.Equal(new[] { true, false, true }, coils.Values.Cast<bool>().ToArray());
+        coils.Table.ShouldBe("coil");
+        coils.Values.Cast<bool>().ToArray().ShouldBe(new[] { true, false, true });
     }
 
     [Fact]
@@ -63,37 +67,29 @@ public sealed class ProtocolPackLoaderTests
     {
         var pack = ProtocolPackLoader.Load(PackTestFolder.LinePlc);
 
-        Assert.Equal("Line-PLC", pack.Name);
-        Assert.Equal("MelsecSlmp3E", pack.Codec);
-        Assert.Empty(pack.Commands);
-        Assert.Equal(2, pack.Maps.Count);
+        pack.Name.ShouldBe("Line-PLC");
+        pack.Codec.ShouldBe("MelsecSlmp3E");
+        pack.Commands.ShouldBeEmpty();
+        pack.Maps.Count.ShouldBe(2);
 
         var data = pack.Maps.Single(m => m.Name == "DataBlock");
-        Assert.Equal("D", data.Code);
-        Assert.Equal(1000, data.Addr);
-        Assert.Equal(8, data.Points);
-        Assert.Equal(new[] { 0, 0 }, data.Values.Select(ToInt32).ToArray());
+        data.Code.ShouldBe("D");
+        data.Addr.ShouldBe(1000);
+        data.Points.ShouldBe(8);
+        data.Values.Select(ToInt32).ToArray().ShouldBe(new[] { 0, 0 });
 
         var inputs = pack.Maps.Single(m => m.Name == "Inputs");
-        Assert.Equal("X", inputs.Code);
-        Assert.Equal(0, inputs.Addr);
-        Assert.Equal(16, inputs.Points);
+        inputs.Code.ShouldBe("X");
+        inputs.Addr.ShouldBe(0);
+        inputs.Points.ShouldBe(16);
     }
 
     [Fact]
-    public void Load_MissingProtocolFile_Throws()
+    public void Load_MissingProtocolFile_ThrowsProtocolPackException()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "KableProtocolPackTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        try
-        {
-            var ex = Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Load(folder));
-            Assert.Contains("protocol.kable.yaml", ex.Message, StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            PackTestFolder.TryDelete(folder);
-        }
+        using var scope = new TempDirectoryScope("kable-pp-missing");
+        var ex = Should.Throw<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.DirectoryPath));
+        ex.Message.ShouldContain("protocol.kable.yaml", Case.Insensitive);
     }
 
     private static int ToInt32(object value) => Convert.ToInt32(value, CultureInfo.InvariantCulture);

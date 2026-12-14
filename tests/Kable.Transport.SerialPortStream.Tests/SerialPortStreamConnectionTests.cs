@@ -5,15 +5,18 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Async;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Exceptions;
-using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using RJCP.IO.Ports;
 using RJCP.IO.Ports.Serial;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SerialPortStreamConnectionTests
 {
     [Fact]
@@ -26,7 +29,7 @@ public sealed class SerialPortStreamConnectionTests
 
         await using (await factoryEnabled.ConnectAsync())
         {
-            events.Should().Equal("Open", "DiscardIn", "DiscardOut");
+            events.ShouldBe(["Open", "DiscardIn", "DiscardOut"]);
         }
 
         events.Clear();
@@ -36,7 +39,7 @@ public sealed class SerialPortStreamConnectionTests
 
         await using (await factoryDisabled.ConnectAsync())
         {
-            events.Should().Equal("Open");
+            events.ShouldBe(["Open"]);
         }
     }
 
@@ -53,8 +56,8 @@ public sealed class SerialPortStreamConnectionTests
             new SerialPortStreamOptions { AbortOnSerialError = false, OnSerialError = observed.Add });
 
         noAbortCtx.HandleSerialError(SerialError.Frame);
-        observed.Should().Equal(SerialError.Frame);
-        noAbortCtx.ConnectionClosed.IsCancellationRequested.Should().BeFalse();
+        observed.ShouldBe([SerialError.Frame]);
+        noAbortCtx.ConnectionClosed.IsCancellationRequested.ShouldBeFalse();
 
         using var port2 = new SerialPortStream("COM2");
         using var stream2 = new MemoryStream();
@@ -65,8 +68,8 @@ public sealed class SerialPortStreamConnectionTests
             new SerialPortStreamOptions { AbortOnSerialError = true, OnSerialError = observed.Add });
 
         abortCtx.HandleSerialError(SerialError.RXOver);
-        observed.Should().Equal(SerialError.Frame, SerialError.RXOver);
-        abortCtx.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
+        observed.ShouldBe([SerialError.Frame, SerialError.RXOver]);
+        abortCtx.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
         await abortCtx.DisposeAsync();
     }
 
@@ -77,7 +80,7 @@ public sealed class SerialPortStreamConnectionTests
         var native = CreateFakeNativeSerial("COM6", buffer);
         using var port = new SerialPortStream(native);
         var observed = new List<SerialError>();
-        var callbackReceived = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackReceived = new AsyncTestSignal();
 
         using var stream = new MemoryStream();
         var ctx = new SerialPortStreamConnectionContext(
@@ -90,7 +93,7 @@ public sealed class SerialPortStreamConnectionTests
                 OnSerialError = err =>
                 {
                     observed.Add(err);
-                    callbackReceived.TrySetResult(true);
+                    callbackReceived.Set();
                 }
             });
 
@@ -98,9 +101,9 @@ public sealed class SerialPortStreamConnectionTests
             native,
             new SerialErrorReceivedEventArgs(SerialError.RXParity));
 
-        await callbackReceived.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        observed.Should().Equal(SerialError.RXParity);
-        ctx.ConnectionClosed.IsCancellationRequested.Should().BeTrue();
+        await callbackReceived.WaitAsync(TimeSpan.FromSeconds(2));
+        observed.ShouldBe([SerialError.RXParity]);
+        ctx.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
 
         await ctx.DisposeAsync();
 
@@ -108,8 +111,8 @@ public sealed class SerialPortStreamConnectionTests
         native.ErrorReceived += Raise.Event<EventHandler<SerialErrorReceivedEventArgs>>(
             native,
             new SerialErrorReceivedEventArgs(SerialError.Overrun));
-        await Task.Delay(50);
-        observed.Should().Equal(SerialError.RXParity);
+        await Task.Yield();
+        observed.ShouldBe([SerialError.RXParity]);
     }
 
     [Theory]
@@ -120,17 +123,15 @@ public sealed class SerialPortStreamConnectionTests
         using var faultingStream = new FaultingStream(fault);
         await using var context = new SerialPortStreamConnectionContext(port, faultingStream, ownsStream: false);
 
-        Func<Task> readAct = async () => await context.Input.ReadAsync();
-        var readEx = (await readAct.Should().ThrowAsync<DeviceDisconnectedException>()).Which;
-        readEx.InnerException.Should().BeSameAs(fault);
+        var readEx = await Should.ThrowAsync<DeviceDisconnectedException>(async () => await context.Input.ReadAsync());
+        readEx.InnerException.ShouldBeSameAs(fault);
 
-        Func<Task> writeAct = async () => await context.Output.WriteAsync(new byte[] { 0x01, 0x02 });
-        var writeEx = (await writeAct.Should().ThrowAsync<DeviceDisconnectedException>()).Which;
-        writeEx.InnerException.Should().BeSameAs(fault);
+        var writeEx = await Should.ThrowAsync<DeviceDisconnectedException>(async () => await context.Output.WriteAsync(new byte[] { 0x01, 0x02 }));
+        writeEx.InnerException.ShouldBeSameAs(fault);
     }
 
     [Fact]
-    public async Task StreamErrors_CancellationIsNotMaskedAsDisconnect()
+    public async Task StreamErrors_Cancellation_IsNotMaskedAsDisconnect()
     {
         using var port = new SerialPortStream("COM1");
         using var cts = new CancellationTokenSource();
@@ -138,8 +139,7 @@ public sealed class SerialPortStreamConnectionTests
         using var faultingStream = new FaultingStream(new OperationCanceledException(cts.Token));
         await using var context = new SerialPortStreamConnectionContext(port, faultingStream, ownsStream: false);
 
-        Func<Task> readAct = async () => await context.Input.ReadAsync(cts.Token);
-        await readAct.Should().ThrowAsync<OperationCanceledException>();
+        await Should.ThrowAsync<OperationCanceledException>(async () => await context.Input.ReadAsync(cts.Token));
     }
 
     public static IEnumerable<object[]> SurpriseRemovalExceptions()
@@ -153,7 +153,7 @@ public sealed class SerialPortStreamConnectionTests
     [Fact]
     public async Task ReconnectCooldown_WithFakeTimeProvider_WaitsRemainingCooldownAfterClose()
     {
-        var clock = new FakeTimeProvider();
+        var clock = TestClock.Create();
         int openCount = 0;
         var factory = new SerialPortStreamConnectionFactory(
             new SerialPortStreamOptions
@@ -169,51 +169,51 @@ public sealed class SerialPortStreamConnectionTests
             });
 
         var first = await factory.ConnectAsync();
-        openCount.Should().Be(1);
+        openCount.ShouldBe(1);
         await first.DisposeAsync();
 
         clock.Advance(TimeSpan.FromSeconds(2));
         var secondTask = factory.ConnectAsync().AsTask();
         await Task.Yield();
-        secondTask.IsCompleted.Should().BeFalse();
-        openCount.Should().Be(1);
+        secondTask.IsCompleted.ShouldBeFalse();
+        openCount.ShouldBe(1);
 
         clock.Advance(TimeSpan.FromSeconds(2.9));
         await Task.Yield();
-        secondTask.IsCompleted.Should().BeFalse();
+        secondTask.IsCompleted.ShouldBeFalse();
 
         clock.Advance(TimeSpan.FromSeconds(0.1));
         await using var second = await secondTask.WaitAsync(TimeSpan.FromSeconds(2));
-        openCount.Should().Be(2);
+        openCount.ShouldBe(2);
 
         await second.DisposeAsync();
         using var cts = new CancellationTokenSource();
         var thirdTask = factory.ConnectAsync(cts.Token).AsTask();
         await Task.Yield();
         cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => thirdTask.WaitAsync(TimeSpan.FromSeconds(2)));
-        openCount.Should().Be(2);
+        await Should.ThrowAsync<OperationCanceledException>(() => thirdTask.WaitAsync(TimeSpan.FromSeconds(2)));
+        openCount.ShouldBe(2);
     }
 
     [Fact]
     public async Task ConnectAsync_CanceledWhileOpenPending_DisposesLateConnection()
     {
-        var openGate = new TaskCompletionSource<IConnectionContext>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var disposedTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var lateConnection = new FakeCancelableConnectionContext(disposedTcs);
+        var openGate = new AsyncTestSignal<IConnectionContext>();
+        var disposedSignal = new AsyncTestSignal();
+        var lateConnection = new FakeCancelableConnectionContext(disposedSignal);
 
-        var factory = new SerialPortStreamConnectionFactory(_ => openGate.Task);
+        var factory = new SerialPortStreamConnectionFactory(_ => openGate.WaitAsync());
         using var cts = new CancellationTokenSource();
 
         var connectTask = factory.ConnectAsync(cts.Token).AsTask();
         await Task.Yield();
         cts.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connectTask.WaitAsync(TimeSpan.FromSeconds(2)));
+        await Should.ThrowAsync<OperationCanceledException>(() => connectTask.WaitAsync(TimeSpan.FromSeconds(2)));
 
-        openGate.SetResult(lateConnection);
-        await disposedTcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        Volatile.Read(ref lateConnection.DisposeCount).Should().Be(1);
+        openGate.TrySetResult(lateConnection);
+        await disposedSignal.WaitAsync(TimeSpan.FromSeconds(2));
+        Volatile.Read(ref lateConnection.DisposeCount).ShouldBe(1);
     }
 
     private static INativeSerial CreateFakeNativeSerial(string portName, SerialBuffer buffer)
@@ -231,7 +231,7 @@ public sealed class SerialPortStreamConnectionTests
         return native;
     }
 
-    private sealed class FakeCancelableConnectionContext(TaskCompletionSource<bool> disposedTcs) : IConnectionContext
+    private sealed class FakeCancelableConnectionContext(AsyncTestSignal disposedSignal) : IConnectionContext
     {
         public int DisposeCount;
         public string ConnectionId => "late";
@@ -243,7 +243,7 @@ public sealed class SerialPortStreamConnectionTests
         public ValueTask DisposeAsync()
         {
             Interlocked.Increment(ref DisposeCount);
-            disposedTcs.TrySetResult(true);
+            disposedSignal.Set();
             return ValueTask.CompletedTask;
         }
     }

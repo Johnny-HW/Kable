@@ -2,10 +2,13 @@ using System;
 using System.Globalization;
 using Kable.Exceptions;
 using Kable.Localization;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 namespace Kable.Tests.Cases.Localization;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class KableLocalizationTests
 {
     [Theory]
@@ -28,14 +31,14 @@ public sealed class KableLocalizationTests
         localizer.SetCulture(new CultureInfo(culture));
 
         var msg = localizer.GetErrorMessage(KableErrorCode.DeviceTimeout, "READ", 3000);
-        Assert.Contains(expectedTimeoutMessage, msg);
+        msg.ShouldContain(expectedTimeoutMessage);
 
         if (secondaryCode is { } code && expectedSecondaryMessage is not null)
         {
             var secondaryMsg = secondaryArg is null
                 ? localizer.GetErrorMessage(code)
                 : localizer.GetErrorMessage(code, secondaryArg);
-            Assert.Contains(expectedSecondaryMessage, secondaryMsg);
+            secondaryMsg.ShouldContain(expectedSecondaryMessage);
         }
     }
 
@@ -52,9 +55,9 @@ public sealed class KableLocalizationTests
         var localizer = KableLocalizer.Instance;
         localizer.SetCulture(new CultureInfo(culture));
 
-        Assert.Equal(expectedHeader, localizer.GetString("Header_CommandConsole"));
-        Assert.Equal(expectedSeqCol, localizer.GetString("Col_Seq"));
-        Assert.Equal(expectedSendButton, localizer.GetString("Btn_SendManual"));
+        localizer.GetString("Header_CommandConsole").ShouldBe(expectedHeader);
+        localizer.GetString("Col_Seq").ShouldBe(expectedSeqCol);
+        localizer.GetString("Btn_SendManual").ShouldBe(expectedSendButton);
     }
 
     [Fact]
@@ -64,11 +67,11 @@ public sealed class KableLocalizationTests
         localizer.SetCulture(new CultureInfo("ko-KR"));
 
         var ex = new DeviceTimeoutException("LP_A", TimeSpan.FromSeconds(3));
-        Assert.Equal(KableErrorCode.DeviceTimeout, ex.ErrorCode);
-        Assert.Equal("LP_A", ex.Command);
-        Assert.Equal(TimeSpan.FromSeconds(3), ex.Timeout);
+        ex.ErrorCode.ShouldBe(KableErrorCode.DeviceTimeout);
+        ex.Command.ShouldBe("LP_A");
+        ex.Timeout.ShouldBe(TimeSpan.FromSeconds(3));
 
         var localized = ex.GetLocalizedMessage();
-        Assert.Contains("명령어 'LP_A'이(가) 3000ms 동안 응답이 없어 시간 초과되었습니다", localized);
+        localized.ShouldContain("명령어 'LP_A'이(가) 3000ms 동안 응답이 없어 시간 초과되었습니다");
     }
 }

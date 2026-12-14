@@ -1,14 +1,16 @@
 namespace Kable.Generators.Tests.ProtocolPack;
 
 using System.Collections.Immutable;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Microsoft.CodeAnalysis;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class MapConstantsGenerationTests
 {
     [Fact]
-    public void ModbusMaps_EmitAddressAndLengthConstants()
+    public void ModbusMaps_ProtocolPackYaml_EmitsAddressAndLengthConstants()
     {
         var files = ImmutableArray.Create<AdditionalText>(
             new InMemoryAdditionalText(
@@ -44,19 +46,19 @@ fill: 0
 "));
 
         var run = PackGeneratorTestHost.Run(files);
-        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         var sources = string.Join(Environment.NewLine, PackGeneratorTestHost.GeneratedSources(run));
-        sources.Should().Contain("class ABBTALYSMaps");
-        sources.Should().Contain("StatusBlockAddr = 100");
-        sources.Should().Contain("StatusBlockLength = 3");
-        sources.Should().Contain("SpareAddr = 200");
-        sources.Should().Contain("SpareLength = 16");
-        sources.Should().NotContain("ReadHolding");
-        sources.Should().NotContain("WriteSingle");
+        sources.ShouldContain("class ABBTALYSMaps");
+        sources.ShouldContain("StatusBlockAddr = 100");
+        sources.ShouldContain("StatusBlockLength = 3");
+        sources.ShouldContain("SpareAddr = 200");
+        sources.ShouldContain("SpareLength = 16");
+        sources.ShouldNotContain("ReadHolding");
+        sources.ShouldNotContain("WriteSingle");
     }
 
     [Fact]
-    public void MelsecMaps_EmitCodeAndAddressConstants()
+    public void MelsecMaps_ProtocolPackYaml_EmitsCodeAndAddressConstants()
     {
         var files = ImmutableArray.Create<AdditionalText>(
             new InMemoryAdditionalText(
@@ -84,11 +86,11 @@ values:
 "));
 
         var run = PackGeneratorTestHost.Run(files);
-        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
+        run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         var sources = string.Join(Environment.NewLine, PackGeneratorTestHost.GeneratedSources(run));
-        sources.Should().Contain("class LinePLCMaps");
-        sources.Should().Contain("DataBlockAddr = 1000");
-        sources.Should().Contain("DataBlockLength = 8");
-        sources.Should().Contain("DataBlockCode = \"D\"");
+        sources.ShouldContain("class LinePLCMaps");
+        sources.ShouldContain("DataBlockAddr = 1000");
+        sources.ShouldContain("DataBlockLength = 8");
+        sources.ShouldContain("DataBlockCode = \"D\"");
     }
 }

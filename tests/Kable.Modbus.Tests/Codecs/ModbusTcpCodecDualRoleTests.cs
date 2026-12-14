@@ -2,14 +2,17 @@ namespace Kable.Modbus.Tests.Codecs;
 
 using System.Buffers;
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Modbus.Codecs;
 using Kable.Modbus.Messages;
+using Shouldly;
 using Xunit;
 
 /// <summary>
 /// MBAP Length already covers both request and response. These tests lock that
 /// dual-role behavior so a SimPort slave can reuse ModbusTcpCodec unchanged.
 /// </summary>
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusTcpCodecDualRoleTests
 {
     [Fact]
@@ -22,13 +25,14 @@ public sealed class ModbusTcpCodecDualRoleTests
         codec.Encode(request, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var parsed));
-        Assert.Equal(0, seq.Length);
-        Assert.Equal(0x0010, parsed.TransactionId);
-        Assert.Equal(0x03, parsed.FunctionCode);
-        Assert.Equal(4, parsed.Payload.Length);
-        Assert.Equal(100, BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(0, 2)));
-        Assert.Equal(2, BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(2, 2)));
+        codec.TryDecode(ref seq, out var parsed).ShouldBeTrue();
+        parsed.ShouldNotBeNull();
+        seq.Length.ShouldBe(0);
+        parsed.TransactionId.ShouldBe((ushort)0x0010);
+        parsed.FunctionCode.ShouldBe((byte)0x03);
+        parsed.Payload.Length.ShouldBe(4);
+        BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(0, 2)).ShouldBe((ushort)100);
+        BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(2, 2)).ShouldBe((ushort)2);
     }
 
     [Fact]
@@ -45,13 +49,14 @@ public sealed class ModbusTcpCodecDualRoleTests
         codec.Encode(response, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var parsed));
-        Assert.Equal(0, seq.Length);
-        Assert.Equal(0x03, parsed.FunctionCode);
-        Assert.Equal(5, parsed.Payload.Length);
-        Assert.Equal(4, parsed.Payload.Span[0]);
-        Assert.Equal(0x1234, BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(1, 2)));
-        Assert.Equal(0x5678, BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(3, 2)));
+        codec.TryDecode(ref seq, out var parsed).ShouldBeTrue();
+        parsed.ShouldNotBeNull();
+        seq.Length.ShouldBe(0);
+        parsed.FunctionCode.ShouldBe((byte)0x03);
+        parsed.Payload.Length.ShouldBe(5);
+        parsed.Payload.Span[0].ShouldBe((byte)4);
+        BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(1, 2)).ShouldBe((ushort)0x1234);
+        BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(3, 2)).ShouldBe((ushort)0x5678);
     }
 
     [Fact]
@@ -65,23 +70,24 @@ public sealed class ModbusTcpCodecDualRoleTests
         codec.Encode(request, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var parsed));
-        Assert.Equal(0x10, parsed.FunctionCode);
-        Assert.Equal(9, parsed.Payload.Length);
-        Assert.Equal(200, BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(0, 2)));
-        Assert.Equal(2, BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(2, 2)));
-        Assert.Equal(4, parsed.Payload.Span[4]);
+        codec.TryDecode(ref seq, out var parsed).ShouldBeTrue();
+        parsed.ShouldNotBeNull();
+        parsed.FunctionCode.ShouldBe((byte)0x10);
+        parsed.Payload.Length.ShouldBe(9);
+        BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(0, 2)).ShouldBe((ushort)200);
+        BinaryPrimitives.ReadUInt16BigEndian(parsed.Payload.Span.Slice(2, 2)).ShouldBe((ushort)2);
+        parsed.Payload.Span[4].ShouldBe((byte)4);
     }
 
     [Fact]
-    public void TryExtractCorrelationKey_ReturnsTransactionIdAndPreservesExtractCorrelationId()
+    public void TryExtractCorrelationKey_ValidMessage_ReturnsTransactionIdAndExtractsCorrelationId()
     {
         var codec = new ModbusTcpCodec();
         var msg = new ModbusTcpMessage(0x1234, 0x01, 0x03, ReadOnlyMemory<byte>.Empty);
 
-        Assert.IsAssignableFrom<Kable.Codecs.INumericCorrelationCodec<ModbusTcpMessage>>(codec);
-        Assert.True(codec.TryExtractCorrelationKey(msg, out ulong key));
-        Assert.Equal(0x1234UL, key);
-        Assert.Equal("4660", codec.ExtractCorrelationId(msg));
+        codec.ShouldBeAssignableTo<Kable.Codecs.INumericCorrelationCodec<ModbusTcpMessage>>();
+        codec.TryExtractCorrelationKey(msg, out ulong key).ShouldBeTrue();
+        key.ShouldBe(0x1234UL);
+        codec.ExtractCorrelationId(msg).ShouldBe("4660");
     }
 }

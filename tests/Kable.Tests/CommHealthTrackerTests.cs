@@ -3,11 +3,13 @@ namespace Kable.Tests.Observability;
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Core.Metrics;
 using Kable.Observability;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class CommHealthTrackerTests
 {
     [Fact]
@@ -16,12 +18,12 @@ public class CommHealthTrackerTests
         var tracker = new CommHealthTracker();
         var snapshot = tracker.GetMetricsSnapshot();
 
-        snapshot.State.Should().Be(DeviceConnectionState.Disconnected);
-        snapshot.TotalTxPackets.Should().Be(0);
-        snapshot.TotalRxPackets.Should().Be(0);
-        snapshot.ErrorPackets.Should().Be(0);
-        snapshot.ErrorRatePercentage.Should().Be(0.0);
-        snapshot.LastRttMs.Should().Be(0.0);
+        snapshot.State.ShouldBe(DeviceConnectionState.Disconnected);
+        snapshot.TotalTxPackets.ShouldBe(0);
+        snapshot.TotalRxPackets.ShouldBe(0);
+        snapshot.ErrorPackets.ShouldBe(0);
+        snapshot.ErrorRatePercentage.ShouldBe(0.0);
+        snapshot.LastRttMs.ShouldBe(0.0);
     }
 
     [Fact]
@@ -36,13 +38,13 @@ public class CommHealthTrackerTests
 
         var snapshot = tracker.GetMetricsSnapshot();
 
-        snapshot.State.Should().Be(DeviceConnectionState.Connected);
-        snapshot.TotalTxPackets.Should().Be(80);
-        snapshot.TotalRxPackets.Should().Be(100);
-        snapshot.ErrorPackets.Should().Be(20);
+        snapshot.State.ShouldBe(DeviceConnectionState.Connected);
+        snapshot.TotalTxPackets.ShouldBe(80);
+        snapshot.TotalRxPackets.ShouldBe(100);
+        snapshot.ErrorPackets.ShouldBe(20);
 
         // Total = 80 + 100 + 20 = 200. ErrorRate = 20 / 200 = 10.0%
-        snapshot.ErrorRatePercentage.Should().Be(10.0);
+        snapshot.ErrorRatePercentage.ShouldBe(10.0);
     }
 
     [Fact]
@@ -53,14 +55,14 @@ public class CommHealthTrackerTests
 
         tracker.RecordRtt(TimeSpan.FromMilliseconds(10));
         var s1 = tracker.GetMetricsSnapshot();
-        s1.LastRttMs.Should().BeInRange(9.5, 10.5);
-        s1.AvgRttMs.Should().BeInRange(9.5, 10.5);
+        s1.LastRttMs.ShouldBeInRange(9.5, 10.5);
+        s1.AvgRttMs.ShouldBeInRange(9.5, 10.5);
 
         // Record a second RTT of 20ms. EMA (alpha=0.2): 10 * 0.8 + 20 * 0.2 = 12ms
         tracker.RecordRtt(TimeSpan.FromMilliseconds(20));
         var s2 = tracker.GetMetricsSnapshot();
-        s2.LastRttMs.Should().BeInRange(19.5, 20.5);
-        s2.AvgRttMs.Should().BeInRange(11.5, 12.5);
+        s2.LastRttMs.ShouldBeInRange(19.5, 20.5);
+        s2.AvgRttMs.ShouldBeInRange(11.5, 12.5);
     }
 
     [Fact]
@@ -76,11 +78,11 @@ public class CommHealthTrackerTests
         tracker.Reset();
         var snapshot = tracker.GetMetricsSnapshot();
 
-        snapshot.State.Should().Be(DeviceConnectionState.Simulated);
-        snapshot.TotalTxPackets.Should().Be(0);
-        snapshot.TotalRxPackets.Should().Be(0);
-        snapshot.ErrorPackets.Should().Be(0);
-        snapshot.ErrorRatePercentage.Should().Be(0.0);
-        snapshot.LastRttMs.Should().Be(0.0);
+        snapshot.State.ShouldBe(DeviceConnectionState.Simulated);
+        snapshot.TotalTxPackets.ShouldBe(0);
+        snapshot.TotalRxPackets.ShouldBe(0);
+        snapshot.ErrorPackets.ShouldBe(0);
+        snapshot.ErrorRatePercentage.ShouldBe(0.0);
+        snapshot.LastRttMs.ShouldBe(0.0);
     }
 }

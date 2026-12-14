@@ -1,16 +1,20 @@
 namespace Kable.Tests.Cases.Engine.Server;
 
 using System;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Observability;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class PacketTraceRecordCompatibilityTests
 {
     [Fact]
     public void LegacyConstructor_SetsConnectionIdToNull_PreservesAllFields()
     {
         // Arrange
-        var now = DateTime.UtcNow;
+        var now = TestClock.Create().GetUtcNow().UtcDateTime;
         var bytes = new byte[] { 0x01, 0x02, 0x03 };
         var latency = TimeSpan.FromMilliseconds(5);
 
@@ -28,24 +32,24 @@ public sealed class PacketTraceRecordCompatibilityTests
             sequenceNo: 12345L);
 
         // Assert
-        Assert.Null(record.ConnectionId);
-        Assert.Equal(now, record.TimestampUtc);
-        Assert.Equal(PacketDirection.Rx, record.Direction);
-        Assert.Equal(TrafficKind.AperiodicCommand, record.Kind);
-        Assert.Equal("TEST_TAG", record.Tag);
-        Assert.Equal(bytes, record.RawBytes.ToArray());
-        Assert.Equal("REQ_A", record.ParsedText);
-        Assert.Equal(latency, record.Latency);
-        Assert.Equal(LogLevel.Warning, record.Level);
-        Assert.Equal("DEV-01", record.DeviceId);
-        Assert.Equal(12345L, record.SequenceNo);
+        record.ConnectionId.ShouldBeNull();
+        record.TimestampUtc.ShouldBe(now);
+        record.Direction.ShouldBe(PacketDirection.Rx);
+        record.Kind.ShouldBe(TrafficKind.AperiodicCommand);
+        record.Tag.ShouldBe("TEST_TAG");
+        record.RawBytes.ToArray().ShouldBe(bytes);
+        record.ParsedText.ShouldBe("REQ_A");
+        record.Latency.ShouldBe(latency);
+        record.Level.ShouldBe(LogLevel.Warning);
+        record.DeviceId.ShouldBe("DEV-01");
+        record.SequenceNo.ShouldBe(12345L);
     }
 
     [Fact]
     public void NewConstructor_WithConnectionId_PreservesConnectionIdAndAllFields()
     {
         // Arrange
-        var now = DateTime.UtcNow;
+        var now = TestClock.Create().GetUtcNow().UtcDateTime;
         var bytes = new byte[] { 0xAA, 0xBB };
         var latency = TimeSpan.FromMilliseconds(12);
 
@@ -64,16 +68,16 @@ public sealed class PacketTraceRecordCompatibilityTests
             sequenceNo: 54321L);
 
         // Assert
-        Assert.Equal("conn-tcp-998", record.ConnectionId);
-        Assert.Equal(now, record.TimestampUtc);
-        Assert.Equal(PacketDirection.Tx, record.Direction);
-        Assert.Equal(TrafficKind.PeriodicTelemetry, record.Kind);
-        Assert.Equal("STATUS_TX", record.Tag);
-        Assert.Equal(bytes, record.RawBytes.ToArray());
-        Assert.Equal("STAT_OK", record.ParsedText);
-        Assert.Equal(latency, record.Latency);
-        Assert.Equal(LogLevel.Information, record.Level);
-        Assert.Equal("ROBOT-A", record.DeviceId);
-        Assert.Equal(54321L, record.SequenceNo);
+        record.ConnectionId.ShouldBe("conn-tcp-998");
+        record.TimestampUtc.ShouldBe(now);
+        record.Direction.ShouldBe(PacketDirection.Tx);
+        record.Kind.ShouldBe(TrafficKind.PeriodicTelemetry);
+        record.Tag.ShouldBe("STATUS_TX");
+        record.RawBytes.ToArray().ShouldBe(bytes);
+        record.ParsedText.ShouldBe("STAT_OK");
+        record.Latency.ShouldBe(latency);
+        record.Level.ShouldBe(LogLevel.Information);
+        record.DeviceId.ShouldBe("ROBOT-A");
+        record.SequenceNo.ShouldBe(54321L);
     }
 }

@@ -5,7 +5,6 @@ using System.Buffers;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Engine.Messaging;
@@ -13,8 +12,11 @@ using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
 using Kable.Tests.Infrastructure;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class NumericCorrelationRoutingTests
 {
     [Fact]
@@ -27,20 +29,20 @@ public sealed class NumericCorrelationRoutingTests
         var first = router.ReserveNumericCid(1UL, TimeSpan.FromSeconds(5), default);
         var second = router.ReserveNumericCid(2UL, TimeSpan.FromSeconds(5), default);
 
-        Assert.False(router.TryRoute("999:MISS"));
-        Assert.True(router.TryRoute("2:SECOND"));
-        Assert.True(router.TryRoute("0:ZERO"));
-        Assert.True(router.TryRoute("1:FIRST"));
+        router.TryRoute("999:MISS").ShouldBeFalse();
+        router.TryRoute("2:SECOND").ShouldBeTrue();
+        router.TryRoute("0:ZERO").ShouldBeTrue();
+        router.TryRoute("1:FIRST").ShouldBeTrue();
 
-        Assert.Equal("2:SECOND", await second.Slot.WaitAsync());
-        Assert.Equal("0:ZERO", await zero.Slot.WaitAsync());
-        Assert.Equal("1:FIRST", await first.Slot.WaitAsync());
+        (await second.Slot.WaitAsync()).ShouldBe("2:SECOND");
+        (await zero.Slot.WaitAsync()).ShouldBe("0:ZERO");
+        (await first.Slot.WaitAsync()).ShouldBe("1:FIRST");
 
-        Assert.Equal(FifoSlotOutcome.Completed, router.ReleaseNumericCid(0UL, zero));
-        Assert.Equal(FifoSlotOutcome.Completed, router.ReleaseNumericCid(1UL, first));
-        Assert.Equal(FifoSlotOutcome.Completed, router.ReleaseNumericCid(1UL, first));
-        Assert.Equal(FifoSlotOutcome.Completed, router.ReleaseNumericCid(2UL, second));
-        Assert.Equal(0, codec.StringExtractCallCount);
+        router.ReleaseNumericCid(0UL, zero).ShouldBe(FifoSlotOutcome.Completed);
+        router.ReleaseNumericCid(1UL, first).ShouldBe(FifoSlotOutcome.Completed);
+        router.ReleaseNumericCid(1UL, first).ShouldBe(FifoSlotOutcome.Completed);
+        router.ReleaseNumericCid(2UL, second).ShouldBe(FifoSlotOutcome.Completed);
+        codec.StringExtractCallCount.ShouldBe(0);
     }
 
     [Fact]
@@ -50,16 +52,16 @@ public sealed class NumericCorrelationRoutingTests
         using var router = new ResponseRouter<string>(codec);
 
         var first = router.ReserveNumericCid(42UL, TimeSpan.FromSeconds(5), default);
-        Assert.Throws<InvalidOperationException>(() => router.ReserveNumericCid(42UL, TimeSpan.FromSeconds(5), default));
+        Should.Throw<InvalidOperationException>(() => router.ReserveNumericCid(42UL, TimeSpan.FromSeconds(5), default));
 
         router.ReleaseNumericCid(42UL, first);
         var second = router.ReserveNumericCid(42UL, TimeSpan.FromSeconds(5), default);
-        Assert.Same(first.Slot, second.Slot);
-        Assert.NotEqual(first.Generation, second.Generation);
+        second.Slot.ShouldBeSameAs(first.Slot);
+        second.Generation.ShouldNotBe(first.Generation);
 
         // Stale owner must not remove the new reservation.
         router.ReleaseNumericCid(42UL, first);
-        Assert.Throws<InvalidOperationException>(() => router.ReserveNumericCid(42UL, TimeSpan.FromSeconds(5), default));
+        Should.Throw<InvalidOperationException>(() => router.ReserveNumericCid(42UL, TimeSpan.FromSeconds(5), default));
 
         router.ReleaseNumericCid(42UL, second);
         var third = router.ReserveNumericCid(42UL, TimeSpan.FromSeconds(5), default);
@@ -73,19 +75,19 @@ public sealed class NumericCorrelationRoutingTests
         using var router = new ResponseRouter<string>(codec);
 
         var timedOut = router.ReserveNumericCid(10UL, TimeSpan.FromMilliseconds(20), default);
-        await Assert.ThrowsAsync<TimeoutException>(() => timedOut.Slot.WaitAsync().AsTask());
-        Assert.Equal(FifoSlotOutcome.TimedOut, router.ReleaseNumericCid(10UL, timedOut));
+        await Should.ThrowAsync<TimeoutException>(() => timedOut.Slot.WaitAsync().AsTask());
+        router.ReleaseNumericCid(10UL, timedOut).ShouldBe(FifoSlotOutcome.TimedOut);
 
         using var cts = new CancellationTokenSource();
         var canceled = router.ReserveNumericCid(10UL, TimeSpan.FromSeconds(5), cts.Token);
         cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled.Slot.WaitAsync().AsTask());
-        Assert.Equal(FifoSlotOutcome.CallerCanceled, router.ReleaseNumericCid(10UL, canceled));
+        await Should.ThrowAsync<OperationCanceledException>(() => canceled.Slot.WaitAsync().AsTask());
+        router.ReleaseNumericCid(10UL, canceled).ShouldBe(FifoSlotOutcome.CallerCanceled);
 
         var reused = router.ReserveNumericCid(10UL, TimeSpan.FromSeconds(5), default);
-        Assert.True(router.TryRoute("10:OK"));
-        Assert.Equal("10:OK", await reused.Slot.WaitAsync());
-        Assert.Equal(FifoSlotOutcome.Completed, router.ReleaseNumericCid(10UL, reused));
+        router.TryRoute("10:OK").ShouldBeTrue();
+        (await reused.Slot.WaitAsync()).ShouldBe("10:OK");
+        router.ReleaseNumericCid(10UL, reused).ShouldBe(FifoSlotOutcome.Completed);
     }
 
     [Fact]
@@ -98,12 +100,12 @@ public sealed class NumericCorrelationRoutingTests
         var reason = new IOException("closed");
         router.FailAll(reason);
 
-        Assert.Same(reason, await Assert.ThrowsAsync<IOException>(() => pending.Slot.WaitAsync().AsTask()));
-        Assert.Equal(FifoSlotOutcome.Faulted, router.ReleaseNumericCid(77UL, pending));
+        (await Should.ThrowAsync<IOException>(() => pending.Slot.WaitAsync().AsTask())).ShouldBeSameAs(reason);
+        router.ReleaseNumericCid(77UL, pending).ShouldBe(FifoSlotOutcome.Faulted);
 
         var future = router.ReserveNumericCid(88UL, TimeSpan.FromSeconds(5), default);
-        Assert.Same(reason, await Assert.ThrowsAsync<IOException>(() => future.Slot.WaitAsync().AsTask()));
-        Assert.Equal(FifoSlotOutcome.Faulted, router.ReleaseNumericCid(88UL, future));
+        (await Should.ThrowAsync<IOException>(() => future.Slot.WaitAsync().AsTask())).ShouldBeSameAs(reason);
+        router.ReleaseNumericCid(88UL, future).ShouldBe(FifoSlotOutcome.Faulted);
     }
 
     [Fact]
@@ -113,10 +115,10 @@ public sealed class NumericCorrelationRoutingTests
         using var router = new ResponseRouter<string>(codec);
 
         var stringPending = router.ReserveCid("STR1", TimeSpan.FromSeconds(5), default);
-        Assert.True(router.TryRoute("STR1:FALLBACK"));
-        Assert.Equal("STR1:FALLBACK", await stringPending.Slot.WaitAsync());
-        Assert.Equal(FifoSlotOutcome.Completed, router.ReleaseCid("STR1", stringPending));
-        Assert.Equal(1, codec.StringExtractCallCount);
+        router.TryRoute("STR1:FALLBACK").ShouldBeTrue();
+        (await stringPending.Slot.WaitAsync()).ShouldBe("STR1:FALLBACK");
+        router.ReleaseCid("STR1", stringPending).ShouldBe(FifoSlotOutcome.Completed);
+        codec.StringExtractCallCount.ShouldBe(1);
     }
 
     [Fact]
@@ -132,15 +134,15 @@ public sealed class NumericCorrelationRoutingTests
         var mid = session.RequestAsync<string>("103:MID", TimeSpan.FromSeconds(5));
 
         await factory.Context.WriteAsciiLineAsync("102:R_FAST");
-        (await fast).Should().Be("102:R_FAST");
-        slow.IsCompleted.Should().BeFalse();
+        (await fast).ShouldBe("102:R_FAST");
+        slow.IsCompleted.ShouldBeFalse();
 
         await factory.Context.WriteAsciiLineAsync("103:R_MID");
-        (await mid).Should().Be("103:R_MID");
+        (await mid).ShouldBe("103:R_MID");
 
         await factory.Context.WriteAsciiLineAsync("101:R_SLOW");
-        (await slow).Should().Be("101:R_SLOW");
-        Assert.Equal(0, codec.StringExtractCallCount);
+        (await slow).ShouldBe("101:R_SLOW");
+        codec.StringExtractCallCount.ShouldBe(0);
     }
 
     [Fact]
@@ -152,24 +154,24 @@ public sealed class NumericCorrelationRoutingTests
         await session.StartAsync();
 
         Func<Task> actTimeout = async () => await session.RequestAsync<string>("201:TIMEOUT", TimeSpan.FromMilliseconds(30));
-        await actTimeout.Should().ThrowAsync<DeviceTimeoutException>();
-        session.IsConnected.Should().BeTrue();
+        await Should.ThrowAsync<DeviceTimeoutException>(actTimeout);
+        session.IsConnected.ShouldBeTrue();
 
         using var cts = new CancellationTokenSource();
         var canceledTask = session.RequestAsync<string>("202:CANCEL", TimeSpan.FromSeconds(5), cts.Token).AsTask();
-        await ReadTransmittedAsync(factory);
+        await ReadTransmittedContainingAsync(factory, "202:CANCEL");
         cts.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceledTask);
-        session.IsConnected.Should().BeTrue();
+        await Should.ThrowAsync<OperationCanceledException>(() => canceledTask);
+        session.IsConnected.ShouldBeTrue();
 
         var reused1 = session.RequestAsync<string>("201:REUSE", TimeSpan.FromSeconds(5));
         var reused2 = session.RequestAsync<string>("202:REUSE", TimeSpan.FromSeconds(5));
         await factory.Context.WriteAsciiLineAsync("202:OK2");
         await factory.Context.WriteAsciiLineAsync("201:OK1");
 
-        (await reused1).Should().Be("201:OK1");
-        (await reused2).Should().Be("202:OK2");
-        Assert.Equal(0, codec.StringExtractCallCount);
+        (await reused1).ShouldBe("201:OK1");
+        (await reused2).ShouldBe("202:OK2");
+        codec.StringExtractCallCount.ShouldBe(0);
     }
 
     [Fact]
@@ -186,8 +188,8 @@ public sealed class NumericCorrelationRoutingTests
         factory.Context.Abort("Simulated link drop");
 
         Func<Task> act = async () => await pending;
-        await act.Should().ThrowAsync<DeviceDisconnectedException>();
-        Assert.Equal(0, codec.StringExtractCallCount);
+        await Should.ThrowAsync<DeviceDisconnectedException>(act);
+        codec.StringExtractCallCount.ShouldBe(0);
     }
 
     [Fact]
@@ -200,8 +202,8 @@ public sealed class NumericCorrelationRoutingTests
 
         var stringReq = session.RequestAsync<string>("STR1:REQ", TimeSpan.FromSeconds(5));
         await factory.Context.WriteAsciiLineAsync("STR1:RESP");
-        (await stringReq).Should().Be("STR1:RESP");
-        Assert.Equal(2, codec.StringExtractCallCount);
+        (await stringReq).ShouldBe("STR1:RESP");
+        codec.StringExtractCallCount.ShouldBe(2);
 
         var fifoFactory = new TestMemoryConnectionFactory();
         var fifoCodec = new NumericLineCodec(throwOnStringExtract: true, supportsCid: false);
@@ -210,8 +212,8 @@ public sealed class NumericCorrelationRoutingTests
 
         var fifoReq = fifoSession.RequestAsync<string>("123:FIFO_REQ", TimeSpan.FromSeconds(5));
         await fifoFactory.Context.WriteAsciiLineAsync("123:FIFO_RESP");
-        (await fifoReq).Should().Be("123:FIFO_RESP");
-        Assert.Equal(0, fifoCodec.StringExtractCallCount);
+        (await fifoReq).ShouldBe("123:FIFO_RESP");
+        fifoCodec.StringExtractCallCount.ShouldBe(0);
     }
 
     [Fact]
@@ -222,18 +224,31 @@ public sealed class NumericCorrelationRoutingTests
 
         AllocationAssert.AssertZeroAllocation(() =>
         {
-            Assert.True(codec.TryExtractCorrelationKey("123456:PAYLOAD", out extracted));
+            codec.TryExtractCorrelationKey("123456:PAYLOAD", out extracted).ShouldBeTrue();
         });
 
-        Assert.Equal(123456UL, extracted);
-        Assert.Equal(0, codec.StringExtractCallCount);
+        extracted.ShouldBe(123456UL);
+        codec.StringExtractCallCount.ShouldBe(0);
     }
 
     private static async Task ReadTransmittedAsync(TestMemoryConnectionFactory factory)
     {
         var read = await factory.Context.RemoteRead.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(read.Buffer.IsEmpty);
+        read.Buffer.IsEmpty.ShouldBeFalse();
         factory.Context.RemoteRead.AdvanceTo(read.Buffer.End);
+    }
+
+    private static async Task ReadTransmittedContainingAsync(TestMemoryConnectionFactory factory, string expectedToken)
+    {
+        var sb = new System.Text.StringBuilder();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!sb.ToString().Contains(expectedToken, StringComparison.Ordinal))
+        {
+            var read = await factory.Context.RemoteRead.ReadAsync(deadline.Token);
+            read.Buffer.IsEmpty.ShouldBeFalse();
+            sb.Append(System.Text.Encoding.ASCII.GetString(read.Buffer.ToArray()));
+            factory.Context.RemoteRead.AdvanceTo(read.Buffer.End);
+        }
     }
 
     private sealed class NumericLineCodec(bool throwOnStringExtract, bool supportsCid = true)

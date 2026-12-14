@@ -7,6 +7,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media;
+using Common.Testing.Async;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Core;
 using Kable.Localization;
 using Kable.Observability;
@@ -16,10 +19,12 @@ using Kable.UI.Avalonia.Localization;
 using Kable.UI.Avalonia.Models;
 using Kable.UI.Avalonia.Services;
 using Kable.UI.Avalonia.ViewModels;
+using Shouldly;
 using Xunit;
 
 namespace Kable.UI.Avalonia.Tests;
 
+[Trait(TestCategories.Category, TestCategories.UI)]
 public sealed class AvaloniaCommandAndSimulatorTests
 {
     private sealed class StubExportService : IPacketLogExportService
@@ -43,6 +48,7 @@ public sealed class AvaloniaCommandAndSimulatorTests
     [Fact]
     public async Task CommandConsole_LoadsPresets_Filters_SendsAndExports()
     {
+        var clock = TestClock.Create();
         var exportStub = new StubExportService();
         var vm = new CommandConsoleViewModel(null, 100, exportStub);
 
@@ -56,13 +62,13 @@ public sealed class AvaloniaCommandAndSimulatorTests
                 CommandExecutionMode.Periodic, 100, true)
         ]);
 
-        Assert.Single(vm.AllSettingParameters);
-        Assert.Single(vm.FilteredSettingParameters);
+        vm.AllSettingParameters.ShouldHaveSingleItem();
+        vm.FilteredSettingParameters.ShouldHaveSingleItem();
 
         vm.CommandSearchText = "NONEXISTENT";
-        Assert.Empty(vm.FilteredSettingParameters);
+        vm.FilteredSettingParameters.ShouldBeEmpty();
         vm.CommandSearchText = "TEMP";
-        Assert.Single(vm.FilteredSettingParameters);
+        vm.FilteredSettingParameters.ShouldHaveSingleItem();
 
         string? sentPayload = null;
         vm.ManualSendRequested += payload =>
@@ -72,31 +78,31 @@ public sealed class AvaloniaCommandAndSimulatorTests
         };
 
         await vm.ApplySettingAsync(vm.FilteredSettingParameters[0]);
-        Assert.NotNull(sentPayload);
-        Assert.Contains("SET_TEMP=25.0", sentPayload, StringComparison.Ordinal);
-        Assert.StartsWith("Applied", vm.FilteredSettingParameters[0].LastAckMessage, StringComparison.Ordinal);
+        sentPayload.ShouldNotBeNull();
+        sentPayload.ShouldContain("SET_TEMP=25.0");
+        vm.FilteredSettingParameters[0].LastAckMessage.ShouldNotBeNull().ShouldStartWith("Applied");
 
         vm.ManualCommandText = "PING";
         await vm.SendManualCommandAsync();
-        Assert.Equal("PING", sentPayload);
+        sentPayload.ShouldBe("PING");
 
         vm.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Tx, TrafficKind.AperiodicCommand,
+            clock.GetUtcNow().UtcDateTime, PacketDirection.Tx, TrafficKind.AperiodicCommand,
             "CMD", Encoding.ASCII.GetBytes("PING"), "PING", TimeSpan.FromMilliseconds(1.2), LogLevel.Information, "DEV1"));
         vm.OnPacketTrace(new PacketTraceRecord(
-            DateTime.UtcNow, PacketDirection.Rx, TrafficKind.AperiodicCommand,
+            clock.AdvanceAndGetUtcNow(TimeSpan.FromMilliseconds(10)).UtcDateTime, PacketDirection.Rx, TrafficKind.AperiodicCommand,
             "RSP", Encoding.ASCII.GetBytes("PONG"), "PONG", TimeSpan.FromMilliseconds(2.0), LogLevel.Information, "DEV2"));
 
         vm.FilterText = "PONG";
-        Assert.Single(vm.FilteredPackets);
-        Assert.Equal(2, vm.Packets.Count);
+        vm.FilteredPackets.ShouldHaveSingleItem();
+        vm.Packets.Count.ShouldBe(2);
 
         await vm.ExportToFileAsync();
-        Assert.Equal(1, exportStub.CallCount);
+        exportStub.CallCount.ShouldBe(1);
 
         vm.ClearLogs();
-        Assert.Empty(vm.Packets);
-        Assert.Empty(vm.FilteredPackets);
+        vm.Packets.ShouldBeEmpty();
+        vm.FilteredPackets.ShouldBeEmpty();
     }
 
     [Fact]
@@ -109,27 +115,27 @@ public sealed class AvaloniaCommandAndSimulatorTests
         };
 
         int emitted = 0;
-        var gotTwo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gotTwo = new AsyncTestSignal();
         terminal.TelemetryUpdated += (_, _, _) =>
         {
             if (Interlocked.Increment(ref emitted) >= 2)
             {
-                gotTwo.TrySetResult();
+                gotTwo.Set();
             }
         };
 
         await using var sim = new VirtualDeviceSimulator(terminal, () => catalog, () => "DEV1", catalogDispatcher: null);
         sim.SpeedMultiplier = 2.0;
         sim.Start();
-        Assert.True(sim.IsRunning);
+        sim.IsRunning.ShouldBeTrue();
 
-        await gotTwo.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await gotTwo.WaitAsync(TimeSpan.FromSeconds(5));
 
         var sw = Stopwatch.StartNew();
         sim.Stop();
         sw.Stop();
-        Assert.False(sim.IsRunning);
-        Assert.True(sw.ElapsedMilliseconds < 250, $"Stop() blocked for {sw.ElapsedMilliseconds}ms");
+        sim.IsRunning.ShouldBeFalse();
+        sw.ElapsedMilliseconds.ShouldBeLessThan(250, $"Stop() blocked for {sw.ElapsedMilliseconds}ms");
     }
 
     [Theory]
@@ -144,11 +150,11 @@ public sealed class AvaloniaCommandAndSimulatorTests
             string resolved = TranslationManager.Instance.Resolve(key);
             if (expectFallback)
             {
-                Assert.Equal(key, resolved);
+                resolved.ShouldBe(key);
             }
             else
             {
-                Assert.NotEqual(key, resolved);
+                resolved.ShouldNotBe(key);
             }
         }
         finally
@@ -161,8 +167,8 @@ public sealed class AvaloniaCommandAndSimulatorTests
     public void ModelsAndConverters_RoundTripAndFormatCleanly()
     {
         var profile = new KableProfileModel();
-        Assert.Equal("Chemical_Pump_Ch1", profile.DeviceName);
-        Assert.NotEmpty(LanguageOption.DefaultLanguages);
+        profile.DeviceName.ShouldBe("Chemical_Pump_Ch1");
+        LanguageOption.DefaultLanguages.ShouldNotBeEmpty();
 
         var catalogItem = new PacketCatalogItem
         {
@@ -176,8 +182,8 @@ public sealed class AvaloniaCommandAndSimulatorTests
             SimulatedBaseValue = 25.0
         };
         var roundTripped = PacketCatalogItem.FromScheduledItem(catalogItem.ToScheduledItem());
-        Assert.Equal("TEMP", roundTripped.Id);
-        Assert.True(roundTripped.IsPeriodic);
+        roundTripped.Id.ShouldBe("TEMP");
+        roundTripped.IsPeriodic.ShouldBeTrue();
 
         var setting = new SettingParameterModel
         {
@@ -187,17 +193,18 @@ public sealed class AvaloniaCommandAndSimulatorTests
             Value = 45.0,
             ScaleFactor = 10.0
         };
-        Assert.Equal(450, setting.RawValue);
-        Assert.Equal("0x01C2", setting.HexRawValue);
-        Assert.Equal("SET_TEMP=45.0 RAW=0x01C2", setting.BuildPayload());
+        setting.RawValue.ShouldBe(450);
+        setting.HexRawValue.ShouldBe("0x01C2");
+        setting.BuildPayload().ShouldBe("SET_TEMP=45.0 RAW=0x01C2");
 
         string formatted = PacketLogFormatter.Format(
             [new PacketDisplayModel { SequenceNo = 1, Timestamp = "12:00:00.000", Direction = "TX ➡", DeviceId = "DEV1", Kind = "CMD", Length = 4, LatencyMs = "1.0 ms", AsciiPreview = "PING" }],
             "Test Header");
-        Assert.Contains("# Test Header", formatted, StringComparison.Ordinal);
-        Assert.Contains("PING", formatted, StringComparison.Ordinal);
+        formatted.ShouldContain("# Test Header");
+        formatted.ShouldContain("PING");
 
-        var brush = Assert.IsAssignableFrom<IBrush>(HexToBrushConverter.Instance.Convert("#34C759", typeof(IBrush), null, CultureInfo.InvariantCulture));
-        Assert.NotNull(brush);
+        var brush = HexToBrushConverter.Instance.Convert("#34C759", typeof(IBrush), null, CultureInfo.InvariantCulture)
+            .ShouldBeAssignableTo<IBrush>();
+        brush.ShouldNotBeNull();
     }
 }

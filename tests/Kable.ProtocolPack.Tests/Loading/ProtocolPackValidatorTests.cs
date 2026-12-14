@@ -1,102 +1,51 @@
+using Common.Testing.Traits;
 using Kable.ProtocolPack.Loading;
 using Kable.ProtocolPack.Tests.Support;
+using Shouldly;
 using Xunit;
 
 namespace Kable.ProtocolPack.Tests.Loading;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ProtocolPackValidatorTests
 {
-    [Fact]
-    public void Load_Rejects_ProtocolPackVersion2()
+    [Theory]
+    [InlineData("MassHunter-7700", "protocol.kable.yaml", false, "protocolPackVersion: 1", "protocolPackVersion: 2", "version", "2", true)]
+    [InlineData("MassHunter-7700", "commands/oPON.kable.yaml", false, "name: IgnitePlasma", "name: IgnitePlasma\ncodec: AsciiLine", "codec", "command", true)]
+    [InlineData("MassHunter-7700", "commands/dup.kable.yaml", true, "", "name: DuplicateIgnite\nmatch: oPON\nok:\n  replies:\n    - ACK\n", "duplicate", "oPON", false)]
+    [InlineData("MassHunter-7700", "commands/oBATCH.kable.yaml", true, "", "name: StartBatch\nmatch: \"oBATCH.{BatchPath}\"\nok:\n  replies:\n    - ACK\n", "BatchPath", "params", true)]
+    [InlineData("ABB-TALYS", "maps/scalar.kable.yaml", true, "", "name: ScalarBlock\ntable: holding\naddr: 10\nvalue: 1\n", "value", "scalar", true)]
+    [InlineData("Line-PLC", "maps/D.kable.yaml", false, "code: D", "code: QQ", "QQ", "MelsecDeviceCode", false)]
+    public void Load_InvalidPackMutation_ThrowsProtocolPackException(
+        string fixture,
+        string relativeFile,
+        bool writeNewFile,
+        string findText,
+        string replacementOrContent,
+        string expectedToken1,
+        string expectedToken2,
+        bool secondTokenInsensitive)
     {
-        using var scope = PackTestFolder.CloneScoped("MassHunter-7700");
-        PackTestFolder.ReplaceInFile(
-            scope.Folder,
-            "protocol.kable.yaml",
-            "protocolPackVersion: 1",
-            "protocolPackVersion: 2");
+        using var scope = PackTestFolder.CloneScoped(fixture);
+        string normalizedRel = relativeFile.Replace('/', Path.DirectorySeparatorChar);
+        if (writeNewFile)
+        {
+            PackTestFolder.WriteAllText(scope.Folder, normalizedRel, replacementOrContent);
+        }
+        else
+        {
+            PackTestFolder.ReplaceInFile(scope.Folder, normalizedRel, findText, replacementOrContent);
+        }
 
-        var ex = Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.Folder));
-        Assert.Contains("version", ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("2", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Load_Rejects_CodecOnCommandFile()
-    {
-        using var scope = PackTestFolder.CloneScoped("MassHunter-7700");
-        PackTestFolder.ReplaceInFile(
-            scope.Folder,
-            Path.Combine("commands", "oPON.kable.yaml"),
-            "name: IgnitePlasma",
-            "name: IgnitePlasma\ncodec: AsciiLine");
-
-        var ex = Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.Folder));
-        Assert.Contains("codec", ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("command", ex.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void Load_Rejects_DuplicateMatch()
-    {
-        using var scope = PackTestFolder.CloneScoped("MassHunter-7700");
-        PackTestFolder.WriteAllText(
-            scope.Folder,
-            Path.Combine("commands", "dup.kable.yaml"),
-            "name: DuplicateIgnite\nmatch: oPON\nok:\n  replies:\n    - ACK\n");
-
-        var ex = Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.Folder));
-        Assert.Contains("duplicate", ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("oPON", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Load_Rejects_PlaceholderWithoutParams()
-    {
-        using var scope = PackTestFolder.CloneScoped("MassHunter-7700");
-        PackTestFolder.WriteAllText(
-            scope.Folder,
-            Path.Combine("commands", "oBATCH.kable.yaml"),
-            "name: StartBatch\nmatch: \"oBATCH.{BatchPath}\"\nok:\n  replies:\n    - ACK\n");
-
-        var ex = Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.Folder));
-        Assert.Contains("BatchPath", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("params", ex.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void Load_Rejects_ModbusScalarValue()
-    {
-        using var scope = PackTestFolder.CloneScoped("ABB-TALYS");
-        PackTestFolder.WriteAllText(
-            scope.Folder,
-            Path.Combine("maps", "scalar.kable.yaml"),
-            "name: ScalarBlock\ntable: holding\naddr: 10\nvalue: 1\n");
-
-        var ex = Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.Folder));
-        Assert.Contains("value", ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("scalar", ex.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void Load_Rejects_InvalidMelsecCode()
-    {
-        using var scope = PackTestFolder.CloneScoped("Line-PLC");
-        PackTestFolder.ReplaceInFile(
-            scope.Folder,
-            Path.Combine("maps", "D.kable.yaml"),
-            "code: D",
-            "code: QQ");
-
-        var ex = Assert.Throws<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.Folder));
-        Assert.Contains("QQ", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("MelsecDeviceCode", ex.Message, StringComparison.Ordinal);
+        var ex = Should.Throw<ProtocolPackException>(() => ProtocolPackLoader.Load(scope.Folder));
+        ex.Message.ShouldContain(expectedToken1, Case.Insensitive);
+        ex.Message.ShouldContain(expectedToken2, secondTokenInsensitive ? Case.Insensitive : Case.Sensitive);
     }
 
     [Fact]
     public void Validate_ValidMassHunter_ReturnsNoErrors()
     {
         var pack = ProtocolPackLoader.Load(PackTestFolder.MassHunter);
-        Assert.Empty(ProtocolPackValidator.Validate(pack));
+        ProtocolPackValidator.Validate(pack).ShouldBeEmpty();
     }
 }

@@ -1,10 +1,14 @@
 namespace Kable.Eda.Tests.E132;
 
 using System;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Eda.E132;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class E132SessionManagerTests
 {
     [Theory]
@@ -26,7 +30,7 @@ public sealed class E132SessionManagerTests
         bool expectedSuccess,
         E132RejectReason expectedReason)
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         E132SessionManager mgr = CreateManager(time);
 
         E132SessionResult result = mgr.EstablishSession(new E132EstablishRequest(
@@ -35,16 +39,16 @@ public sealed class E132SessionManagerTests
             requestedRole,
             TimeSpan.FromMinutes(leaseMinutes)));
 
-        Assert.Equal(expectedSuccess, result.Succeeded);
-        Assert.Equal(expectedReason, result.RejectReason);
+        result.Succeeded.ShouldBe(expectedSuccess);
+        result.RejectReason.ShouldBe(expectedReason);
         if (expectedSuccess)
         {
-            Assert.NotNull(result.Session);
-            Assert.Equal(requestedRole, result.Session.Role);
+            result.Session.ShouldNotBeNull();
+            result.Session.Role.ShouldBe(requestedRole);
         }
         else
         {
-            Assert.Null(result.Session);
+            result.Session.ShouldBeNull();
         }
     }
 
@@ -64,16 +68,16 @@ public sealed class E132SessionManagerTests
         bool expectedAuthorized,
         E132RejectReason expectedReason)
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         E132SessionManager mgr = CreateManager(time);
         E132SessionResult est = mgr.EstablishSession(new E132EstablishRequest("client-admin", "secret-admin", sessionRole));
-        Assert.True(est.Succeeded);
+        est.Succeeded.ShouldBeTrue();
 
         bool authorized = mgr.TryAuthorize(est.Session!.SessionId, requiredRole, out E132Session? session, out E132RejectReason reason);
 
-        Assert.Equal(expectedAuthorized, authorized);
-        Assert.Equal(expectedReason, reason);
-        Assert.Equal(expectedAuthorized, session is not null);
+        authorized.ShouldBe(expectedAuthorized);
+        reason.ShouldBe(expectedReason);
+        (session is not null).ShouldBe(expectedAuthorized);
     }
 
     [Theory]
@@ -82,7 +86,7 @@ public sealed class E132SessionManagerTests
     [InlineData(15, false)]
     public void LeaseExpiry_DrivenByTimeProvider_ExpiresAtDeadline(int advanceMinutes, bool expectedActive)
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         E132SessionManager mgr = CreateManager(time);
         E132SessionResult est = mgr.EstablishSession(new E132EstablishRequest(
             "client-dc",
@@ -94,34 +98,34 @@ public sealed class E132SessionManagerTests
         time.Advance(TimeSpan.FromMinutes(advanceMinutes));
 
         bool ok = mgr.TryAuthorize(sessionId, E132Role.ReadOnly, out _, out E132RejectReason reason);
-        Assert.Equal(expectedActive, ok);
-        Assert.Equal(expectedActive ? E132RejectReason.None : E132RejectReason.SessionExpired, reason);
+        ok.ShouldBe(expectedActive);
+        reason.ShouldBe(expectedActive ? E132RejectReason.None : E132RejectReason.SessionExpired);
     }
 
     [Fact]
     public void RenewLease_And_MaxConcurrentSessions_EnforcesQuotasAndCleanup()
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var time = TestClock.Create();
         E132SessionManager mgr = CreateManager(time, maxSessions: 2);
 
         E132SessionResult s1 = mgr.EstablishSession(new E132EstablishRequest("client-dc", "secret-dc", E132Role.DataCollection, TimeSpan.FromMinutes(5)));
         E132SessionResult s2 = mgr.EstablishSession(new E132EstablishRequest("client-ro", "secret-ro", E132Role.ReadOnly, TimeSpan.FromMinutes(10)));
-        Assert.True(s1.Succeeded && s2.Succeeded);
+        (s1.Succeeded && s2.Succeeded).ShouldBeTrue();
 
         E132SessionResult s3 = mgr.EstablishSession(new E132EstablishRequest("client-admin", "secret-admin", E132Role.Admin));
-        Assert.False(s3.Succeeded);
-        Assert.Equal(E132RejectReason.MaxSessionsReached, s3.RejectReason);
+        s3.Succeeded.ShouldBeFalse();
+        s3.RejectReason.ShouldBe(E132RejectReason.MaxSessionsReached);
 
         time.Advance(TimeSpan.FromMinutes(3));
         E132SessionResult renewed = mgr.RenewLease(s1.Session!.SessionId, TimeSpan.FromMinutes(10));
-        Assert.True(renewed.Succeeded);
+        renewed.Succeeded.ShouldBeTrue();
 
         time.Advance(TimeSpan.FromMinutes(8)); // t=11: s2 expired at t=10, s1 still valid until t=13
         E132SessionResult s3AfterExpiry = mgr.EstablishSession(new E132EstablishRequest("client-admin", "secret-admin", E132Role.Admin));
-        Assert.True(s3AfterExpiry.Succeeded);
+        s3AfterExpiry.Succeeded.ShouldBeTrue();
 
-        Assert.True(mgr.TerminateSession(s1.Session.SessionId));
-        Assert.False(mgr.TerminateSession(s1.Session.SessionId));
+        mgr.TerminateSession(s1.Session.SessionId).ShouldBeTrue();
+        mgr.TerminateSession(s1.Session.SessionId).ShouldBeFalse();
     }
 
     private static E132SessionManager CreateManager(FakeTimeProvider time, int maxSessions = 8)

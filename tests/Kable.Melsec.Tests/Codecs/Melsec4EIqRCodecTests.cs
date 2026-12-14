@@ -3,20 +3,23 @@ namespace Kable.Melsec.Tests.Codecs;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Melsec;
 using Kable.Melsec.Codecs;
 using Kable.Melsec.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class Melsec4EIqRCodecTests
 {
     [Fact]
     public void Frame4E_RequestAndResponse_RoundTripSerialNoAndReserved()
     {
         var codec = new MelsecSlmpCodec(frameType: MelsecFrameType.Frame4E);
-        Assert.True(codec.SupportsCorrelationId);
-        Assert.IsAssignableFrom<INumericCorrelationCodec<Slmp3EFrame>>(codec);
+        codec.SupportsCorrelationId.ShouldBeTrue();
+        codec.ShouldBeAssignableTo<INumericCorrelationCodec<Slmp3EFrame>>();
 
         var req = Slmp3EFrame.CreateReadDeviceRequest(
             device: MelsecDeviceCode.D,
@@ -29,20 +32,20 @@ public sealed class Melsec4EIqRCodecTests
         codec.Encode(req, writer);
         ReadOnlySpan<byte> wire = writer.WrittenSpan;
 
-        Assert.Equal(0x54, wire[0]);
-        Assert.Equal(0x00, wire[1]);
-        Assert.Equal((ushort)0x1234, BinaryPrimitives.ReadUInt16LittleEndian(wire.Slice(2, 2)));
-        Assert.Equal((ushort)0x0000, BinaryPrimitives.ReadUInt16LittleEndian(wire.Slice(4, 2)));
-        Assert.Equal(25, wire.Length);
+        wire[0].ShouldBe((byte)0x54);
+        wire[1].ShouldBe((byte)0x00);
+        BinaryPrimitives.ReadUInt16LittleEndian(wire.Slice(2, 2)).ShouldBe((ushort)0x1234);
+        BinaryPrimitives.ReadUInt16LittleEndian(wire.Slice(4, 2)).ShouldBe((ushort)0x0000);
+        wire.Length.ShouldBe(25);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref seq, out var decodedReq));
-        Assert.Equal(0, seq.Length);
-        Assert.True(decodedReq.IsRequest);
-        Assert.True(decodedReq.Is4E);
-        Assert.Equal((ushort)0x1234, decodedReq.SerialNo);
-        Assert.True(codec.TryExtractCorrelationKey(decodedReq, out ulong reqKey));
-        Assert.Equal(0x1234UL, reqKey);
+        codec.TryDecode(ref seq, out var decodedReq).ShouldBeTrue();
+        seq.Length.ShouldBe(0);
+        decodedReq.IsRequest.ShouldBeTrue();
+        decodedReq.Is4E.ShouldBeTrue();
+        decodedReq.SerialNo.ShouldBe((ushort)0x1234);
+        codec.TryExtractCorrelationKey(decodedReq, out ulong reqKey).ShouldBeTrue();
+        reqKey.ShouldBe(0x1234UL);
 
         var rsp = Slmp3EFrame.CreateResponse(
             endCode: 0,
@@ -52,17 +55,17 @@ public sealed class Melsec4EIqRCodecTests
 
         writer.Clear();
         codec.Encode(rsp, writer);
-        Assert.Equal(0xD4, writer.WrittenSpan[0]);
-        Assert.Equal(0x00, writer.WrittenSpan[1]);
-        Assert.Equal((ushort)0x1234, BinaryPrimitives.ReadUInt16LittleEndian(writer.WrittenSpan.Slice(2, 2)));
+        writer.WrittenSpan[0].ShouldBe((byte)0xD4);
+        writer.WrittenSpan[1].ShouldBe((byte)0x00);
+        BinaryPrimitives.ReadUInt16LittleEndian(writer.WrittenSpan.Slice(2, 2)).ShouldBe((ushort)0x1234);
 
         var rspSeq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        Assert.True(codec.TryDecode(ref rspSeq, out var decodedRsp));
-        Assert.True(decodedRsp.IsResponse);
-        Assert.True(decodedRsp.IsSuccess);
-        Assert.Equal((ushort)0x1234, decodedRsp.SerialNo);
-        Assert.True(codec.TryExtractCorrelationKey(decodedRsp, out ulong rspKey));
-        Assert.Equal(0x1234UL, rspKey);
+        codec.TryDecode(ref rspSeq, out var decodedRsp).ShouldBeTrue();
+        decodedRsp.IsResponse.ShouldBeTrue();
+        decodedRsp.IsSuccess.ShouldBeTrue();
+        decodedRsp.SerialNo.ShouldBe((ushort)0x1234);
+        codec.TryExtractCorrelationKey(decodedRsp, out ulong rspKey).ShouldBeTrue();
+        rspKey.ShouldBe(0x1234UL);
     }
 
     [Fact]
@@ -71,11 +74,11 @@ public sealed class Melsec4EIqRCodecTests
         var codec3E = new MelsecSlmpCodec(frameType: MelsecFrameType.Frame3E);
         var frame3E = Slmp3EFrame.CreateReadDeviceRequest(MelsecDeviceCode.D, 0, 1);
 
-        Assert.False(codec3E.SupportsCorrelationId);
-        Assert.False(codec3E.TryExtractCorrelationKey(frame3E, out _));
+        codec3E.SupportsCorrelationId.ShouldBeFalse();
+        codec3E.TryExtractCorrelationKey(frame3E, out _).ShouldBeFalse();
 
         var codec4E = new MelsecSlmpCodec(frameType: MelsecFrameType.Frame4E);
-        Assert.False(codec4E.TryExtractCorrelationKey(frame3E, out _));
+        codec4E.TryExtractCorrelationKey(frame3E, out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -88,12 +91,12 @@ public sealed class Melsec4EIqRCodecTests
             isBitAccess: false,
             series: MelsecSeries.IqR);
 
-        Assert.Equal((ushort)0x0401, wordRead.Command);
-        Assert.Equal((ushort)0x0002, wordRead.Subcommand);
-        Assert.Equal(8, wordRead.Data.Length);
-        Assert.Equal(0x01020304, BinaryPrimitives.ReadInt32LittleEndian(wordRead.Data.Span.Slice(0, 4)));
-        Assert.Equal((ushort)MelsecDeviceCode.D, BinaryPrimitives.ReadUInt16LittleEndian(wordRead.Data.Span.Slice(4, 2)));
-        Assert.Equal((ushort)10, BinaryPrimitives.ReadUInt16LittleEndian(wordRead.Data.Span.Slice(6, 2)));
+        wordRead.Command.ShouldBe((ushort)0x0401);
+        wordRead.Subcommand.ShouldBe((ushort)0x0002);
+        wordRead.Data.Length.ShouldBe(8);
+        BinaryPrimitives.ReadInt32LittleEndian(wordRead.Data.Span.Slice(0, 4)).ShouldBe(0x01020304);
+        BinaryPrimitives.ReadUInt16LittleEndian(wordRead.Data.Span.Slice(4, 2)).ShouldBe((ushort)MelsecDeviceCode.D);
+        BinaryPrimitives.ReadUInt16LittleEndian(wordRead.Data.Span.Slice(6, 2)).ShouldBe((ushort)10);
 
         var bitRead = Slmp3EFrame.CreateReadDeviceRequest(
             device: MelsecDeviceCode.M,
@@ -102,9 +105,9 @@ public sealed class Melsec4EIqRCodecTests
             isBitAccess: true,
             series: MelsecSeries.IqR);
 
-        Assert.Equal((ushort)0x0401, bitRead.Command);
-        Assert.Equal((ushort)0x0003, bitRead.Subcommand);
-        Assert.Equal(8, bitRead.Data.Length);
+        bitRead.Command.ShouldBe((ushort)0x0401);
+        bitRead.Subcommand.ShouldBe((ushort)0x0003);
+        bitRead.Data.Length.ShouldBe(8);
     }
 
     [Theory]
@@ -113,7 +116,7 @@ public sealed class Melsec4EIqRCodecTests
     [InlineData(new[] { true, true }, new byte[] { 0x11 })]
     [InlineData(new[] { true, false, true }, new byte[] { 0x10, 0x10 })]
     [InlineData(new[] { false, true, false, true, true }, new byte[] { 0x01, 0x01, 0x10 })]
-    public void BitBatchWrite_Packs4BitNibblesCorrectly(bool[] bits, byte[] expectedPacked)
+    public void BitBatchWrite_OddAndEvenCounts_Packs4BitNibblesCorrectly(bool[] bits, byte[] expectedPacked)
     {
         var reqQnA = Slmp3EFrame.CreateWriteBitsRequest(
             device: MelsecDeviceCode.M,
@@ -121,10 +124,10 @@ public sealed class Melsec4EIqRCodecTests
             values: bits,
             series: MelsecSeries.QnA_L);
 
-        Assert.Equal((ushort)0x1401, reqQnA.Command);
-        Assert.Equal((ushort)0x0001, reqQnA.Subcommand);
-        Assert.Equal((ushort)bits.Length, BinaryPrimitives.ReadUInt16LittleEndian(reqQnA.Data.Span.Slice(4, 2)));
-        Assert.Equal(expectedPacked, reqQnA.Data.Span.Slice(6).ToArray());
+        reqQnA.Command.ShouldBe((ushort)0x1401);
+        reqQnA.Subcommand.ShouldBe((ushort)0x0001);
+        BinaryPrimitives.ReadUInt16LittleEndian(reqQnA.Data.Span.Slice(4, 2)).ShouldBe((ushort)bits.Length);
+        reqQnA.Data.Span.Slice(6).ToArray().ShouldBe(expectedPacked);
 
         var reqIqR = Slmp3EFrame.CreateWriteBitsRequest(
             device: MelsecDeviceCode.X,
@@ -132,8 +135,8 @@ public sealed class Melsec4EIqRCodecTests
             values: bits,
             series: MelsecSeries.IqR);
 
-        Assert.Equal((ushort)0x1401, reqIqR.Command);
-        Assert.Equal((ushort)0x0003, reqIqR.Subcommand);
-        Assert.Equal(expectedPacked, reqIqR.Data.Span.Slice(8).ToArray());
+        reqIqR.Command.ShouldBe((ushort)0x1401);
+        reqIqR.Subcommand.ShouldBe((ushort)0x0003);
+        reqIqR.Data.Span.Slice(8).ToArray().ShouldBe(expectedPacked);
     }
 }

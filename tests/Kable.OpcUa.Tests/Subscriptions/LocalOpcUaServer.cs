@@ -35,7 +35,7 @@ internal sealed class LocalOpcUaServer : IAsyncDisposable
             string root = Path.Combine(Path.GetTempPath(), "Kable-OpcUa-Tests", Guid.NewGuid().ToString("N"));
             try
             {
-                return await StartOnEndpointAsync(resolvedEndpoint, root, secure, requireUser, certificateError).ConfigureAwait(false);
+                return await StartOnEndpointAsync(resolvedEndpoint, root, secure, requireUser, certificateError);
             }
             catch (Exception ex) when (attempt < attempts - 1 && (ex is SocketException or ServiceResultException))
             {

@@ -1,13 +1,16 @@
 namespace Kable.SharedMemory.Tests.Connections;
 
 using System.IO.Pipes;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Connections;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class HandshakeFailureTests
 {
     [Fact]
-    public async Task MalformedRequest_IsRejectedAndNextClientCanConnect()
+    public async Task MalformedRequest_IsRejected_AndNextClientCanConnect()
     {
         string name = "bad_request_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name);
@@ -17,7 +20,7 @@ public class HandshakeFailureTests
         {
             await invalid.ConnectAsync(5000);
             await invalid.WriteAsync(new byte[8]);
-            await Assert.ThrowsAsync<InvalidDataException>(() => accept);
+            await Should.ThrowAsync<InvalidDataException>(() => accept);
         }
         var (server, client) = await ManagedConnectionTests.ConnectAsync(listener, name);
         await client.DisposeAsync();
@@ -25,7 +28,7 @@ public class HandshakeFailureTests
     }
 
     [Fact]
-    public async Task SilentHandshake_TimesOutWithoutStoppingListener()
+    public async Task SilentHandshake_TimesOut_WithoutStoppingListener()
     {
         string name = "silent_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name, handshakeTimeoutMs: 100);
@@ -34,7 +37,7 @@ public class HandshakeFailureTests
             PipeDirection.InOut, PipeOptions.Asynchronous))
         {
             await silent.ConnectAsync(5000);
-            await Assert.ThrowsAsync<TimeoutException>(() => accept.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Should.ThrowAsync<TimeoutException>(() => accept.WaitAsync(TimeSpan.FromSeconds(5)));
         }
         var (server, client) = await ManagedConnectionTests.ConnectAsync(listener, name);
         await client.DisposeAsync();
@@ -42,20 +45,20 @@ public class HandshakeFailureTests
     }
 
     [Fact]
-    public async Task ClientConnection_CanBeCanceledAndDoesNotRetryForever()
+    public async Task ClientConnection_CanBeCanceled_AndDoesNotRetryForever()
     {
         string name = "absent_" + Guid.NewGuid().ToString("N");
         using var cancel = new CancellationTokenSource();
         Task pending = new SharedMemoryClientFactory(name).ConnectAsync(cancel.Token).AsTask();
         cancel.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
-        await Assert.ThrowsAsync<TimeoutException>(() => new SharedMemoryClientFactory(name, 50).ConnectAsync().AsTask());
+        await Should.ThrowAsync<OperationCanceledException>(() => pending);
+        await Should.ThrowAsync<TimeoutException>(() => new SharedMemoryClientFactory(name, 50).ConnectAsync().AsTask());
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task InvalidOrMissingAck_ReleasesGenerationAndAllowsNextConnection(bool disconnect)
+    public async Task InvalidOrMissingAck_ReleasesGeneration_AndAllowsNextConnection(bool disconnect)
     {
         string name = "bad_ack_" + Guid.NewGuid().ToString("N");
         await using var listener = new SharedMemoryServerListener(name);
@@ -71,14 +74,14 @@ public class HandshakeFailureTests
             if (disconnect)
             {
                 invalid.Dispose();
-                await Assert.ThrowsAsync<EndOfStreamException>(() => accept);
+                await Should.ThrowAsync<EndOfStreamException>(() => accept);
             }
             else
             {
                 await invalid.WriteAsync(new byte[] { 0 });
-                await Assert.ThrowsAsync<InvalidDataException>(() => accept);
+                await Should.ThrowAsync<InvalidDataException>(() => accept);
             }
-            Assert.True(held.IsClosed);
+            held.IsClosed.ShouldBeTrue();
         }
         var (server, client) = await ManagedConnectionTests.ConnectAsync(listener, name);
         await client.DisposeAsync();
@@ -86,7 +89,7 @@ public class HandshakeFailureTests
     }
 
     [Fact]
-    public async Task MalformedServerReply_IsRejectedAndControlPipeCloses()
+    public async Task MalformedServerReply_IsRejected_AndControlPipeCloses()
     {
         string name = "bad_reply_" + Guid.NewGuid().ToString("N");
         using var server = new NamedPipeServerStream(SharedMemoryHandshake.ControlName(name), PipeDirection.InOut,
@@ -95,18 +98,20 @@ public class HandshakeFailureTests
         await server.WaitForConnectionAsync();
         await SharedMemoryHandshake.ReadRequestAsync(server, CancellationToken.None);
         await server.WriteAsync(new byte[24]);
-        await Assert.ThrowsAsync<InvalidDataException>(() => connect);
-        Assert.Equal(0, await server.ReadAsync(new byte[1]));
+        await Should.ThrowAsync<InvalidDataException>(() => connect);
+        (await server.ReadAsync(new byte[1])).ShouldBe(0);
     }
 
     [Fact]
-    public async Task ManyCanceledAccepts_DoNotBlockListenerDisposal()
+    public async Task ManyCanceledAccepts_OnDispose_DoNotBlockListenerDisposal()
     {
         string name = "queued_accept_" + Guid.NewGuid().ToString("N");
         var listener = new SharedMemoryServerListener(name);
         Task[] pending = Enumerable.Range(0, 16).Select(_ => listener.AcceptAsync().AsTask()).ToArray();
         await listener.DisposeAsync();
         foreach (Task task in pending)
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(5)));
+        {
+            await Should.ThrowAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
     }
 }

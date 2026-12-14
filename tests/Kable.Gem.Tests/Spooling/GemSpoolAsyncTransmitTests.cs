@@ -7,8 +7,11 @@ using System.Threading.Tasks;
 using Kable.Gem.Spooling;
 using Kable.Gem.States;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemSpoolAsyncTransmitTests
 {
     [Fact]
@@ -37,22 +40,22 @@ public sealed class GemSpoolAsyncTransmitTests
             });
 
         // S6F24 must return RsdaOk immediately while the background sender is still gated
-        Assert.Equal(GemSpoolManager.RsdaOk, firstReply.GetBytes()[0]);
-        Assert.Equal(GemSpoolState.Transmit, sm.SpoolState);
-        Assert.False(manager.ActiveTransmitTask.IsCompleted);
+        firstReply.GetBytes()[0].ShouldBe(GemSpoolManager.RsdaOk);
+        sm.SpoolState.ShouldBe(GemSpoolState.Transmit);
+        manager.ActiveTransmitTask.IsCompleted.ShouldBeFalse();
 
         await enteredSender.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Empty(sent);
+        sent.ShouldBeEmpty();
 
         SecsItem secondReply = await manager.HandleS6F23Async(SecsItem.U1(0), (_, _) => Task.FromResult(true));
-        Assert.Equal(GemSpoolManager.RsdaBusy, secondReply.GetBytes()[0]);
+        secondReply.GetBytes()[0].ShouldBe(GemSpoolManager.RsdaBusy);
 
         releaseSender.SetResult();
         await manager.WaitForTransmitIdleAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(new byte[] { 0x01, 0x02 }, sent);
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
-        Assert.Equal(0, (await store.GetStatsAsync()).Count);
+        sent.ShouldBe(new byte[] { 0x01, 0x02 });
+        sm.SpoolState.ShouldBe(GemSpoolState.Inactive);
+        ((await store.GetStatsAsync()).Count).ShouldBe(0);
     }
 
     [Theory]
@@ -79,7 +82,7 @@ public sealed class GemSpoolAsyncTransmitTests
                 return true;
             });
 
-        Assert.Equal(GemSpoolManager.RsdaOk, reply.GetBytes()[0]);
+        reply.GetBytes()[0].ShouldBe(GemSpoolManager.RsdaOk);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         if (disposeManager)
@@ -93,9 +96,9 @@ public sealed class GemSpoolAsyncTransmitTests
             await manager.DisposeAsync();
         }
 
-        Assert.Empty(errors);
-        Assert.Equal(GemSpoolState.Active, sm.SpoolState);
-        Assert.Equal(1, (await store.GetStatsAsync()).Count);
+        errors.ShouldBeEmpty();
+        sm.SpoolState.ShouldBe(GemSpoolState.Active);
+        ((await store.GetStatsAsync()).Count).ShouldBe(1);
     }
 
     [Fact]
@@ -112,17 +115,17 @@ public sealed class GemSpoolAsyncTransmitTests
             SecsItem.U1(0),
             (_, _) => throw new InvalidOperationException("Simulated transport send fault."));
 
-        Assert.Equal(GemSpoolManager.RsdaOk, reply.GetBytes()[0]);
+        reply.GetBytes()[0].ShouldBe(GemSpoolManager.RsdaOk);
         await manager.WaitForTransmitIdleAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
         Exception captured = await errorTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.IsType<InvalidOperationException>(captured);
-        Assert.Equal(GemSpoolState.Active, sm.SpoolState);
+        captured.ShouldBeOfType<InvalidOperationException>();
+        sm.SpoolState.ShouldBe(GemSpoolState.Active);
 
         // Busy flag must be released so a subsequent S6F23 succeeds
         SecsItem retryReply = await manager.HandleS6F23Async(SecsItem.U1(0), (_, _) => Task.FromResult(true));
-        Assert.Equal(GemSpoolManager.RsdaOk, retryReply.GetBytes()[0]);
+        retryReply.GetBytes()[0].ShouldBe(GemSpoolManager.RsdaOk);
         await manager.WaitForTransmitIdleAsync().WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(GemSpoolState.Inactive, sm.SpoolState);
+        sm.SpoolState.ShouldBe(GemSpoolState.Inactive);
     }
 }

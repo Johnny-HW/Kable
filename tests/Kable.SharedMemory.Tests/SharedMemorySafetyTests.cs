@@ -1,12 +1,14 @@
 namespace Kable.SharedMemory.Tests;
 
 using System;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Memory;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class SharedMemorySafetyTests
 {
     [Fact]
@@ -26,12 +28,12 @@ public class SharedMemorySafetyTests
         {
             Array.Fill(chunk, (byte)(i % 255));
             int written = serverBuffer.Write(chunk);
-            Assert.Equal(300, written);
+            written.ShouldBe(300);
 
             int read = clientBuffer.Read(readBuf);
-            Assert.Equal(300, read);
+            read.ShouldBe(300);
 
-            Assert.Equal(chunk, readBuf);
+            readBuf.ShouldBe(chunk);
         }
     }
 
@@ -47,7 +49,7 @@ public class SharedMemorySafetyTests
         serverBuffer.Dispose();
 
         // Writing to disposed buffer should safely return 0 without throwing AccessViolationException
-        Assert.Equal(0, serverBuffer.Write(new byte[10]));
+        serverBuffer.Write(new byte[10]).ShouldBe(0);
     }
 
     [Fact]
@@ -62,24 +64,24 @@ public class SharedMemorySafetyTests
         // Fill buffer to capacity
         byte[] fillData = new byte[capacity];
         int written = serverBuffer.Write(fillData);
-        Assert.Equal(capacity, written);
+        written.ShouldBe(capacity);
 
         // Next write should immediately return 0 without writing
         int overflowWrite = serverBuffer.Write(new byte[10]);
-        Assert.Equal(0, overflowWrite);
+        overflowWrite.ShouldBe(0);
 
         // WaitForSpace with 50ms timeout should timeout (return false)
         bool hasSpace = serverBuffer.WaitForSpace(50);
-        Assert.False(hasSpace);
+        hasSpace.ShouldBeFalse();
 
         // Consumer reads 100 bytes
         byte[] drain = new byte[100];
         int read = clientBuffer.Read(drain);
-        Assert.Equal(100, read);
+        read.ShouldBe(100);
 
         // Now WaitForSpace should immediately succeed
         bool hasSpaceAfterDrain = serverBuffer.WaitForSpace(50);
-        Assert.True(hasSpaceAfterDrain);
+        hasSpaceAfterDrain.ShouldBeTrue();
     }
 
     [Fact]
@@ -87,7 +89,6 @@ public class SharedMemorySafetyTests
     {
         // Stress test: Multiple threads writing and reading at high frequency
         // while Dispose is asynchronously called on another thread.
-        // Must never throw AccessViolationException or unhandled crash.
         for (int run = 0; run < 10; run++)
         {
             string channel = "test_race_" + Guid.NewGuid().ToString("N")[..8];
@@ -123,8 +124,8 @@ public class SharedMemorySafetyTests
                 }
             });
 
-            // Let them spin concurrently for a random short burst (1~5ms)
-            await Task.Delay(Random.Shared.Next(1, 5));
+            // Let them spin concurrently for a deterministic short burst (1..4ms)
+            await Task.Delay(1 + (run % 4));
 
             // Concurrently dispose both buffers from test thread
             clientBuffer.Dispose();
@@ -135,8 +136,8 @@ public class SharedMemorySafetyTests
             await Task.WhenAll(writerTask, readerTask);
 
             // Re-verify that subsequent accesses cleanly return 0
-            Assert.Equal(0, serverBuffer.Write(new byte[10]));
-            Assert.Equal(0, clientBuffer.Read(new byte[10]));
+            serverBuffer.Write(new byte[10]).ShouldBe(0);
+            clientBuffer.Read(new byte[10]).ShouldBe(0);
         }
     }
 
@@ -161,9 +162,9 @@ public class SharedMemorySafetyTests
         }
 
         byte[] oversized = new byte[capacity * 2];
-        Assert.Equal(0, serverBuffer.Write(oversized));
-        Assert.True(serverBuffer.IsClosed);
-        Assert.Equal(0, clientBuffer.Read(oversized));
-        Assert.True(clientBuffer.IsClosed);
+        serverBuffer.Write(oversized).ShouldBe(0);
+        serverBuffer.IsClosed.ShouldBeTrue();
+        clientBuffer.Read(oversized).ShouldBe(0);
+        clientBuffer.IsClosed.ShouldBeTrue();
     }
 }

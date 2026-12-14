@@ -3,13 +3,16 @@ namespace Kable.Hsms.Tests;
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using Common.Testing.Time;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.Hsms.Codecs;
 using Kable.Hsms.Protocol;
 using Kable.Hsms.Secs2;
-using Microsoft.Extensions.Time.Testing;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class HsmsCodecTests
 {
     [Fact]
@@ -29,33 +32,33 @@ public sealed class HsmsCodecTests
 
         // Partial prefix must return false without losing data
         var partial = seq.Slice(0, 8);
-        Assert.False(codec.TryDecode(ref partial, out _));
+        codec.TryDecode(ref partial, out _).ShouldBeFalse();
 
-        Assert.True(codec.TryDecode(ref seq, out var decoded1));
-        Assert.Equal((ushort)1, decoded1.Header.SessionId);
-        Assert.Equal((byte)1, decoded1.Header.Stream);
-        Assert.Equal((byte)1, decoded1.Header.Function);
-        Assert.True(decoded1.Header.WBit);
-        Assert.Equal(0x0000_0042u, decoded1.Header.SystemBytes);
-        Assert.Equal("HELLO", decoded1.DecodeBody()!.GetString());
+        codec.TryDecode(ref seq, out var decoded1).ShouldBeTrue();
+        decoded1.Header.SessionId.ShouldBe((ushort)1);
+        decoded1.Header.Stream.ShouldBe((byte)1);
+        decoded1.Header.Function.ShouldBe((byte)1);
+        decoded1.Header.WBit.ShouldBeTrue();
+        decoded1.Header.SystemBytes.ShouldBe(0x0000_0042u);
+        decoded1.DecodeBody()!.GetString().ShouldBe("HELLO");
 
-        Assert.True(codec.TryDecode(ref seq, out var decoded2));
-        Assert.Equal(HsmsSType.LinktestReq, decoded2.Header.SType);
-        Assert.Equal(0xDEAD_BEEFu, decoded2.Header.SystemBytes);
-        Assert.Equal(0, seq.Length);
+        codec.TryDecode(ref seq, out var decoded2).ShouldBeTrue();
+        decoded2.Header.SType.ShouldBe(HsmsSType.LinktestReq);
+        decoded2.Header.SystemBytes.ShouldBe(0xDEAD_BEEFu);
+        seq.Length.ShouldBe(0);
     }
 
     [Fact]
-    public void ExtractCorrelationId_ReturnsEightCharUppercaseHex()
+    public void ExtractCorrelationId_DataMessage_ReturnsEightCharUppercaseHex()
     {
         var codec = new HsmsCodec();
-        Assert.True(codec.SupportsCorrelationId);
+        codec.SupportsCorrelationId.ShouldBeTrue();
 
         var msg = HsmsMessage.CreateData(0, 6, 11, true, 0x00AB_12EF);
-        Assert.Equal("00AB12EF", codec.ExtractCorrelationId(msg));
-        Assert.IsAssignableFrom<Kable.Codecs.INumericCorrelationCodec<HsmsMessage>>(codec);
-        Assert.True(codec.TryExtractCorrelationKey(msg, out ulong key));
-        Assert.Equal(0x00AB_12EFUL, key);
+        codec.ExtractCorrelationId(msg).ShouldBe("00AB12EF");
+        codec.ShouldBeAssignableTo<Kable.Codecs.INumericCorrelationCodec<HsmsMessage>>();
+        codec.TryExtractCorrelationKey(msg, out ulong key).ShouldBeTrue();
+        key.ShouldBe(0x00AB_12EFUL);
     }
 
     [Theory]
@@ -73,14 +76,14 @@ public sealed class HsmsCodecTests
     [InlineData(HsmsSType.DeselectRsp, 0, false)]
     [InlineData(HsmsSType.LinktestRsp, 0, false)]
     [InlineData(HsmsSType.RejectReq, 0, false)]
-    public void IsAutonomousMessage_ClassifiesPrimaryControlAndReplies(HsmsSType sType, byte function, bool expected)
+    public void IsAutonomousMessage_VariousSTypes_ClassifiesPrimaryControlAndReplies(HsmsSType sType, byte function, bool expected)
     {
         var codec = new HsmsCodec();
         var header = sType == HsmsSType.DataMessage
             ? HsmsHeader.CreateData(1, 6, function, replyExpected: true, systemBytes: 1)
             : HsmsHeader.CreateControl(sType, systemBytes: 1);
 
-        Assert.Equal(expected, codec.IsAutonomousMessage(new HsmsMessage(header)));
+        codec.IsAutonomousMessage(new HsmsMessage(header)).ShouldBe(expected);
     }
 
     [Fact]
@@ -90,19 +93,25 @@ public sealed class HsmsCodecTests
 
         byte[] tooSmall = new byte[14];
         BinaryPrimitives.WriteUInt32BigEndian(tooSmall, 9);
-        var seqSmall = new ReadOnlySequence<byte>(tooSmall);
-        Assert.Throws<ProtocolViolationException>(() => codec.TryDecode(ref seqSmall, out _));
+        Should.Throw<ProtocolViolationException>(() =>
+        {
+            var seqSmall = new ReadOnlySequence<byte>(tooSmall);
+            codec.TryDecode(ref seqSmall, out _);
+        });
 
         byte[] tooLarge = new byte[14];
         BinaryPrimitives.WriteUInt32BigEndian(tooLarge, 1025);
-        var seqLarge = new ReadOnlySequence<byte>(tooLarge);
-        Assert.Throws<ProtocolViolationException>(() => codec.TryDecode(ref seqLarge, out _));
+        Should.Throw<ProtocolViolationException>(() =>
+        {
+            var seqLarge = new ReadOnlySequence<byte>(tooLarge);
+            codec.TryDecode(ref seqLarge, out _);
+        });
     }
 
     [Fact]
     public void TryDecode_PartialFrameStallsPastT8_ThrowsProtocolViolation()
     {
-        var clock = new FakeTimeProvider();
+        var clock = TestClock.Create();
         var codec = new HsmsCodec(
             maxMessageSize: HsmsCodec.DefaultMaxMessageSize,
             t8NetworkIntercharacterTimeout: TimeSpan.FromSeconds(5),
@@ -114,22 +123,25 @@ public sealed class HsmsCodecTests
 
         // First partial chunk arrives at t=0
         var chunk1 = new ReadOnlySequence<byte>(wire.AsMemory(0, 12));
-        Assert.False(codec.TryDecode(ref chunk1, out _));
+        codec.TryDecode(ref chunk1, out _).ShouldBeFalse();
 
         // Advance within T8 and supply more bytes -> resets intercharacter clock, still partial
         clock.Advance(TimeSpan.FromSeconds(4));
         var chunk2 = new ReadOnlySequence<byte>(wire.AsMemory(0, 16));
-        Assert.False(codec.TryDecode(ref chunk2, out _));
+        codec.TryDecode(ref chunk2, out _).ShouldBeFalse();
 
         // Advance >= T8 -> throws ProtocolViolationException
         clock.Advance(TimeSpan.FromSeconds(5));
-        var stalled = new ReadOnlySequence<byte>(wire.AsMemory(0, 16));
-        Assert.Throws<ProtocolViolationException>(() => codec.TryDecode(ref stalled, out _));
+        Should.Throw<ProtocolViolationException>(() =>
+        {
+            var stalled = new ReadOnlySequence<byte>(wire.AsMemory(0, 16));
+            codec.TryDecode(ref stalled, out _);
+        });
 
         // Subsequent complete frame decodes cleanly after timeout reset
         var full = new ReadOnlySequence<byte>(wire);
-        Assert.True(codec.TryDecode(ref full, out var decoded));
-        Assert.Equal("T8-PAYLOAD", decoded.DecodeBody()!.GetString());
+        codec.TryDecode(ref full, out var decoded).ShouldBeTrue();
+        decoded.DecodeBody()!.GetString().ShouldBe("T8-PAYLOAD");
     }
 
     private static ReadOnlySequence<byte> BuildFragmentedSequence(byte[] data, int chunkSize)

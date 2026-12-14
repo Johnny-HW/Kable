@@ -4,15 +4,17 @@ using System;
 using System.Buffers;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
+using Shouldly;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionDisconnectResilienceTests
 {
     [Fact]
@@ -31,17 +33,17 @@ public sealed class SessionDisconnectResilienceTests
             tasks[i] = session.RequestAsync<string>($"CID_{id}:HOLD", TimeSpan.FromSeconds(10)).AsTask();
         }
 
-        await Task.Delay(50);
+        await Task.Yield();
 
         factory.Context.Abort("Physical Wire Cut");
 
         for (int i = 0; i < callerCount; i++)
         {
             Func<Task> act = async () => await tasks[i];
-            await act.Should().ThrowAsync<DeviceDisconnectedException>();
+            await Should.ThrowAsync<DeviceDisconnectedException>(act);
         }
 
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
@@ -58,12 +60,12 @@ public sealed class SessionDisconnectResilienceTests
 
         await Task.WhenAll(t1, t2, t3);
 
-        session.IsConnected.Should().BeTrue();
+        session.IsConnected.ShouldBeTrue();
 
         var pingTask = session.RequestAsync<string>("PING_IDEMPOTENT", TimeSpan.FromSeconds(3));
         await factory.Context.WriteAsciiLineAsync("PONG", 0x0A);
         var res = await pingTask;
-        res.Should().Be("PONG");
+        res.ShouldBe("PONG");
     }
 
     [Fact]
@@ -82,7 +84,7 @@ public sealed class SessionDisconnectResilienceTests
         }
 
         // Allow all 50 caller tasks to enqueue and enter pending wait
-        await Task.Delay(50);
+        await Task.Yield();
 
         // Abrupt physical disconnect
         factory.Context.Abort("Physical disconnect triggered");
@@ -92,11 +94,11 @@ public sealed class SessionDisconnectResilienceTests
         for (int i = 0; i < pendingCount; i++)
         {
             Func<Task> act = async () => await tasks[i];
-            await act.Should().ThrowAsync<DeviceDisconnectedException>();
+            await Should.ThrowAsync<DeviceDisconnectedException>(act);
         }
         sw.Stop();
-        sw.ElapsedMilliseconds.Should().BeLessThan(3000);
-        session.IsConnected.Should().BeFalse();
+        sw.ElapsedMilliseconds.ShouldBeLessThan(3000);
+        session.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
@@ -113,7 +115,7 @@ public sealed class SessionDisconnectResilienceTests
             startTasks[i] = session.StartAsync().AsTask();
         }
         await Task.WhenAll(startTasks);
-        session.IsConnected.Should().BeTrue();
+        session.IsConnected.ShouldBeTrue();
 
         // 5 concurrent stops
         var stopTasks = new Task[5];
@@ -122,6 +124,6 @@ public sealed class SessionDisconnectResilienceTests
             stopTasks[i] = session.StopAsync().AsTask();
         }
         await Task.WhenAll(stopTasks);
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
     }
 }

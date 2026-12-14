@@ -6,12 +6,15 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Observability;
 using Kable.S7.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class S7AmqGateTests
 {
     [Fact]
@@ -33,9 +36,9 @@ public sealed class S7AmqGateTests
         await client.DisconnectAsync();
 
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => queued1.WaitAsync(deadline.Token));
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => queued2.WaitAsync(deadline.Token));
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => queued3.WaitAsync(deadline.Token));
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => queued1.WaitAsync(deadline.Token));
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => queued2.WaitAsync(deadline.Token));
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => queued3.WaitAsync(deadline.Token));
 
         releaseFirst.TrySetResult(true);
         await inFlight.WaitAsync(deadline.Token);
@@ -57,14 +60,14 @@ public sealed class S7AmqGateTests
         Task<byte[]> canceledQueued = client.ReadBytesAsync(S7Area.DataBlock, 1, 2, 2, cancelCts.Token);
         await cancelCts.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceledQueued.WaitAsync(TimeSpan.FromSeconds(2)));
+        await Should.ThrowAsync<OperationCanceledException>(() => canceledQueued.WaitAsync(TimeSpan.FromSeconds(2)));
 
         releaseFirst.TrySetResult(true);
         byte[] firstBytes = await inFlight.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Equal(2, firstBytes.Length);
+        firstBytes.Length.ShouldBe(2);
 
         byte[] nextBytes = await client.ReadBytesAsync(S7Area.DataBlock, 1, 4, 2).WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Equal(2, nextBytes.Length);
+        nextBytes.Length.ShouldBe(2);
     }
 
     private sealed class BlockingS7Session : IDeviceSession<S7Frame>

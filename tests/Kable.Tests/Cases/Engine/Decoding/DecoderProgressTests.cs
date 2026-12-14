@@ -4,15 +4,18 @@ using System.Buffers;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class DecoderProgressTests
 {
     [Fact]
     public void SuccessfulDecoderWithoutConsumptionIsRejected()
     {
         var decoder = new Kable.Engine.Decoding.FrameDecoder<string>(new NoProgressCodec());
-        Assert.Throws<Kable.Exceptions.ProtocolViolationException>(() =>
+        Should.Throw<Kable.Exceptions.ProtocolViolationException>(() =>
         {
             var bytes = new ReadOnlySequence<byte>(new byte[] { 1 });
             decoder.TryRead(ref bytes, out _);
@@ -28,9 +31,9 @@ public sealed class DecoderProgressTests
         await session.StartAsync(deadline.Token);
         var pending = session.RequestAsync<string>("Q", TimeSpan.FromSeconds(1), deadline.Token).AsTask();
         await link.ReadRequestAsync(deadline.Token); await link.SendAsync("REA", deadline.Token);
-        Assert.False(pending.IsCompleted);
+        pending.IsCompleted.ShouldBeFalse();
         await link.SendAsync("DY\n", deadline.Token);
-        Assert.Equal("READY", await pending);
+        (await pending).ShouldBe("READY");
     }
 
     private sealed class NoProgressCodec : IProtocolCodec<string>

@@ -1,11 +1,14 @@
 namespace Kable.Tests.Cases.Simple.Reconnecting;
 
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Kable.Observability;
 using Kable.Simple;
 using Kable.Simple.Reconnecting;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class ReconnectingClientTests
 {
     [Fact]
@@ -23,10 +26,10 @@ public class ReconnectingClientTests
         first.Drop();
         await restored.Task.WaitAsync(TimeSpan.FromSeconds(3));
         second.Emit("$NEW");
-        Assert.Equal("$NEW", await line.Task.WaitAsync(TimeSpan.FromSeconds(3)));
-        Assert.True(first.Disposed);
-        Assert.Equal(2, opens);
-        Assert.Equal("OK", await client.QueryAsync("READ"));
+        (await line.Task.WaitAsync(TimeSpan.FromSeconds(3))).ShouldBe("$NEW");
+        first.Disposed.ShouldBeTrue();
+        opens.ShouldBe(2);
+        (await client.QueryAsync("READ")).ShouldBe("OK");
     }
 
     [Fact]
@@ -39,10 +42,10 @@ public class ReconnectingClientTests
             new ValueTask<IKableSimpleClient>(Interlocked.Increment(ref opens) == 1 ? first : second), Options());
         var restored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.Reconnected += () => restored.TrySetResult();
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.QueryAsync("MOVE").AsTask());
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => client.QueryAsync("MOVE").AsTask());
         await restored.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.Equal(1, first.Queries);
-        Assert.Equal(0, second.Queries);
+        first.Queries.ShouldBe(1);
+        second.Queries.ShouldBe(0);
     }
 
     [Fact]
@@ -57,10 +60,10 @@ public class ReconnectingClientTests
         }, Options());
         first.Drop();
         await client.RecoveryTask.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.Equal(3, opens);
-        Assert.IsType<IOException>(client.LastError);
-        Assert.False(client.IsConnected);
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => client.QueryAsync("READ").AsTask());
+        opens.ShouldBe(3);
+        client.LastError.ShouldBeOfType<IOException>();
+        client.IsConnected.ShouldBeFalse();
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => client.QueryAsync("READ").AsTask());
     }
 
     [Fact]
@@ -73,22 +76,24 @@ public class ReconnectingClientTests
         {
             if (Interlocked.Increment(ref opens) == 1) return first;
             connecting.TrySetResult();
-            await Task.Delay(Timeout.Infinite, ct);
+            var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var reg = ct.Register(() => never.TrySetCanceled(ct));
+            await never.Task;
             return new FakeClient();
         }, Options());
         first.Drop();
         await connecting.Task.WaitAsync(TimeSpan.FromSeconds(3));
         await client.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.True(first.Disposed);
-        Assert.Equal(2, opens);
-        Assert.True(client.RecoveryTask.IsCompleted);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.QueryAsync("READ").AsTask());
+        first.Disposed.ShouldBeTrue();
+        opens.ShouldBe(2);
+        client.RecoveryTask.IsCompleted.ShouldBeTrue();
+        await Should.ThrowAsync<ObjectDisposedException>(() => client.QueryAsync("READ").AsTask());
     }
 
     [Fact]
     public async Task InitialConnectionFailure_IsReturnedToCaller()
     {
-        await Assert.ThrowsAsync<IOException>(() => ReconnectingKableClient.OpenAsync(
+        await Should.ThrowAsync<IOException>(() => ReconnectingKableClient.OpenAsync(
             _ => throw new IOException("initial"), Options()).AsTask());
     }
 

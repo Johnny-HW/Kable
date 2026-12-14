@@ -26,7 +26,7 @@ public sealed class TestMemoryConnectionListener : IConnectionListener
     {
         try
         {
-            return await _channel.Reader.ReadAsync(ct).ConfigureAwait(false);
+            return await _channel.Reader.ReadAsync(ct);
         }
         catch (ChannelClosedException)
         {

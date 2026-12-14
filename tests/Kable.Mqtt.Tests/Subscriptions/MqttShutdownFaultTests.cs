@@ -1,15 +1,18 @@
 namespace Kable.Mqtt.Tests.Subscriptions;
 
 using System.Reflection;
+using Common.Testing.Traits;
 using Kable.Mqtt.Subscriptions;
 using MQTTnet.Client;
 using MQTTnet.Packets;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class MqttShutdownFaultTests
 {
     [Fact]
-    public async Task Faulted_recovery_still_completes_message_channel_and_shares_disposal_failure()
+    public async Task DisposeAsync_FaultedRecovery_CompletesMessageChannelAndSharesFailure()
     {
         var subscriber = new MqttSubscriber(new MqttClientOptionsBuilder().WithTcpServer("localhost").Build(), Array.Empty<MqttTopicFilter>());
         var fault = new IOException("injected recovery fault");
@@ -18,10 +21,10 @@ public sealed class MqttShutdownFaultTests
             .SetValue(subscriber, Task.FromException(fault));
         var first = subscriber.DisposeAsync().AsTask();
         var second = subscriber.DisposeAsync().AsTask();
-        Assert.Same(first, second);
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => first);
-        Assert.Contains("injected recovery fault", error.ToString());
-        Assert.True(subscriber.Messages.Completion.IsCompleted);
+        second.ShouldBeSameAs(first);
+        var error = await Should.ThrowAsync<Exception>(() => first);
+        error.ToString().ShouldContain("injected recovery fault");
+        subscriber.Messages.Completion.IsCompleted.ShouldBeTrue();
         await subscriber.Messages.Completion;
     }
 }

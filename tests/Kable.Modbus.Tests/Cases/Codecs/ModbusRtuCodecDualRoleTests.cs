@@ -2,15 +2,17 @@ namespace Kable.Tests.Cases.Codecs;
 
 using System;
 using System.Buffers;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Core.Checksums;
+using Shouldly;
 using Xunit;
 
 /// <summary>
 /// Dual-role framing: a slave must decode 8-byte FC01-04 requests while a master
 /// still decodes ByteCount-prefixed responses. CRC decides the candidate length.
 /// </summary>
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ModbusRtuCodecDualRoleTests
 {
     [Theory]
@@ -26,14 +28,14 @@ public sealed class ModbusRtuCodecDualRoleTests
         var seq = new ReadOnlySequence<byte>(frame);
         bool success = codec.TryDecode(ref seq, out var message);
 
-        success.Should().BeTrue();
-        message.Length.Should().Be(8);
-        message.Span[1].Should().Be(functionCode);
-        message.Span[2].Should().Be(0x00);
-        message.Span[3].Should().Be(0x10);
-        message.Span[4].Should().Be(0x00);
-        message.Span[5].Should().Be(0x02);
-        seq.Length.Should().Be(0);
+        success.ShouldBeTrue();
+        message.Length.ShouldBe(8);
+        message.Span[1].ShouldBe(functionCode);
+        message.Span[2].ShouldBe((byte)0x00);
+        message.Span[3].ShouldBe((byte)0x10);
+        message.Span[4].ShouldBe((byte)0x00);
+        message.Span[5].ShouldBe((byte)0x02);
+        seq.Length.ShouldBe(0);
     }
 
     [Theory]
@@ -55,15 +57,15 @@ public sealed class ModbusRtuCodecDualRoleTests
         var seq = new ReadOnlySequence<byte>(frame);
         bool success = codec.TryDecode(ref seq, out var message);
 
-        success.Should().BeTrue();
-        message.Length.Should().Be(expectedLength);
-        message.Span[1].Should().Be(payload[1]);
+        success.ShouldBeTrue();
+        message.Length.ShouldBe(expectedLength);
+        message.Span[1].ShouldBe(payload[1]);
         if (expectedByteCountAtIndex is { } byteCount)
         {
             int byteCountIndex = payload[1] == 0x10 ? 6 : 2;
-            message.Span[byteCountIndex].Should().Be(byteCount);
+            message.Span[byteCountIndex].ShouldBe(byteCount);
         }
-        seq.Length.Should().Be(0);
+        seq.Length.ShouldBe(0);
     }
 
     [Theory]
@@ -77,9 +79,9 @@ public sealed class ModbusRtuCodecDualRoleTests
         var seq = new ReadOnlySequence<byte>(frame.AsMemory(0, sliceLength));
         bool success = codec.TryDecode(ref seq, out var message);
 
-        success.Should().BeFalse();
-        message.IsEmpty.Should().BeTrue();
-        seq.Length.Should().Be(sliceLength);
+        success.ShouldBeFalse();
+        message.IsEmpty.ShouldBeTrue();
+        seq.Length.ShouldBe(sliceLength);
     }
 
     [Theory]
@@ -91,13 +93,13 @@ public sealed class ModbusRtuCodecDualRoleTests
         byte[] frame = CreateFrame(0x01, functionCode, 0x00, 0x01, 0xFF, 0x00);
 
         var seq = new ReadOnlySequence<byte>(frame);
-        codec.TryDecode(ref seq, out var message).Should().BeTrue();
-        message.Length.Should().Be(8);
-        seq.Length.Should().Be(0);
+        codec.TryDecode(ref seq, out var message).ShouldBeTrue();
+        message.Length.ShouldBe(8);
+        seq.Length.ShouldBe(0);
     }
 
     [Fact]
-    public void EncodeThenTryDecode_ReadRequestRoundTrips()
+    public void EncodeThenTryDecode_ReadRequest_RoundTrips()
     {
         var codec = new ModbusRtuCodec();
         byte[] pdu = [0x01, 0x03, 0x00, 0x00, 0x00, 0x0A];
@@ -105,10 +107,10 @@ public sealed class ModbusRtuCodecDualRoleTests
         codec.Encode(pdu, writer);
 
         var seq = new ReadOnlySequence<byte>(writer.WrittenMemory);
-        codec.TryDecode(ref seq, out var message).Should().BeTrue();
-        message.Length.Should().Be(8);
-        message.Span.Slice(0, 6).ToArray().Should().Equal(pdu);
-        seq.Length.Should().Be(0);
+        codec.TryDecode(ref seq, out var message).ShouldBeTrue();
+        message.Length.ShouldBe(8);
+        message.Span.Slice(0, 6).ToArray().ShouldBe(pdu);
+        seq.Length.ShouldBe(0);
     }
 
     private static byte[] CreateFrame(params byte[] payload)

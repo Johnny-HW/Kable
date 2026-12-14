@@ -4,9 +4,12 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.S7.Protocol;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class S7MultiVarTests
 {
     [Fact]
@@ -26,18 +29,18 @@ public sealed class S7MultiVarTests
         ushort paramLen = BinaryPrimitives.ReadUInt16BigEndian(pdu.Slice(6, 2));
         ushort dataLen = BinaryPrimitives.ReadUInt16BigEndian(pdu.Slice(8, 2));
 
-        Assert.Equal(2 + (4 * S7ProtocolConstants.S7VarSpecItemSize), paramLen);
+        paramLen.ShouldBe((ushort)(2 + (4 * S7ProtocolConstants.S7VarSpecItemSize)));
         // Item 0: 4+1 (+1 fill) = 6; Item 1: 4+3 (+1 fill) = 8; Item 2: 4+2 = 6; Item 3 (last): 4+3 (no fill) = 7 => 27
-        Assert.Equal(27, dataLen);
+        dataLen.ShouldBe((ushort)27);
 
         ReadOnlySpan<byte> data = pdu.Slice(S7ProtocolConstants.S7JobHeaderSize + paramLen, dataLen);
-        Assert.Equal((byte)0x11, data[4]);
-        Assert.Equal((byte)0x00, data[5]); // Fill after item 0
-        Assert.Equal((byte)0x44, data[12]);
-        Assert.Equal((byte)0x00, data[13]); // Fill after item 1
-        Assert.Equal((byte)0x66, data[19]);
-        Assert.Equal((byte)0x00, data[20]); // Item 3 header start (no fill after item 2)
-        Assert.Equal((byte)0x99, data[26]); // Last byte with no trailing fill
+        data[4].ShouldBe((byte)0x11);
+        data[5].ShouldBe((byte)0x00); // Fill after item 0
+        data[12].ShouldBe((byte)0x44);
+        data[13].ShouldBe((byte)0x00); // Fill after item 1
+        data[19].ShouldBe((byte)0x66);
+        data[20].ShouldBe((byte)0x00); // Item 3 header start (no fill after item 2)
+        data[26].ShouldBe((byte)0x99); // Last byte with no trailing fill
     }
 
     [Fact]
@@ -62,10 +65,10 @@ public sealed class S7MultiVarTests
         data.CopyTo(pdu.AsSpan(14));
 
         byte[][] parsed = S7MultiVarBuilder.ParseReadVarBatchResponse(S7Frame.CreateCotpData(pdu), 7, 3);
-        Assert.Equal(3, parsed.Length);
-        Assert.Equal(new byte[] { 0xAA }, parsed[0]);
-        Assert.Equal(new byte[] { 0xB1, 0xB2, 0xB3 }, parsed[1]);
-        Assert.Equal(new byte[] { 0xC1, 0xC2, 0xC3 }, parsed[2]);
+        parsed.Length.ShouldBe(3);
+        parsed[0].ShouldBe(new byte[] { 0xAA });
+        parsed[1].ShouldBe(new byte[] { 0xB1, 0xB2, 0xB3 });
+        parsed[2].ShouldBe(new byte[] { 0xC1, 0xC2, 0xC3 });
     }
 
     [Fact]
@@ -91,7 +94,7 @@ public sealed class S7MultiVarTests
         ];
 
         await client.WriteMultipleVarsAsync(writes);
-        Assert.True(server.WriteRequestCount >= 2);
+        server.WriteRequestCount.ShouldBeGreaterThanOrEqualTo(2);
 
         S7DataItem[] reads =
         [
@@ -104,14 +107,14 @@ public sealed class S7MultiVarTests
         ];
 
         IReadOnlyList<byte[]> results = await client.ReadMultipleVarsAsync(reads);
-        Assert.Equal(6, results.Count);
-        Assert.True(server.ReadRequestCount >= 2);
-        Assert.Equal(new byte[] { 0x11 }, results[0]);
-        Assert.Equal(new byte[] { 0x22, 0x33, 0x44 }, results[1]);
-        Assert.Equal(new byte[] { 0x01 }, results[2]);
-        Assert.Equal(new byte[] { 0x55, 0x66, 0x77, 0x88, 0x99 }, results[3]);
-        Assert.Equal(new byte[] { 0xAB, 0xCD }, results[4]);
-        Assert.Equal(new byte[] { 0xEF }, results[5]);
+        results.Count.ShouldBe(6);
+        server.ReadRequestCount.ShouldBeGreaterThanOrEqualTo(2);
+        results[0].ShouldBe(new byte[] { 0x11 });
+        results[1].ShouldBe(new byte[] { 0x22, 0x33, 0x44 });
+        results[2].ShouldBe(new byte[] { 0x01 });
+        results[3].ShouldBe(new byte[] { 0x55, 0x66, 0x77, 0x88, 0x99 });
+        results[4].ShouldBe(new byte[] { 0xAB, 0xCD });
+        results[5].ShouldBe(new byte[] { 0xEF });
     }
 
     [Fact]
@@ -144,7 +147,7 @@ public sealed class S7MultiVarTests
             S7DataItem.FromAddress("DB3.DBB200", 1)
         ]);
 
-        Assert.Equal(large, readBack[0]);
-        Assert.Equal(new byte[] { 0x7A }, readBack[1]);
+        readBack[0].ShouldBe(large);
+        readBack[1].ShouldBe(new byte[] { 0x7A });
     }
 }

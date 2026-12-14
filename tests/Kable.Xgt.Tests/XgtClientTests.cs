@@ -3,10 +3,13 @@ namespace Kable.Xgt.Tests;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Common.Testing.Traits;
 using Kable.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class XgtClientTests
 {
     [Fact]
@@ -25,28 +28,28 @@ public sealed class XgtClientTests
         var client = provider.GetRequiredService<IXgtClient>();
 
         await client.ConnectAsync();
-        Assert.True(client.IsConnected);
+        client.IsConnected.ShouldBeTrue();
 
         byte[] expectedBytes = [0x11, 0x22, 0x33, 0x44, 0x55];
         await client.WriteBytesAsync("%DB200", expectedBytes);
         byte[] actualBytes = await client.ReadBytesAsync("%DB200", expectedBytes.Length);
-        Assert.Equal(expectedBytes, actualBytes);
+        actualBytes.ShouldBe(expectedBytes);
 
         ushort[] expectedWords = [0x1234, 0xABCD, 0x00FF];
         await client.WriteWordsAsync("%MW100", expectedWords);
         ushort[] actualWords = await client.ReadWordsAsync("%MW100", expectedWords.Length);
-        Assert.Equal(expectedWords, actualWords);
+        actualWords.ShouldBe(expectedWords);
 
         // Verify %MW100 maps to %MB200 byte space
         byte[] rawFromWordAddr = await client.ReadBytesAsync("%MB200", 6);
-        Assert.Equal([0x34, 0x12, 0xCD, 0xAB, 0xFF, 0x00], rawFromWordAddr);
+        rawFromWordAddr.ShouldBe(new byte[] { 0x34, 0x12, 0xCD, 0xAB, 0xFF, 0x00 });
 
         await client.DisconnectAsync();
-        Assert.False(client.IsConnected);
+        client.IsConnected.ShouldBeFalse();
     }
 
     [Fact]
-    public async Task BitAndIndividualVariableReadWrite_RoundTripsAccurately()
+    public async Task BitAndIndividualVariableReadWrite_ValidTargets_RoundTripsAccurately()
     {
         await using var server = new MockXgtServer();
         await using var client = new XgtClient(new XgtOptions
@@ -61,25 +64,25 @@ public sealed class XgtClientTests
         await client.WriteBitAsync("%MX17", true);
         await client.WriteBitAsync("%MW2.5", true);
 
-        Assert.True(await client.ReadBitAsync("%MX0"));
-        Assert.False(await client.ReadBitAsync("%MX1"));
-        Assert.True(await client.ReadBitAsync("%MX17"));
-        Assert.True(await client.ReadBitAsync("%MX37"));
+        (await client.ReadBitAsync("%MX0")).ShouldBeTrue();
+        (await client.ReadBitAsync("%MX1")).ShouldBeFalse();
+        (await client.ReadBitAsync("%MX17")).ShouldBeTrue();
+        (await client.ReadBitAsync("%MX37")).ShouldBeTrue();
 
         await client.WriteBitAsync("%MX0", false);
-        Assert.False(await client.ReadBitAsync("%MX0"));
+        (await client.ReadBitAsync("%MX0")).ShouldBeFalse();
 
         byte[] dwordBytes = [0x78, 0x56, 0x34, 0x12];
         await client.WriteVariableAsync("%DD10", dwordBytes);
-        Assert.Equal(dwordBytes, await client.ReadVariableAsync("%DD10"));
+        (await client.ReadVariableAsync("%DD10")).ShouldBe(dwordBytes);
 
         byte[] wordBytes = [0xEF, 0xBE];
         await client.WriteVariableAsync("%DW20", wordBytes);
-        Assert.Equal(wordBytes, await client.ReadVariableAsync("%DW20"));
+        (await client.ReadVariableAsync("%DW20")).ShouldBe(wordBytes);
     }
 
     [Fact]
-    public async Task PlcErrorStatus_ThrowsXgtExceptionWithStatusAndCode()
+    public async Task ReadBytes_PlcErrorStatus_ThrowsXgtExceptionWithStatusAndCode()
     {
         await using var server = new MockXgtServer();
         server.InjectError("%MB50", errorStatus: 0xFFFF, errorCode: 0x0011);
@@ -92,9 +95,9 @@ public sealed class XgtClientTests
 
         await client.ConnectAsync();
 
-        var ex = await Assert.ThrowsAsync<XgtException>(() => client.ReadBytesAsync("%MB50", 4));
-        Assert.Equal((ushort)0xFFFF, ex.ErrorStatus);
-        Assert.Equal((ushort)0x0011, ex.ErrorCode);
+        var ex = await Should.ThrowAsync<XgtException>(() => client.ReadBytesAsync("%MB50", 4));
+        ex.ErrorStatus.ShouldBe((ushort)0xFFFF);
+        ex.ErrorCode.ShouldBe((ushort)0x0011);
     }
 
     [Fact]
@@ -126,9 +129,9 @@ public sealed class XgtClientTests
         Task<ushort[]> fastTask = TrackCompletionAsync(client.ReadWordsAsync("%MW20", 2), "fast");
 
         ushort[][] results = await Task.WhenAll(slowTask, fastTask);
-        Assert.Equal("fast", firstCompleted);
-        Assert.Equal(slowExpected, results[0]);
-        Assert.Equal(fastExpected, results[1]);
+        firstCompleted.ShouldBe("fast");
+        results[0].ShouldBe(slowExpected);
+        results[1].ShouldBe(fastExpected);
 
         async Task<ushort[]> TrackCompletionAsync(Task<ushort[]> task, string tag)
         {
@@ -139,7 +142,7 @@ public sealed class XgtClientTests
     }
 
     [Fact]
-    public async Task TimeoutAndFailFastDisconnect_ThrowExpectedExceptions()
+    public async Task ReadWords_TimeoutAndFailFastDisconnect_ThrowExpectedExceptions()
     {
         await using var server = new MockXgtServer();
         await using var client = new XgtClient(new XgtOptions
@@ -154,12 +157,12 @@ public sealed class XgtClientTests
 
         server.ResponseDelay = TimeSpan.FromSeconds(2);
         client.DefaultTimeout = TimeSpan.FromMilliseconds(100);
-        await Assert.ThrowsAsync<DeviceTimeoutException>(() => client.ReadWordsAsync("%MW10", 1));
+        await Should.ThrowAsync<DeviceTimeoutException>(() => client.ReadWordsAsync("%MW10", 1));
 
         client.DefaultTimeout = TimeSpan.FromSeconds(3);
         using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(80)))
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ReadWordsAsync("%MW10", 1, cts.Token));
+            await Should.ThrowAsync<OperationCanceledException>(() => client.ReadWordsAsync("%MW10", 1, cts.Token));
         }
 
         // Reconnect, start an in-flight delayed read, and drop the TCP connection mid-flight for Fail-Fast
@@ -172,6 +175,6 @@ public sealed class XgtClientTests
         await Task.Delay(40);
         server.CloseAllClients();
 
-        await Assert.ThrowsAsync<DeviceDisconnectedException>(() => inFlight);
+        await Should.ThrowAsync<DeviceDisconnectedException>(() => inFlight);
     }
 }

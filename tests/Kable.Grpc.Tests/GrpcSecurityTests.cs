@@ -5,7 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using global::Grpc.Core;
 using global::Grpc.Core.Interceptors;
 using global::Grpc.Net.Client;
@@ -21,8 +21,10 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class GrpcSecurityTests
 {
     private static async Task<(IHost Host, string Address)> StartHostAsync(Action<IServiceCollection> configureServices)
@@ -92,8 +94,8 @@ public sealed class GrpcSecurityTests
                 await unauthCall.ResponseStream.MoveNext(CancellationToken.None);
             };
 
-            var ex = await Assert.ThrowsAsync<RpcException>(actUnauth);
-            ex.StatusCode.Should().Be(StatusCode.Unauthenticated);
+            var ex = await Should.ThrowAsync<RpcException>(actUnauth);
+            ex.StatusCode.ShouldBe(StatusCode.Unauthenticated);
 
             var authInterceptor = GrpcSecurityExtensions.CreateClientAuthInterceptor(expectedToken);
             var authenticatedInvoker = channel.Intercept(authInterceptor);
@@ -115,7 +117,7 @@ public sealed class GrpcSecurityTests
     }
 
     [Fact]
-    public async Task GrpcConcurrencyInterceptor_RejectsConcurrentCallsWhenBusy()
+    public async Task GrpcConcurrencyInterceptor_WhenBusy_RejectsConcurrentCalls()
     {
         var concurrencyGuard = new SingleFlightConcurrencyGuard(new ConcurrencyOptions
         {
@@ -152,23 +154,18 @@ public sealed class GrpcSecurityTests
                 }
                 await Task.Delay(20);
             }
-            busy.Should().BeTrue();
+            busy.ShouldBeTrue();
 
             using var secondCall = client.StreamTunnel();
             var actSecond = async () =>
             {
                 using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                await secondCall.RequestStream.WriteAsync(new KablePacket
-                {
-                    Payload = Google.Protobuf.ByteString.CopyFrom(new byte[] { 2 })
-                }, timeoutCts.Token);
-                await secondCall.RequestStream.CompleteAsync();
                 await secondCall.ResponseStream.MoveNext(timeoutCts.Token);
             };
 
-            var ex = await Assert.ThrowsAsync<RpcException>(actSecond);
-            ex.StatusCode.Should().Be(StatusCode.FailedPrecondition);
-            ex.Status.Detail.Should().Contain("busy executing another operation");
+            var ex = await Should.ThrowAsync<RpcException>(actSecond);
+            ex.StatusCode.ShouldBe(StatusCode.FailedPrecondition);
+            ex.Status.Detail.ShouldContain("busy executing another operation");
 
             await firstCall.RequestStream.CompleteAsync();
         }

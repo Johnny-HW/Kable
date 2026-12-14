@@ -7,8 +7,11 @@ using System.Threading.Tasks;
 using Kable.Gem.Commands;
 using Kable.Gem.Models;
 using Kable.Hsms.Secs2;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemRemoteCommandRouterTests
 {
     [Fact]
@@ -31,7 +34,7 @@ public sealed class GemRemoteCommandRouterTests
             return Task.FromResult(new GemRemoteCommandResult(GemHcack.Acknowledge));
         });
 
-        Assert.True(router.HasHandler("PP-SELECT"));
+        router.HasHandler("PP-SELECT").ShouldBeTrue();
 
         // Valid command
         SecsItem okAck = await router.HandleS2F41Async(SecsItem.L(
@@ -40,29 +43,29 @@ public sealed class GemRemoteCommandRouterTests
                 SecsItem.L(SecsItem.A("PPID"), SecsItem.A("RECIPE_A")),
                 SecsItem.L(SecsItem.A("PORT"), SecsItem.U1(1)))));
 
-        Assert.Equal((byte)GemHcack.Acknowledge, okAck[0].GetBytes()[0]);
-        Assert.Equal(0, okAck[1].Count);
-        Assert.NotNull(captured);
-        Assert.Equal("PP-SELECT", captured!.Command);
-        Assert.Equal("RECIPE_A", captured.Parameters["PPID"].GetString());
-        Assert.Equal((byte)1, captured.Parameters["PORT"].GetU1());
+        okAck[0].GetBytes()[0].ShouldBe((byte)GemHcack.Acknowledge);
+        okAck[1].Count.ShouldBe(0);
+        captured.ShouldNotBeNull();
+        captured!.Command.ShouldBe("PP-SELECT");
+        captured.Parameters["PPID"].GetString().ShouldBe("RECIPE_A");
+        captured.Parameters["PORT"].GetU1().ShouldBe((byte)1);
 
         // Parameter validation failure -> HCACK 3 + CPACK list
         SecsItem errAck = await router.HandleS2F41Async(SecsItem.L(
             SecsItem.A("PP-SELECT"),
             SecsItem.L(SecsItem.L(SecsItem.A("PPID"), SecsItem.A(string.Empty)))));
 
-        Assert.Equal((byte)GemHcack.InvalidParameter, errAck[0].GetBytes()[0]);
-        Assert.Single(errAck[1].Items);
-        Assert.Equal("PPID", errAck[1][0][0].GetString());
-        Assert.Equal((byte)2, errAck[1][0][1].GetBytes()[0]);
+        errAck[0].GetBytes()[0].ShouldBe((byte)GemHcack.InvalidParameter);
+        errAck[1].Items.ShouldHaveSingleItem();
+        errAck[1][0][0].GetString().ShouldBe("PPID");
+        errAck[1][0][1].GetBytes()[0].ShouldBe((byte)2);
 
         // Unregistered command -> HCACK 1
         SecsItem unknownAck = await router.HandleS2F41Async(SecsItem.L(SecsItem.A("UNKNOWN"), SecsItem.L()));
-        Assert.Equal((byte)GemHcack.InvalidCommand, unknownAck[0].GetBytes()[0]);
+        unknownAck[0].GetBytes()[0].ShouldBe((byte)GemHcack.InvalidCommand);
 
-        Assert.True(router.UnregisterHandler("PP-SELECT"));
-        Assert.False(router.HasHandler("PP-SELECT"));
+        router.UnregisterHandler("PP-SELECT").ShouldBeTrue();
+        router.HasHandler("PP-SELECT").ShouldBeFalse();
     }
 
     [Fact]
@@ -84,10 +87,10 @@ public sealed class GemRemoteCommandRouterTests
             SecsItem.A("CREATE_JOB"),
             SecsItem.L(SecsItem.L(SecsItem.A("SLOTS"), SecsItem.L(SecsItem.U1(1), SecsItem.U1(2))))));
 
-        Assert.Equal((byte)GemHcack.AcknowledgeAsync, ack4[0].GetBytes()[0]);
-        Assert.Equal("CARRIER_01", received[0].ObjectSpecifier);
-        Assert.Null(received[0].ObjectType);
-        Assert.Equal(2, received[0].Parameters["SLOTS"].Count);
+        ack4[0].GetBytes()[0].ShouldBe((byte)GemHcack.AcknowledgeAsync);
+        received[0].ObjectSpecifier.ShouldBe("CARRIER_01");
+        received[0].ObjectType.ShouldBeNull();
+        received[0].Parameters["SLOTS"].Count.ShouldBe(2);
 
         // 5-element S2F49: <DATAID, OBJSPEC, OBJTYPE, RCMD, PARAMS>
         SecsItem ack5 = await router.HandleS2F49Async(SecsItem.L(
@@ -97,10 +100,10 @@ public sealed class GemRemoteCommandRouterTests
             SecsItem.A("CREATE_JOB"),
             SecsItem.L(SecsItem.L(SecsItem.A("START_METHOD"), SecsItem.Bool(true)))));
 
-        Assert.Equal((byte)GemHcack.AcknowledgeAsync, ack5[0].GetBytes()[0]);
-        Assert.Equal("PJ_01", received[1].ObjectSpecifier);
-        Assert.Equal("ProcessJob", received[1].ObjectType);
-        Assert.True(received[1].Parameters["START_METHOD"].GetBoolean());
+        ack5[0].GetBytes()[0].ShouldBe((byte)GemHcack.AcknowledgeAsync);
+        received[1].ObjectSpecifier.ShouldBe("PJ_01");
+        received[1].ObjectType.ShouldBe("ProcessJob");
+        received[1].Parameters["START_METHOD"].GetBoolean().ShouldBeTrue();
     }
 
     [Fact]
@@ -108,8 +111,8 @@ public sealed class GemRemoteCommandRouterTests
     {
         var router = new GemRemoteCommandRouter();
 
-        await Assert.ThrowsAsync<FormatException>(() => router.HandleS2F41Async(SecsItem.A("START")));
-        await Assert.ThrowsAsync<FormatException>(() => router.HandleS2F41Async(SecsItem.L(SecsItem.U4(1), SecsItem.L())));
-        await Assert.ThrowsAsync<FormatException>(() => router.HandleS2F49Async(SecsItem.L(SecsItem.U4(1), SecsItem.A("OBJ"))));
+        await Should.ThrowAsync<FormatException>(() => router.HandleS2F41Async(SecsItem.A("START")));
+        await Should.ThrowAsync<FormatException>(() => router.HandleS2F41Async(SecsItem.L(SecsItem.U4(1), SecsItem.L())));
+        await Should.ThrowAsync<FormatException>(() => router.HandleS2F49Async(SecsItem.L(SecsItem.U4(1), SecsItem.A("OBJ"))));
     }
 }

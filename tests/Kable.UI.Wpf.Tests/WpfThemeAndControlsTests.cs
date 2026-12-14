@@ -4,9 +4,12 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using Common.Testing.Traits;
 using Kable.UI.Wpf.Controls;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.UI)]
 public sealed class WpfThemeAndControlsTests
 {
     [Fact]
@@ -19,16 +22,16 @@ public sealed class WpfThemeAndControlsTests
                 Source = new Uri("pack://application:,,,/Kable.UI.Wpf;component/Themes/IosTheme.xaml", UriKind.Absolute)
             };
 
-            Assert.Contains(dict.MergedDictionaries, m => m.Contains("KableSurfaceCardStyle"));
+            dict.MergedDictionaries.ShouldContain(m => m.Contains("KableSurfaceCardStyle"));
             var colors = dict.MergedDictionaries.First(
                 m => m.Source?.OriginalString.EndsWith("IosTheme.Colors.xaml", StringComparison.OrdinalIgnoreCase) == true);
 
-            Assert.True(colors.Contains("KableTrafficCloseBg"));
-            Assert.True(colors.Contains("KableAccentGreenText"));
+            colors.Contains("KableTrafficCloseBg").ShouldBeTrue();
+            colors.Contains("KableAccentGreenText").ShouldBeTrue();
 
             var brushes = colors.Values.OfType<SolidColorBrush>().ToList();
-            Assert.NotEmpty(brushes);
-            Assert.All(brushes, b => Assert.True(b.IsFrozen));
+            brushes.ShouldNotBeEmpty();
+            brushes.ShouldAllBe(b => b.IsFrozen);
         });
     }
 
@@ -37,17 +40,17 @@ public sealed class WpfThemeAndControlsTests
     {
         StaTestHelper.Run(_ =>
         {
-            Assert.NotNull(new AlarmListView());
-            Assert.NotNull(new CommandConsoleView());
-            Assert.NotNull(new CommTerminalView());
-            Assert.NotNull(new TelemetryStreamView());
-            Assert.NotNull(new RawPacketLogStreamView());
-            Assert.NotNull(new PacketCatalogView());
-            Assert.NotNull(new StructCodeGenView());
-            Assert.NotNull(new TransportConfigView());
-            Assert.NotNull(new CodecRouterConfigView());
-            Assert.NotNull(new DeviceProfileEditorView());
-            Assert.NotNull(new LiveDiagnosticsBar());
+            new AlarmListView().ShouldNotBeNull();
+            new CommandConsoleView().ShouldNotBeNull();
+            new CommTerminalView().ShouldNotBeNull();
+            new TelemetryStreamView().ShouldNotBeNull();
+            new RawPacketLogStreamView().ShouldNotBeNull();
+            new PacketCatalogView().ShouldNotBeNull();
+            new StructCodeGenView().ShouldNotBeNull();
+            new TransportConfigView().ShouldNotBeNull();
+            new CodecRouterConfigView().ShouldNotBeNull();
+            new DeviceProfileEditorView().ShouldNotBeNull();
+            new LiveDiagnosticsBar().ShouldNotBeNull();
         });
     }
 }

@@ -6,10 +6,10 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using FluentAssertions;
 using Kable.Generators.Binary;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Shouldly;
 
 internal static class BinaryPacketGeneratorTestHost
 {
@@ -50,7 +50,7 @@ internal static class BinaryPacketGeneratorTestHost
         var emitResult = outputCompilation.Emit(ms);
         if (!allowEmitFailure)
         {
-            emitResult.Success.Should().BeTrue(
+            emitResult.Success.ShouldBeTrue(
                 string.Join(Environment.NewLine, emitResult.Diagnostics.Select(d => d.ToString())));
         }
 
@@ -87,7 +87,7 @@ internal static class BinaryPacketGeneratorTestHost
 
         using var ms = new MemoryStream();
         var emitResult = outputCompilation.Emit(ms);
-        emitResult.Success.Should().BeTrue(
+        emitResult.Success.ShouldBeTrue(
             string.Join(Environment.NewLine, emitResult.Diagnostics.Select(d => d.ToString())));
         return (ms.ToArray(), genDiagnostics.AddRange(emitResult.Diagnostics));
     }

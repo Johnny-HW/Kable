@@ -3,14 +3,16 @@ namespace Kable.Tests.Cases;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
+using Shouldly;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class WatchdogTimeoutAndDisconnectTests
 {
     [Theory]
@@ -25,15 +27,15 @@ public class WatchdogTimeoutAndDisconnectTests
 
         Func<Task> actTimeout = async () => await session.RequestAsync<string>("SILENT_CMD", TimeSpan.FromMilliseconds(timeoutMs));
 
-        var ex = await actTimeout.Should().ThrowAsync<DeviceTimeoutException>();
-        ex.Which.Command.Should().Be("SILENT_CMD");
+        var ex = await Should.ThrowAsync<DeviceTimeoutException>(actTimeout);
+        ex.Command.ShouldBe("SILENT_CMD");
 
         // Fail-safe industrial design: FIFO timeout aborts the session
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         // Next request on disconnected session must fail-fast with DeviceDisconnectedException
         Func<Task> actNext = async () => await session.RequestAsync<string>("NEXT_CMD", TimeSpan.FromSeconds(2));
-        await actNext.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(actNext);
     }
 
     [Fact]
@@ -45,16 +47,17 @@ public class WatchdogTimeoutAndDisconnectTests
         await session.StartAsync();
 
         var pendingTask = session.RequestAsync<string>("WAITING_CMD", TimeSpan.FromSeconds(5)).AsTask();
-        await Task.Delay(50);
+        var read = await factory.Context.RemoteRead.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+        factory.Context.RemoteRead.AdvanceTo(read.Buffer.End);
 
         factory.Context.Abort("Physical Cable Disconnected");
 
         Func<Task> act = async () => await pendingTask;
-        await act.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(act);
 
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         Func<Task> actNew = async () => await session.RequestAsync<string>("NEXT_NEW_CMD", TimeSpan.FromSeconds(1));
-        await actNew.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(actNew);
     }
 }

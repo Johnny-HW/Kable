@@ -4,15 +4,17 @@ using System;
 using System.Buffers;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionUrgentRoutingTests
 {
     [Fact]
@@ -34,13 +36,13 @@ public sealed class SessionUrgentRoutingTests
         string received = Encoding.UTF8.GetString(System.Buffers.BuffersExtensions.ToArray(readResult.Buffer));
         factory.Context.RemoteRead.AdvanceTo(readResult.Buffer.End);
 
-        received.Should().Contain("SLOW_MEASUREMENT");
-        received.Should().Contain("EMERGENCY_SHUTDOWN");
+        received.ShouldContain("SLOW_MEASUREMENT");
+        received.ShouldContain("EMERGENCY_SHUTDOWN");
 
         // Complete the slow request
         await factory.Context.WriteAsciiLineAsync("SLOW_DONE", 0x0A);
         var slowRes = await slowTask;
-        slowRes.Should().Be("SLOW_DONE");
+        slowRes.ShouldBe("SLOW_DONE");
     }
 
     [Fact]
@@ -62,7 +64,7 @@ public sealed class SessionUrgentRoutingTests
         string receivedWire = Encoding.UTF8.GetString(System.Buffers.BuffersExtensions.ToArray(serverRead.Buffer));
         factory.Context.RemoteRead.AdvanceTo(serverRead.Buffer.End);
 
-        receivedWire.Should().Contain("URGENT_HALT");
+        receivedWire.ShouldContain("URGENT_HALT");
 
         // Clean up FIFO request
         await factory.Context.WriteAsciiLineAsync("SLOW_ACK", 0x0A);

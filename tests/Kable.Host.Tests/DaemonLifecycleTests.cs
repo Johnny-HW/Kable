@@ -5,11 +5,13 @@ using System.IO.Pipelines;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Host;
 using Kable.Transport.Ipc;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class DaemonLifecycleTests
 {
     [Fact]
@@ -28,7 +30,7 @@ public sealed class DaemonLifecycleTests
         cts.Cancel();
         await daemonTask;
 
-        daemon.ActiveSessionCount.Should().Be(0);
+        daemon.ActiveSessionCount.ShouldBe(0);
     }
 
     [Fact]
@@ -53,7 +55,7 @@ public sealed class DaemonLifecycleTests
         var read1 = await client1Ctx.Input.ReadAsync(cts.Token);
         string echo1 = Encoding.ASCII.GetString(System.Buffers.BuffersExtensions.ToArray(read1.Buffer));
         client1Ctx.Input.AdvanceTo(read1.Buffer.End);
-        echo1.Should().Be("PING_FROM_CLIENT_1\n");
+        echo1.ShouldBe("PING_FROM_CLIENT_1\n");
 
         // Client 2 connects concurrently
         var client2Factory = new IpcNamedPipeClientFactory(pipeName);
@@ -66,7 +68,7 @@ public sealed class DaemonLifecycleTests
         var read2 = await client2Ctx.Input.ReadAsync(cts.Token);
         string echo2 = Encoding.ASCII.GetString(System.Buffers.BuffersExtensions.ToArray(read2.Buffer));
         client2Ctx.Input.AdvanceTo(read2.Buffer.End);
-        echo2.Should().Be("PING_FROM_CLIENT_2\n");
+        echo2.ShouldBe("PING_FROM_CLIENT_2\n");
 
         // Cleanup
         await client1Ctx.DisposeAsync();

@@ -8,8 +8,11 @@ using Kable.Core;
 using Kable.Extensions;
 using Kable.Simple;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public class KableSimpleEventContractTests
 {
     [Fact]
@@ -28,10 +31,10 @@ public class KableSimpleEventContractTests
         var request = await remote.Input.ReadAsync(timeout.Token);
         remote.Input.AdvanceTo(request.Buffer.End);
         await remote.Output.WriteAsync(Encoding.ASCII.GetBytes("$EVENT\nOK\n"), timeout.Token);
-        Assert.Equal("OK", await query.WaitAsync(timeout.Token));
-        Assert.Equal("$EVENT", await received.Task.WaitAsync(timeout.Token));
+        (await query.WaitAsync(timeout.Token)).ShouldBe("OK");
+        (await received.Task.WaitAsync(timeout.Token)).ShouldBe("$EVENT");
         await client.DisposeAsync();
-        Assert.Equal(new[] { "$EVENT" }, lines);
+        lines.ShouldBe(new[] { "$EVENT" });
     }
 
     private sealed class Factory(IConnectionContext context) : IConnectionFactory

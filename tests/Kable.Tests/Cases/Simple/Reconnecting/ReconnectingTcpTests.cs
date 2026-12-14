@@ -6,9 +6,12 @@ using System.Text;
 using Kable.Exceptions;
 using Kable.Simple;
 using Kable.Simple.Reconnecting;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class ReconnectingTcpTests
 {
     [Fact]
@@ -39,13 +42,13 @@ public class ReconnectingTcpTests
                 ct => KableSimple.OpenTcpAsync("127.0.0.1", port, ct: ct),
                 new ReconnectOptions { RetryDelay = TimeSpan.FromMilliseconds(20) }, deadline.Token);
             client.Reconnected += () => restored.TrySetResult();
-            await Assert.ThrowsAsync<DeviceDisconnectedException>(() =>
+            await Should.ThrowAsync<DeviceDisconnectedException>(() =>
                 client.QueryAsync("MOVE", ct: deadline.Token).AsTask());
             await restored.Task.WaitAsync(deadline.Token);
-            Assert.Equal("OK", await client.QueryAsync("STATUS", ct: deadline.Token));
+            (await client.QueryAsync("STATUS", ct: deadline.Token)).ShouldBe("OK");
             releaseServer.TrySetResult();
             await server;
-            Assert.Equal(new[] { "MOVE", "STATUS" }, commands);
+            commands.ShouldBe(new[] { "MOVE", "STATUS" });
         }
         finally
         {

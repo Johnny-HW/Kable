@@ -4,15 +4,17 @@ using System;
 using System.Buffers;
 using System.Text;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.Traits;
 using Kable.Codecs;
 using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Kable.Tests.Fixtures.Codecs;
+using Shouldly;
 using Xunit;
 
 [Collection("HardwareTransportTests")]
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class SessionCorrelationRoutingTests
 {
     [Fact]
@@ -28,12 +30,12 @@ public sealed class SessionCorrelationRoutingTests
 
         await factory.Context.WriteAsciiLineAsync("CID_2:FAST_RESPONSE", 0x0A);
         var fastRes = await taskFast;
-        fastRes.Should().Be("CID_2:FAST_RESPONSE");
-        taskSlow.IsCompleted.Should().BeFalse();
+        fastRes.ShouldBe("CID_2:FAST_RESPONSE");
+        taskSlow.IsCompleted.ShouldBeFalse();
 
         await factory.Context.WriteAsciiLineAsync("CID_1:SLOW_RESPONSE", 0x0A);
         var slowRes = await taskSlow;
-        slowRes.Should().Be("CID_1:SLOW_RESPONSE");
+        slowRes.ShouldBe("CID_1:SLOW_RESPONSE");
     }
 
     [Fact]
@@ -47,17 +49,17 @@ public sealed class SessionCorrelationRoutingTests
         Func<Task> actTimeout = async () =>
             await session.RequestAsync<string>("REQ_TIMEOUT", TimeSpan.FromMilliseconds(50));
 
-        await actTimeout.Should().ThrowAsync<DeviceTimeoutException>();
+        await Should.ThrowAsync<DeviceTimeoutException>(actTimeout);
 
         // Fail-safe industrial design: Session must abort on unkeyed FIFO timeout to prevent late response pollution
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         await factory.Context.WriteAsciiLineAsync("LATE_PHANTOM_RESPONSE", 0x0A);
-        await Task.Delay(50);
+        await Task.Yield();
 
         // Next request on this disconnected session must fail-fast without data corruption
         Func<Task> actClean = async () => await session.RequestAsync<string>("REQ_CLEAN", TimeSpan.FromSeconds(2));
-        await actClean.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(actClean);
     }
 
     [Fact]
@@ -73,13 +75,13 @@ public sealed class SessionCorrelationRoutingTests
         await factory.Context.WriteAsciiLineAsync("NOT_AN_INT", 0x0A);
 
         Func<Task> act = async () => await castTask;
-        await act.Should().ThrowAsync<InvalidCastException>();
+        await Should.ThrowAsync<InvalidCastException>(act);
 
         // Verify lock is released and subsequent request succeeds
         var nextTask = session.RequestAsync<string>("CMD_NEXT", TimeSpan.FromSeconds(3));
         await factory.Context.WriteAsciiLineAsync("OK_NEXT", 0x0A);
         var res = await nextTask;
-        res.Should().Be("OK_NEXT");
+        res.ShouldBe("OK_NEXT");
     }
 
     [Fact]
@@ -125,7 +127,7 @@ public sealed class SessionCorrelationRoutingTests
 
         for (int i = 0; i < requestCount; i++)
         {
-            results[i].Should().Be($"RESP_FIFO_CMD_{i}");
+            results[i].ShouldBe($"RESP_FIFO_CMD_{i}");
         }
     }
 
@@ -140,16 +142,16 @@ public sealed class SessionCorrelationRoutingTests
         // 1. Request 1 times out quickly (50ms)
         Func<Task> actTimeout = async () =>
             await session.RequestAsync<string>("LATE_REQ_1", TimeSpan.FromMilliseconds(50));
-        await actTimeout.Should().ThrowAsync<DeviceTimeoutException>();
+        await Should.ThrowAsync<DeviceTimeoutException>(actTimeout);
 
         // 2. Late response for Request 1 arrives after session was fail-safe aborted
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
         await factory.Context.WriteAsciiLineAsync("LATE_RESP_1", 0x0A);
-        await Task.Delay(50);
+        await Task.Yield();
 
         // 3. Request 2 on the aborted session must fail-fast without crosstalk
         Func<Task> actReq2 = async () => await session.RequestAsync<string>("NORMAL_REQ_2", TimeSpan.FromSeconds(3));
-        await actReq2.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(actReq2);
     }
 
     [Fact]
@@ -164,12 +166,12 @@ public sealed class SessionCorrelationRoutingTests
 
         Func<Task> actCanceled = async () =>
             await session.RequestAsync<string>("CANCELED_CMD", TimeSpan.FromSeconds(5), callerCts.Token);
-        await actCanceled.Should().ThrowAsync<OperationCanceledException>();
+        await Should.ThrowAsync<OperationCanceledException>(actCanceled);
 
         // Fail-safe industrial design: cancellation after transmit aborts session to prevent crosstalk
-        session.IsConnected.Should().BeFalse();
+        session.IsConnected.ShouldBeFalse();
 
         Func<Task> actNext = async () => await session.RequestAsync<string>("NEXT_HEALTHY_CMD", TimeSpan.FromSeconds(3));
-        await actNext.Should().ThrowAsync<DeviceDisconnectedException>();
+        await Should.ThrowAsync<DeviceDisconnectedException>(actNext);
     }
 }

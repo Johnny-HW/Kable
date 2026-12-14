@@ -1,47 +1,51 @@
 namespace Kable.SharedMemory.Tests;
 
+using Common.Testing.Async;
+using Common.Testing.Traits;
 using Kable.SharedMemory.Waveform;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class WaveformLifetimeTests
 {
     [Fact]
-    public void ZeroCapacityIsRejected()
+    public void Create_ZeroCapacity_IsRejected()
     {
-        Assert.Throws<ArgumentException>(() => SharedMemoryWaveformBuffer.Create(Guid.NewGuid().ToString("N"), 0));
+        Should.Throw<ArgumentException>(() => SharedMemoryWaveformBuffer.Create(Guid.NewGuid().ToString("N"), 0));
     }
 
     [Fact]
-    public void DuplicateCreateCannotResetExistingData()
+    public void Create_DuplicateName_CannotResetExistingData()
     {
         string name = Guid.NewGuid().ToString("N");
         using var buffer = SharedMemoryWaveformBuffer.Create(name, 8);
         buffer.TryWrite(new WaveformSample(1, 42));
-        var error = Assert.Throws<IOException>(() => SharedMemoryWaveformBuffer.Create(name, 8));
-        Assert.Contains(name, error.Message);
-        Assert.Contains("initialization stopped", error.Message);
-        Assert.Contains("Open", error.Message);
-        Assert.Equal("DUPLICATE_WAVEFORM_BUFFER", error.Data["ErrorCode"]);
-        Assert.IsType<IOException>(error.InnerException);
+        var error = Should.Throw<IOException>(() => SharedMemoryWaveformBuffer.Create(name, 8));
+        error.Message.ShouldContain(name);
+        error.Message.ShouldContain("initialization stopped");
+        error.Message.ShouldContain("Open");
+        error.Data["ErrorCode"].ShouldBe("DUPLICATE_WAVEFORM_BUFFER");
+        error.InnerException.ShouldBeOfType<IOException>();
         using var reader = SharedMemoryWaveformBuffer.Open(name);
-        Assert.True(reader.TryRead(out var sample));
-        Assert.Equal(42, sample.Value);
+        reader.TryRead(out var sample).ShouldBeTrue();
+        sample.Value.ShouldBe(42);
     }
 
     [Fact]
-    public void OperationsAfterDisposeThrowBeforePointerAccess()
+    public void Operations_AfterDispose_ThrowBeforePointerAccess()
     {
         var buffer = SharedMemoryWaveformBuffer.Create(Guid.NewGuid().ToString("N"), 8);
         buffer.Dispose();
         buffer.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => buffer.TryRead(out _));
-        Assert.Throws<ObjectDisposedException>(() => buffer.TryWrite(new WaveformSample(1, 1)));
-        Assert.Throws<ObjectDisposedException>(() => buffer.Close());
-        Assert.Throws<ObjectDisposedException>(() => buffer.IsClosed);
+        Should.Throw<ObjectDisposedException>(() => buffer.TryRead(out _));
+        Should.Throw<ObjectDisposedException>(() => buffer.TryWrite(new WaveformSample(1, 1)));
+        Should.Throw<ObjectDisposedException>(() => buffer.Close());
+        Should.Throw<ObjectDisposedException>(() => buffer.IsClosed);
     }
 
     [Fact]
-    public async Task DisposeWakesWaiter()
+    public async Task Dispose_PendingWaiter_WakesWaiter()
     {
         var buffer = SharedMemoryWaveformBuffer.Create(Guid.NewGuid().ToString("N"), 8);
         var wait = Task.Run(() =>
@@ -54,10 +58,10 @@ public sealed class WaveformLifetimeTests
     }
 
     [Fact]
-    public async Task ConcurrentDisposeCannotReleaseMemoryDuringAnOperation()
+    public async Task Dispose_ConcurrentOperation_CannotReleaseMemoryDuringOperation()
     {
         var buffer = SharedMemoryWaveformBuffer.Create(Guid.NewGuid().ToString("N"), 8);
-        using var started = new ManualResetEventSlim();
+        var started = new AsyncTestSignal();
         var writer = Task.Run(() =>
         {
             started.Set();
@@ -71,7 +75,7 @@ public sealed class WaveformLifetimeTests
             }
             catch (ObjectDisposedException) { }
         });
-        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+        await started.WaitAsync(TimeSpan.FromSeconds(5));
         buffer.Dispose();
         await writer.WaitAsync(TimeSpan.FromSeconds(5));
     }
@@ -81,11 +85,11 @@ public sealed class WaveformLifetimeTests
     {
         string name = Guid.NewGuid().ToString("N");
         using var buffer = SharedMemoryWaveformBuffer.Create(name, 8);
-        Assert.True(buffer.TryWrite(new WaveformSample(1, 3.14)));
-        Assert.True(buffer.TryRead(out _));
+        buffer.TryWrite(new WaveformSample(1, 3.14)).ShouldBeTrue();
+        buffer.TryRead(out _).ShouldBeTrue();
 
         // _dataEvent still had a pending AutoReset signal from TryWrite; WaitForData must re-check Head > Tail.
-        Assert.False(buffer.WaitForData(40));
+        buffer.WaitForData(40).ShouldBeFalse();
     }
 
     [Fact]
@@ -94,14 +98,14 @@ public sealed class WaveformLifetimeTests
         for (int i = 0; i < 20; i++)
         {
             var buffer = SharedMemoryWaveformBuffer.Create(Guid.NewGuid().ToString("N"), 8);
-            using var entered = new ManualResetEventSlim();
+            var entered = new AsyncTestSignal();
             var waiter = Task.Run(() =>
             {
                 entered.Set();
                 try { buffer.WaitForData(Timeout.Infinite); }
                 catch (ObjectDisposedException) { }
             });
-            Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+            await entered.WaitAsync(TimeSpan.FromSeconds(5));
             buffer.Dispose();
             await waiter.WaitAsync(TimeSpan.FromSeconds(5));
         }
@@ -124,11 +128,11 @@ public sealed class WaveformLifetimeTests
             accessor.Write(128, corruptTail);
         }
 
-        Assert.False(buffer.TryWrite(new WaveformSample(1, 1.0)));
-        Assert.True(buffer.IsClosed);
-        Assert.Equal(0, buffer.WriteBatch(new WaveformSample[] { new(1, 2.0) }));
-        Assert.False(buffer.TryRead(out _));
-        Assert.Equal(0, buffer.ReadBatch(new WaveformSample[4]));
+        buffer.TryWrite(new WaveformSample(1, 1.0)).ShouldBeFalse();
+        buffer.IsClosed.ShouldBeTrue();
+        buffer.WriteBatch(new WaveformSample[] { new(1, 2.0) }).ShouldBe(0);
+        buffer.TryRead(out _).ShouldBeFalse();
+        buffer.ReadBatch(new WaveformSample[4]).ShouldBe(0);
     }
 
     [Fact]
@@ -137,7 +141,7 @@ public sealed class WaveformLifetimeTests
         string name = "wave_ev_" + Guid.NewGuid().ToString("N")[..8];
         using var existing = new EventWaitHandle(false, EventResetMode.AutoReset, name + "_wave_evt");
 
-        var error = Assert.Throws<IOException>(() => SharedMemoryWaveformBuffer.Create(name, 8));
-        Assert.Equal("DUPLICATE_WAVEFORM_EVENT", error.Data["ErrorCode"]);
+        var error = Should.Throw<IOException>(() => SharedMemoryWaveformBuffer.Create(name, 8));
+        error.Data["ErrorCode"].ShouldBe("DUPLICATE_WAVEFORM_EVENT");
     }
 }

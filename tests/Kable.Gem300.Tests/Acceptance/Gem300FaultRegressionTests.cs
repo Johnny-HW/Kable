@@ -4,7 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using FluentAssertions;
+using Common.Testing.IO;
+using Common.Testing.Traits;
+using Shouldly;
 using Kable.Engine;
 using Kable.Gem;
 using Kable.Gem.Modeling;
@@ -19,6 +21,7 @@ using Kable.Hsms.Secs2;
 using Kable.Testing.Faults;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public sealed class Gem300FaultRegressionTests
 {
     [Theory]
@@ -76,14 +79,14 @@ public sealed class Gem300FaultRegressionTests
             await Task.Delay(30);
             Task<uint> t2 = host.E40.GetRemainingSpaceAsync();
             await Task.WhenAll(t1, t2);
-            (await t1).Status.Succeeded.Should().BeTrue();
-            (await t2).Should().BeGreaterThan(0);
-            ((CoalesceFaultPlan)plans[0]).CoalescedFlushes.Should().BeGreaterThanOrEqualTo(1);
+            (await t1).Status.Succeeded.ShouldBeTrue();
+            (await t2).ShouldBeGreaterThan(0u);
+            ((CoalesceFaultPlan)plans[0]).CoalescedFlushes.ShouldBeGreaterThanOrEqualTo(1);
         }
         else
         {
             var types = await host.E39.GetObjectTypesAsync();
-            types.Status.Succeeded.Should().BeTrue();
+            types.Status.Succeeded.ShouldBeTrue();
             var pj = await host.E40.CreateProcessJobAsync(new E40ProcessJobCreateRequest(
                 1,
                 "PJ-DRIBBLE",
@@ -92,20 +95,19 @@ public sealed class Gem300FaultRegressionTests
                 new E40RecipeSpec(E40RecipeMethod.RecipeOnly, "RCP-D1", new Dictionary<string, SecsItem>(StringComparer.Ordinal)),
                 ProcessStart: false,
                 PauseEvents: []));
-            pj.Succeeded.Should().BeTrue();
+            pj.Succeeded.ShouldBeTrue();
             DribbleFaultPlan dribble = (DribbleFaultPlan)plans[0];
-            dribble.InboundChunksEmitted.Should().BeGreaterThan(20);
-            dribble.OutboundChunksEmitted.Should().BeGreaterThan(20);
+            dribble.InboundChunksEmitted.ShouldBeGreaterThan(20);
+            dribble.OutboundChunksEmitted.ShouldBeGreaterThan(20);
         }
     }
 
     [Fact]
     public async Task HalfOpenReset_DuringActiveLot_SpoolsS5AndS6ToSqliteWal_AndFlushesOnReconnect()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "kable-gem300-spool", Guid.NewGuid().ToString("N"));
-        string dbPath = Path.Combine(tempDir, "gem300_spool.db");
+        using var tempScope = new TempDirectoryScope("kable-gem300-spool");
+        string dbPath = tempScope.GetPath("gem300_spool.db");
 
-        try
         {
             GemModelDocument doc = await Gem300AcceptancePair.LoadFabModelAsync();
             var resetPlan = HalfOpenBlackholeFaultPlan.TcpResetAfterBytes(256, FaultDirection.Outbound);
@@ -139,8 +141,8 @@ public sealed class Gem300FaultRegressionTests
             await using (var host1 = new Gem300HostSimulator(new HsmsClient(session1, hsmsOptions), ownsClient: true))
             {
                 await Gem300AcceptancePair.ConnectAndWaitAsync(eq.Gem, host1.Gem);
-                (await host1.Gem.ConfigureSpoolingAsync([(6, [11]), (5, [1])])).Accepted.Should().BeTrue();
-                eq.Gem.State.ControlState.Should().Be(GemControlState.OnlineRemote);
+                (await host1.Gem.ConfigureSpoolingAsync([(6, [11]), (5, [1])])).Accepted.ShouldBeTrue();
+                eq.Gem.State.ControlState.ShouldBe(GemControlState.OnlineRemote);
 
                 var pjCreate = await host1.E40.CreateProcessJobAsync(new E40ProcessJobCreateRequest(
                     1,
@@ -150,17 +152,17 @@ public sealed class Gem300FaultRegressionTests
                     new E40RecipeSpec(E40RecipeMethod.RecipeOnly, "RCP-SP", new Dictionary<string, SecsItem>(StringComparer.Ordinal)),
                     ProcessStart: true,
                     PauseEvents: []));
-                pjCreate.Succeeded.Should().BeTrue();
+                pjCreate.Succeeded.ShouldBeTrue();
 
-                await Assert.ThrowsAnyAsync<Exception>(() => host1.Gem.DownloadRecipeAsync("BIG-RCP", new byte[512]));
+                await Should.ThrowAsync<Exception>(() => host1.Gem.DownloadRecipeAsync("BIG-RCP", new byte[512]));
                 await Gem300AcceptancePair.WaitUntilAsync(() => !eq.Gem.State.IsCommunicating);
-                resetPlan.ResetInjected.Should().BeTrue();
+                resetPlan.ResetInjected.ShouldBeTrue();
             }
 
-            (await eq.E40.CompleteProcessAsync("PJ-SPOOL")).Should().BeTrue();
-            (await eq.Gem.SetAlarmAsync(9001)).Should().BeTrue();
-            (await eq.Gem.ClearAlarmAsync(9001)).Should().BeTrue();
-            eq.Gem.State.SpoolState.Should().Be(GemSpoolState.Active);
+            (await eq.E40.CompleteProcessAsync("PJ-SPOOL")).ShouldBeTrue();
+            (await eq.Gem.SetAlarmAsync(9001)).ShouldBeTrue();
+            (await eq.Gem.ClearAlarmAsync(9001)).ShouldBeTrue();
+            eq.Gem.State.SpoolState.ShouldBe(GemSpoolState.Active);
 
             listener.EnqueuePeer(faultContext2);
             var session2 = new KableSession<HsmsMessage>(
@@ -188,19 +190,12 @@ public sealed class Gem300FaultRegressionTests
             };
 
             await Gem300AcceptancePair.ConnectAndWaitAsync(eq.Gem, host2.Gem);
-            (await host2.Gem.PurgeOrTransmitSpoolAsync(0)).Should().Be(0);
+            (await host2.Gem.PurgeOrTransmitSpoolAsync(0)).ShouldBe((byte)0);
             await flushDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
             await gem.Spooling.WaitForTransmitIdleAsync().WaitAsync(TimeSpan.FromSeconds(5));
 
-            flushedOrder.Should().Equal(["S6F11:5205", "S5F1:9001:SET", "S5F1:9001:CLR"]);
-            eq.Gem.State.SpoolState.Should().Be(GemSpoolState.Inactive);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
-            {
-                try { Directory.Delete(tempDir, recursive: true); } catch (IOException) { }
-            }
+            flushedOrder.ShouldBe(["S6F11:5205", "S5F1:9001:SET", "S5F1:9001:CLR"]);
+            eq.Gem.State.SpoolState.ShouldBe(GemSpoolState.Inactive);
         }
     }
 }

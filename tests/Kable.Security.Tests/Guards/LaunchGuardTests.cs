@@ -4,34 +4,19 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using Common.Testing.IO;
+using Common.Testing.Traits;
 using Kable.Core.Security;
 using Kable.Security.Guards;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class LaunchGuardTests : IDisposable
 {
-    private readonly string _tempDirectory;
+    private readonly TempDirectoryScope _tempScope = new("Kable_LaunchGuardTests");
 
-    public LaunchGuardTests()
-    {
-        _tempDirectory = Path.Combine(Path.GetTempPath(), "Kable_LaunchGuardTests_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_tempDirectory);
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDirectory))
-        {
-            try
-            {
-                Directory.Delete(_tempDirectory, true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                System.Diagnostics.Debug.WriteLine($"[LaunchGuardTests] Best-effort cleanup failed: {ex.Message}");
-            }
-        }
-    }
+    public void Dispose() => _tempScope.Dispose();
 
     [Theory]
     [InlineData("run.bat")]
@@ -46,13 +31,13 @@ public sealed class LaunchGuardTests : IDisposable
             EnableAllowlistOnly = false
         });
 
-        var filePath = Path.Combine(_tempDirectory, fileName);
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () =>
+        var filePath = _tempScope.GetPath(fileName);
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () =>
         {
             await guard.ValidateAndNormalizeAsync(filePath);
         });
 
-        Assert.Contains("strictly prohibited", ex.Message);
+        ex.Message.ShouldContain("strictly prohibited");
     }
 
     [Theory]
@@ -65,21 +50,20 @@ public sealed class LaunchGuardTests : IDisposable
     public async Task Validate_ShellInjectionArguments_ThrowsSecurityValidationException(string maliciousArgs)
     {
         var guard = new PathAndHashLaunchGuard();
-        var safeExe = Path.Combine(_tempDirectory, "app.exe");
+        var safeExe = _tempScope.GetPath("app.exe");
 
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () =>
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () =>
         {
             await guard.ValidateAndNormalizeAsync(safeExe, maliciousArgs);
         });
 
-        Assert.Contains("shell injection", ex.Message);
+        ex.Message.ShouldContain("shell injection");
     }
 
     [Fact]
     public async Task Validate_PathTraversal_ThrowsWhenOutsideAllowedDirectory()
     {
-        var subDir = Path.Combine(_tempDirectory, "safe_bin");
-        Directory.CreateDirectory(subDir);
+        var subDir = _tempScope.CreateDirectory("safe_bin");
 
         var guard = new PathAndHashLaunchGuard(new LaunchGuardOptions
         {
@@ -90,12 +74,12 @@ public sealed class LaunchGuardTests : IDisposable
         // 상대 경로 트래버설을 통해 상위 폴더의 파일을 지정
         var traversalPath = Path.Combine(subDir, "..", "outside.exe");
 
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () =>
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () =>
         {
             await guard.ValidateAndNormalizeAsync(traversalPath);
         });
 
-        Assert.Contains("not within any allowed execution directory", ex.Message);
+        ex.Message.ShouldContain("not within any allowed execution directory");
     }
 
     [Fact]
@@ -104,17 +88,17 @@ public sealed class LaunchGuardTests : IDisposable
         var guard = new PathAndHashLaunchGuard(new LaunchGuardOptions
         {
             EnableAllowlistOnly = true,
-            AllowedDirectories = { _tempDirectory },
+            AllowedDirectories = { _tempScope.DirectoryPath },
             AllowedExecutableNames = { "Kable.Worker.exe", "ffmpeg.exe" }
         });
 
-        var unlistedExe = Path.Combine(_tempDirectory, "unknown_tool.exe");
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () =>
+        var unlistedExe = _tempScope.GetPath("unknown_tool.exe");
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () =>
         {
             await guard.ValidateAndNormalizeAsync(unlistedExe);
         });
 
-        Assert.Contains("not in the allowed executables list", ex.Message);
+        ex.Message.ShouldContain("not in the allowed executables list");
     }
 
     [Fact]
@@ -123,81 +107,78 @@ public sealed class LaunchGuardTests : IDisposable
         var guard = new PathAndHashLaunchGuard(new LaunchGuardOptions
         {
             EnableAllowlistOnly = true,
-            AllowedDirectories = { _tempDirectory },
+            AllowedDirectories = { _tempScope.DirectoryPath },
             AllowedExecutableNames = { "Kable.Worker.exe" }
         });
 
-        var targetExe = Path.Combine(_tempDirectory, "Kable.Worker.exe");
+        var targetExe = _tempScope.GetPath("Kable.Worker.exe");
         var normalized = await guard.ValidateAndNormalizeAsync(targetExe, "--port 9000");
 
-        Assert.Equal(Path.GetFullPath(targetExe), normalized);
+        normalized.ShouldBe(Path.GetFullPath(targetExe));
     }
 
     [Fact]
     public async Task Validate_Sha256Hash_PassesWhenHashMatches_FailsWhenTampered()
     {
-        var exePath = Path.Combine(_tempDirectory, "secure_tool.exe");
+        var exePath = _tempScope.GetPath("secure_tool.exe");
         var originalBytes = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
         await File.WriteAllBytesAsync(exePath, originalBytes);
 
-        using var sha256 = SHA256.Create();
-        var hashBytes = sha256.ComputeHash(originalBytes);
-        var expectedHash = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
+        var expectedHash = Convert.ToHexString(SHA256.HashData(originalBytes)).ToLowerInvariant();
 
         var guard = new PathAndHashLaunchGuard(new LaunchGuardOptions
         {
             EnableAllowlistOnly = true,
-            AllowedDirectories = { _tempDirectory },
+            AllowedDirectories = { _tempScope.DirectoryPath },
             AllowedSha256Hashes = { ["secure_tool.exe"] = expectedHash }
         });
 
         // 1. 원본 해시와 일치하므로 통과
         var validatedPath = await guard.ValidateAndNormalizeAsync(exePath);
-        Assert.Equal(Path.GetFullPath(exePath), validatedPath);
+        validatedPath.ShouldBe(Path.GetFullPath(exePath));
 
         // 2. 파일 변조(Tampering) 발생
         var tamperedBytes = new byte[] { 9, 9, 9, 9, 9, 9, 9, 9 };
         await File.WriteAllBytesAsync(exePath, tamperedBytes);
 
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () =>
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () =>
         {
             await guard.ValidateAndNormalizeAsync(exePath);
         });
 
-        Assert.Contains("Binary hash mismatch", ex.Message);
+        ex.Message.ShouldContain("Binary hash mismatch");
     }
 
     [Fact]
     public async Task Validate_DefaultAllowlistOnlyWithNoRules_FailsClosed()
     {
         var guard = new PathAndHashLaunchGuard();
-        var exePath = Path.Combine(_tempDirectory, "any_tool.exe");
+        var exePath = _tempScope.GetPath("any_tool.exe");
 
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () =>
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () =>
         {
             await guard.ValidateAndNormalizeAsync(exePath);
         });
 
-        Assert.Contains("no allowed directories", ex.Message);
+        ex.Message.ShouldContain("no allowed directories");
     }
 
     [Fact]
     public async Task Validate_AllowedSha256Hashes_RejectsUnpinnedExecutableAndPrefersFullPath()
     {
-        var pinnedPath = Path.Combine(_tempDirectory, "pinned.exe");
-        var unpinnedPath = Path.Combine(_tempDirectory, "unpinned.exe");
+        var pinnedPath = _tempScope.GetPath("pinned.exe");
+        var unpinnedPath = _tempScope.GetPath("unpinned.exe");
         var bytes = new byte[] { 10, 20, 30, 40 };
         await File.WriteAllBytesAsync(pinnedPath, bytes);
         await File.WriteAllBytesAsync(unpinnedPath, bytes);
 
-        using var sha256 = SHA256.Create();
-        var expectedHash = Convert.ToHexString(sha256.ComputeHash(bytes)).ToLowerInvariant();
+        var expectedHash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var fullPinnedPath = Path.GetFullPath(pinnedPath);
 
         var guard = new PathAndHashLaunchGuard(new LaunchGuardOptions
         {
             EnableAllowlistOnly = true,
-            AllowedDirectories = { _tempDirectory },
+            AllowedDirectories = { _tempScope.DirectoryPath },
             AllowedSha256Hashes =
             {
                 ["pinned.exe"] = new string('0', 64),
@@ -207,13 +188,13 @@ public sealed class LaunchGuardTests : IDisposable
 
         // Full path entry takes precedence over filename entry
         var validated = await guard.ValidateAndNormalizeAsync(pinnedPath);
-        Assert.Equal(fullPinnedPath, validated);
+        validated.ShouldBe(fullPinnedPath);
 
         // Unpinned binary in allowed directory must be rejected when AllowedSha256Hashes is configured
-        var ex = await Assert.ThrowsAsync<SecurityValidationException>(async () =>
+        var ex = await Should.ThrowAsync<SecurityValidationException>(async () =>
         {
             await guard.ValidateAndNormalizeAsync(unpinnedPath);
         });
-        Assert.Contains("approved SHA-256 hash", ex.Message);
+        ex.Message.ShouldContain("approved SHA-256 hash");
     }
 }

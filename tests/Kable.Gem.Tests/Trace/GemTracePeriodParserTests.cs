@@ -2,8 +2,11 @@ namespace Kable.Gem.Tests.Trace;
 
 using System;
 using Kable.Gem.Trace;
+using Common.Testing.Traits;
+using Shouldly;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class GemTracePeriodParserTests
 {
     [Theory]
@@ -23,8 +26,8 @@ public sealed class GemTracePeriodParserTests
     {
         bool parsed = GemTracePeriodParser.TryParse(dsper, out TimeSpan period);
 
-        Assert.True(parsed);
-        Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), period);
+        parsed.ShouldBeTrue();
+        period.ShouldBe(TimeSpan.FromMilliseconds(expectedMs));
     }
 
     [Theory]
@@ -45,7 +48,7 @@ public sealed class GemTracePeriodParserTests
     {
         bool parsed = GemTracePeriodParser.TryParse(dsper, out TimeSpan period);
 
-        Assert.False(parsed);
-        Assert.Equal(default, period);
+        parsed.ShouldBeFalse();
+        period.ShouldBe(default);
     }
 }

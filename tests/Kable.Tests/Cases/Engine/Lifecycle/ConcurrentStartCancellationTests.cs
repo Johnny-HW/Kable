@@ -4,8 +4,11 @@ using Kable.Codecs;
 using Kable.Core;
 using Kable.Engine;
 using Kable.Tests.Fixtures;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class ConcurrentStartCancellationTests
 {
     [Fact]
@@ -22,13 +25,12 @@ public sealed class ConcurrentStartCancellationTests
         try
         {
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => canceledWaiter.WaitAsync(TimeSpan.FromSeconds(2)));
-            Assert.False(starter.IsCompleted);
-            Assert.False(otherWaiter.IsCompleted);
-            Assert.False(factory.ConnectionToken.IsCancellationRequested);
-            Assert.Equal(SessionLifecycleState.Starting, session.State);
-            Assert.Equal(1, factory.Calls);
+            await Should.ThrowAsync<OperationCanceledException>(() => canceledWaiter.WaitAsync(TimeSpan.FromSeconds(2)));
+            starter.IsCompleted.ShouldBeFalse();
+            otherWaiter.IsCompleted.ShouldBeFalse();
+            factory.ConnectionToken.IsCancellationRequested.ShouldBeFalse();
+            session.State.ShouldBe(SessionLifecycleState.Starting);
+            factory.Calls.ShouldBe(1);
         }
         finally
         {
@@ -36,8 +38,8 @@ public sealed class ConcurrentStartCancellationTests
             await Task.WhenAll(starter, otherWaiter).WaitAsync(TimeSpan.FromSeconds(5));
         }
 
-        Assert.True(session.IsConnected);
-        Assert.Equal(1, factory.Calls);
+        session.IsConnected.ShouldBeTrue();
+        factory.Calls.ShouldBe(1);
     }
 
     [Fact]
@@ -51,17 +53,16 @@ public sealed class ConcurrentStartCancellationTests
         cancellation.Cancel();
         try
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                async () => await session.StartAsync(cancellation.Token));
-            Assert.False(factory.ConnectionToken.IsCancellationRequested);
-            Assert.Equal(1, factory.Calls);
+            await Should.ThrowAsync<OperationCanceledException>(async () => await session.StartAsync(cancellation.Token));
+            factory.ConnectionToken.IsCancellationRequested.ShouldBeFalse();
+            factory.Calls.ShouldBe(1);
         }
         finally
         {
             factory.Gate.TrySetResult(true);
             await starter.WaitAsync(TimeSpan.FromSeconds(5));
         }
-        Assert.True(session.IsConnected);
+        session.IsConnected.ShouldBeTrue();
     }
 
     [Fact]
@@ -76,16 +77,15 @@ public sealed class ConcurrentStartCancellationTests
             await factory.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var waiter = session.StartAsync().AsTask();
             factory.Gate.TrySetResult(true);
-            Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(() => starter));
-            Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(() => waiter));
-            Assert.Equal(1, factory.Calls);
-            Assert.False(session.IsConnected);
+            (await Should.ThrowAsync<InvalidOperationException>(() => starter)).ShouldBeSameAs(expected);
+            (await Should.ThrowAsync<InvalidOperationException>(() => waiter)).ShouldBeSameAs(expected);
+            factory.Calls.ShouldBe(1);
+            session.IsConnected.ShouldBeFalse();
         }
         finally
         {
             factory.Gate.TrySetResult(true);
-            Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(
-                async () => await session.DisposeAsync()));
+            (await Should.ThrowAsync<InvalidOperationException>(async () => await session.DisposeAsync())).ShouldBeSameAs(expected);
         }
     }
 
@@ -103,15 +103,15 @@ public sealed class ConcurrentStartCancellationTests
         try
         {
             cancellation.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+            await Should.ThrowAsync<OperationCanceledException>(() => canceled);
             factory.Gate.TrySetResult(true);
-            Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(() => starter));
-            Assert.Same(expected, await Assert.ThrowsAsync<InvalidOperationException>(() => other));
+            (await Should.ThrowAsync<InvalidOperationException>(() => starter)).ShouldBeSameAs(expected);
+            (await Should.ThrowAsync<InvalidOperationException>(() => other)).ShouldBeSameAs(expected);
         }
         finally
         {
             factory.Gate.TrySetResult(true);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => session.DisposeAsync().AsTask());
+            await Should.ThrowAsync<InvalidOperationException>(() => session.DisposeAsync().AsTask());
         }
     }
 
@@ -128,11 +128,11 @@ public sealed class ConcurrentStartCancellationTests
         try
         {
             var shutdown = dispose ? session.DisposeAsync().AsTask() : session.StopAsync().AsTask();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => starter.WaitAsync(TimeSpan.FromSeconds(5)));
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiter.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Should.ThrowAsync<OperationCanceledException>(() => starter.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Should.ThrowAsync<OperationCanceledException>(() => waiter.WaitAsync(TimeSpan.FromSeconds(5)));
             await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.False(session.IsConnected);
-            Assert.Equal(dispose ? SessionLifecycleState.Disposed : SessionLifecycleState.Stopped, session.State);
+            session.IsConnected.ShouldBeFalse();
+            session.State.ShouldBe(dispose ? SessionLifecycleState.Disposed : SessionLifecycleState.Stopped);
         }
         finally { await session.DisposeAsync(); }
     }
@@ -150,12 +150,12 @@ public sealed class ConcurrentStartCancellationTests
         try
         {
             var shutdown = dispose ? session.DisposeAsync().AsTask() : session.StopAsync().AsTask();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiter.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.False(starter.IsCompleted);
+            await Should.ThrowAsync<OperationCanceledException>(() => waiter.WaitAsync(TimeSpan.FromSeconds(5)));
+            starter.IsCompleted.ShouldBeFalse();
             factory.Gate.TrySetResult(true);
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => starter.WaitAsync(TimeSpan.FromSeconds(5)));
+            await Should.ThrowAsync<OperationCanceledException>(() => starter.WaitAsync(TimeSpan.FromSeconds(5)));
             await shutdown.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.False(session.IsConnected);
+            session.IsConnected.ShouldBeFalse();
         }
         finally
         {

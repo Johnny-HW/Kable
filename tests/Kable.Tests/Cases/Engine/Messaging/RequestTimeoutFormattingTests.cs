@@ -7,8 +7,11 @@ using Kable.Engine;
 using Kable.Exceptions;
 using Kable.Tests.Fixtures;
 using Microsoft.Extensions.Time.Testing;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class RequestTimeoutFormattingTests
 {
     [Fact]
@@ -23,10 +26,10 @@ public sealed class RequestTimeoutFormattingTests
         var request = session.RequestAsync<Message>(message, TimeSpan.FromMinutes(1)).AsTask();
         await factory.Context.FlushStarted.WaitAsync(TimeSpan.FromSeconds(5));
         clock.Advance(TimeSpan.FromMinutes(2));
-        var error = await Assert.ThrowsAsync<DeviceTimeoutException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal("UnknownCommand", error.Command);
-        Assert.Same(message.Failure, error.Data["CommandFormattingException"]);
-        Assert.False(session.IsConnected);
+        var error = await Should.ThrowAsync<DeviceTimeoutException>(() => request.WaitAsync(TimeSpan.FromSeconds(5)));
+        error.Command.ShouldBe("UnknownCommand");
+        error.Data["CommandFormattingException"].ShouldBeSameAs(message.Failure);
+        session.IsConnected.ShouldBeFalse();
     }
 
     private sealed class Message

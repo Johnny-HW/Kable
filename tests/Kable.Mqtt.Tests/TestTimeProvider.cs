@@ -4,9 +4,25 @@ internal sealed class TestTimeProvider : TimeProvider
 {
     private readonly object _gate = new();
     private readonly List<TestTimer> _timers = [];
+    private readonly List<(int TargetCount, TaskCompletionSource Waiter)> _delayWaiters = [];
     private DateTimeOffset _utcNow = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     public List<TimeSpan> RecordedDelays { get; } = [];
+
+    public Task WaitForDelayCountAsync(int targetCount, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (RecordedDelays.Count >= targetCount)
+            {
+                return Task.CompletedTask;
+            }
+
+            var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _delayWaiters.Add((targetCount, waiter));
+            return waiter.Task.WaitAsync(cancellationToken);
+        }
+    }
 
     public override DateTimeOffset GetUtcNow()
     {
@@ -18,18 +34,39 @@ internal sealed class TestTimeProvider : TimeProvider
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
+        List<TaskCompletionSource>? satisfied = null;
+        TestTimer timer;
         lock (_gate)
         {
             if (dueTime != Timeout.InfiniteTimeSpan)
             {
                 RecordedDelays.Add(dueTime);
+                int count = RecordedDelays.Count;
+                for (int i = _delayWaiters.Count - 1; i >= 0; i--)
+                {
+                    if (count >= _delayWaiters[i].TargetCount)
+                    {
+                        satisfied ??= [];
+                        satisfied.Add(_delayWaiters[i].Waiter);
+                        _delayWaiters.RemoveAt(i);
+                    }
+                }
             }
 
             var fireAt = dueTime == Timeout.InfiniteTimeSpan ? DateTimeOffset.MaxValue : _utcNow + dueTime;
-            var timer = new TestTimer(this, callback, state, fireAt, period);
+            timer = new TestTimer(this, callback, state, fireAt, period);
             _timers.Add(timer);
-            return timer;
         }
+
+        if (satisfied is not null)
+        {
+            foreach (var waiter in satisfied)
+            {
+                waiter.TrySetResult();
+            }
+        }
+
+        return timer;
     }
 
     public void Advance(TimeSpan delta)

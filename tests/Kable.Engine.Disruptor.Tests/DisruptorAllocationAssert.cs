@@ -1,7 +1,7 @@
 namespace Kable.Engine.Disruptor.Tests;
 
 using System;
-using FluentAssertions;
+using Shouldly;
 
 public static class DisruptorAllocationAssert
 {
@@ -24,6 +24,6 @@ public static class DisruptorAllocationAssert
         long endBytes = GC.GetAllocatedBytesForCurrentThread();
         long allocated = endBytes - startBytes;
 
-        allocated.Should().Be(0, $"Expected 0 bytes allocated across {iterations} iterations, but found {allocated} bytes.");
+        allocated.ShouldBe(0, $"Expected 0 bytes allocated across {iterations} iterations, but found {allocated} bytes.");
     }
 }

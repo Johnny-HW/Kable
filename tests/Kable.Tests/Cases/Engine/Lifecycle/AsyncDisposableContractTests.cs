@@ -4,13 +4,15 @@ using System;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Engine;
 using Kable.Engine.Profiles;
 using Kable.Observability;
 using Kable.Simple;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Unit)]
 public sealed class AsyncDisposableContractTests
 {
     [Theory]
@@ -23,9 +25,9 @@ public sealed class AsyncDisposableContractTests
     [InlineData(typeof(GenericKableProfileClientImpl<DayOfWeek, DayOfWeek>))]
     public void V2Contracts_ImplementAsyncDisposableOnly_WithoutSyncDispose(Type contractType)
     {
-        typeof(IAsyncDisposable).IsAssignableFrom(contractType).Should().BeTrue();
-        typeof(IDisposable).IsAssignableFrom(contractType).Should().BeFalse();
-        contractType.GetMethod("Dispose", BindingFlags.Public | BindingFlags.Instance).Should().BeNull();
+        typeof(IAsyncDisposable).IsAssignableFrom(contractType).ShouldBeTrue();
+        typeof(IDisposable).IsAssignableFrom(contractType).ShouldBeFalse();
+        contractType.GetMethod("Dispose", BindingFlags.Public | BindingFlags.Instance).ShouldBeNull();
     }
 
     [Fact]

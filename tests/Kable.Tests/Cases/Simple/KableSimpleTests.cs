@@ -7,12 +7,14 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FluentAssertions;
 using Kable.Core;
 using Kable.Simple;
 using Kable.Transports;
+using Shouldly;
+using Common.Testing.Traits;
 using Xunit;
 
+[Trait(TestCategories.Category, TestCategories.Integration)]
 public class KableSimpleTests
 {
     [Fact]
@@ -34,10 +36,10 @@ public class KableSimpleTests
         });
 
         await using var client = await KableSimple.OpenTcpAsync("127.0.0.1", port);
-        client.IsConnected.Should().BeTrue();
+        client.IsConnected.ShouldBeTrue();
 
         string answer = await client.QueryAsync("READ_TEMP", TimeSpan.FromSeconds(3));
-        answer.Should().Be("24.5");
+        answer.ShouldBe("24.5");
 
         await serverTask;
     }
@@ -69,7 +71,7 @@ public class KableSimpleTests
         clientConnectedTcs.TrySetResult();
 
         var received = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        received.Should().Be("$EVENT_READY");
+        received.ShouldBe("$EVENT_READY");
 
         await serverTask;
     }
@@ -98,8 +100,8 @@ public class KableSimpleTests
         clientConnectedTcs.TrySetResult();
 
         var ex = await disconnectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        ex.Should().NotBeNull();
-        ex.Should().BeAssignableTo<Exception>();
+        ex.ShouldNotBeNull();
+        ex.ShouldBeAssignableTo<Exception>();
 
         await serverTask;
     }
@@ -123,7 +125,7 @@ public class KableSimpleTests
             byte[] buf = new byte[256];
             int read = await serverPipe.ReadAsync(buf, 0, buf.Length);
             string req = Encoding.ASCII.GetString(buf, 0, read).Trim();
-            req.Should().Be("IDENT?");
+            req.ShouldBe("IDENT?");
 
             byte[] resp = Encoding.ASCII.GetBytes("KABLE_DEVICE_V1\n");
             await serverPipe.WriteAsync(resp, 0, resp.Length);
@@ -131,10 +133,10 @@ public class KableSimpleTests
         });
 
         await using var client = await KableSimple.OpenNamedPipeAsync(pipeName);
-        client.IsConnected.Should().BeTrue();
+        client.IsConnected.ShouldBeTrue();
 
         string answer = await client.QueryAsync("IDENT?", TimeSpan.FromSeconds(3));
-        answer.Should().Be("KABLE_DEVICE_V1");
+        answer.ShouldBe("KABLE_DEVICE_V1");
 
         await serverTask;
         serverPipe.Dispose();
