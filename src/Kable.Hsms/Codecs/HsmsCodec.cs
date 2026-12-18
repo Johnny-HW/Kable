@@ -52,6 +52,85 @@ public sealed class HsmsCodec : INumericCorrelationCodec<HsmsMessage>
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    public static byte[] EncodeFrame(HsmsMessage message, int maxMessageSize = DefaultMaxMessageSize)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (maxMessageSize < HsmsHeader.HeaderSize)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(maxMessageSize),
+                $"MaxMessageSize must be at least {HsmsHeader.HeaderSize} bytes.");
+        }
+
+        int messageLength = HsmsHeader.HeaderSize + message.Body.Length;
+        if (messageLength > maxMessageSize)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(message),
+                $"HSMS message length ({messageLength} bytes) exceeds MaxMessageSize ({maxMessageSize} bytes).");
+        }
+
+        byte[] frame = new byte[LengthPrefixSize + messageLength];
+        WriteFrameHeader(frame, messageLength, message.Header);
+        if (!message.Body.IsEmpty)
+        {
+            message.Body.Span.CopyTo(frame.AsSpan(LengthPrefixSize + HsmsHeader.HeaderSize));
+        }
+
+        return frame;
+    }
+
+    public static HsmsMessage DecodeFrame(ReadOnlySpan<byte> frame, int maxMessageSize = DefaultMaxMessageSize)
+    {
+        if (maxMessageSize < HsmsHeader.HeaderSize)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(maxMessageSize),
+                $"MaxMessageSize must be at least {HsmsHeader.HeaderSize} bytes.");
+        }
+
+        if (frame.Length < LengthPrefixSize + HsmsHeader.HeaderSize)
+        {
+            throw new ProtocolViolationException(
+                $"HSMS frame length ({frame.Length} bytes) is shorter than minimum {LengthPrefixSize + HsmsHeader.HeaderSize} bytes.");
+        }
+
+        uint messageLength = BinaryPrimitives.ReadUInt32BigEndian(frame.Slice(0, LengthPrefixSize));
+        if (messageLength < HsmsHeader.HeaderSize || messageLength > (uint)maxMessageSize)
+        {
+            throw new ProtocolViolationException(
+                $"HSMS message length ({messageLength} bytes) is outside valid range [{HsmsHeader.HeaderSize}, {maxMessageSize}].");
+        }
+
+        long totalFrameLength = LengthPrefixSize + (long)messageLength;
+        if (frame.Length < totalFrameLength)
+        {
+            throw new ProtocolViolationException(
+                $"Truncated HSMS frame: expected {totalFrameLength} bytes, got {frame.Length} bytes.");
+        }
+
+        var header = HsmsHeader.ReadFrom(frame.Slice(LengthPrefixSize, HsmsHeader.HeaderSize));
+        int bodyLength = (int)messageLength - HsmsHeader.HeaderSize;
+        ReadOnlyMemory<byte> body = bodyLength == 0
+            ? ReadOnlyMemory<byte>.Empty
+            : frame.Slice(LengthPrefixSize + HsmsHeader.HeaderSize, bodyLength).ToArray();
+        return new HsmsMessage(header, body);
+    }
+
+    public static byte[] WithSystemBytes(ReadOnlySpan<byte> frame, uint systemBytes)
+    {
+        if (frame.Length < LengthPrefixSize + HsmsHeader.HeaderSize)
+        {
+            throw new ArgumentException(
+                $"HSMS frame must be at least {LengthPrefixSize + HsmsHeader.HeaderSize} bytes.",
+                nameof(frame));
+        }
+
+        byte[] copy = frame.ToArray();
+        BinaryPrimitives.WriteUInt32BigEndian(copy.AsSpan(LengthPrefixSize + 6, 4), systemBytes);
+        return copy;
+    }
+
     public void Encode(HsmsMessage message, IBufferWriter<byte> output)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -66,14 +145,19 @@ public sealed class HsmsCodec : INumericCorrelationCodec<HsmsMessage>
         }
 
         var headerSpan = output.GetSpan(LengthPrefixSize + HsmsHeader.HeaderSize);
-        BinaryPrimitives.WriteUInt32BigEndian(headerSpan.Slice(0, LengthPrefixSize), (uint)messageLength);
-        message.Header.WriteTo(headerSpan.Slice(LengthPrefixSize, HsmsHeader.HeaderSize));
+        WriteFrameHeader(headerSpan, messageLength, message.Header);
         output.Advance(LengthPrefixSize + HsmsHeader.HeaderSize);
 
         if (!message.Body.IsEmpty)
         {
             output.Write(message.Body.Span);
         }
+    }
+
+    private static void WriteFrameHeader(Span<byte> destination, int messageLength, HsmsHeader header)
+    {
+        BinaryPrimitives.WriteUInt32BigEndian(destination.Slice(0, LengthPrefixSize), (uint)messageLength);
+        header.WriteTo(destination.Slice(LengthPrefixSize, HsmsHeader.HeaderSize));
     }
 
     public bool TryDecode(ref ReadOnlySequence<byte> buffer, out HsmsMessage message)

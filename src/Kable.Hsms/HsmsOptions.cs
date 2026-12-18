@@ -21,5 +21,6 @@ public sealed class HsmsOptions
     public bool AutoSelect { get; set; } = true;
     public bool AutoReplyLinktest { get; set; } = true;
     public bool AutoRejectUnexpected { get; set; } = true;
+    public bool SingleSelectedSession { get; set; }
     public TimeProvider? TimeProvider { get; set; }
 }

@@ -19,10 +19,10 @@ internal sealed class HsmsServerSessionState : IDisposable
     private readonly Action<HsmsProtocolErrorKind, string, HsmsHeader?, byte?> _onProtocolError;
     private readonly Channel<HsmsMessage> _inboundChannel;
     private readonly ConcurrentDictionary<uint, TaskCompletionSource<HsmsMessage>> _pendingRequests = new();
+    private readonly HsmsServerLinktestWatchdog _linktestWatchdog;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _pumpTask;
     private ITimer? _t7Timer;
-    private ITimer? _linktestTimer;
     private int _isSelected;
     private int _disposed;
 
@@ -33,6 +33,7 @@ internal sealed class HsmsServerSessionState : IDisposable
         IServerSession<HsmsMessage> session,
         HsmsOptions options,
         TimeProvider timeProvider,
+        Func<uint> nextSystemBytes,
         Func<HsmsServerSessionState, HsmsMessage, CancellationToken, ValueTask> dispatchAsync,
         Action<HsmsProtocolErrorKind, string, HsmsHeader?, byte?> onProtocolError)
     {
@@ -41,6 +42,13 @@ internal sealed class HsmsServerSessionState : IDisposable
         _timeProvider = timeProvider;
         _dispatchAsync = dispatchAsync;
         _onProtocolError = onProtocolError;
+        _linktestWatchdog = new HsmsServerLinktestWatchdog(
+            session,
+            options,
+            timeProvider,
+            nextSystemBytes,
+            () => IsSelected,
+            onProtocolError);
         _inboundChannel = Channel.CreateUnbounded<HsmsMessage>(new UnboundedChannelOptions
         {
             SingleReader = true,
@@ -58,7 +66,7 @@ internal sealed class HsmsServerSessionState : IDisposable
         if (transitioned)
         {
             StopT7Timer();
-            StartLinktestTimer();
+            _linktestWatchdog.StartOrRestart();
         }
 
         return transitioned;
@@ -67,7 +75,7 @@ internal sealed class HsmsServerSessionState : IDisposable
     public bool MarkDeselected(bool restartT7)
     {
         bool transitioned = Interlocked.CompareExchange(ref _isSelected, 0, 1) == 1;
-        StopLinktestTimer();
+        _linktestWatchdog.Stop();
         FailAllPending($"HSMS server session {_session.ConnectionId} deselected.");
         if (restartT7)
         {
@@ -76,6 +84,10 @@ internal sealed class HsmsServerSessionState : IDisposable
 
         return transitioned;
     }
+
+    public void RestartLinktestTimer() => _linktestWatchdog.StartOrRestart();
+
+    public bool TryCompletePendingLinktest(HsmsMessage reply) => _linktestWatchdog.TryCompleteResponse(reply);
 
     public bool TryRegisterPending(uint systemBytes, TaskCompletionSource<HsmsMessage> tcs)
     {
@@ -97,7 +109,11 @@ internal sealed class HsmsServerSessionState : IDisposable
         => _pendingRequests.TryRemove(reply.Header.SystemBytes, out var tcs) && tcs.TrySetResult(reply);
 
     public bool TryFailPending(uint systemBytes, Exception exception)
-        => _pendingRequests.TryRemove(systemBytes, out var tcs) && tcs.TrySetException(exception);
+    {
+        bool failedRequest = _pendingRequests.TryRemove(systemBytes, out var tcs) && tcs.TrySetException(exception);
+        bool failedLinktest = _linktestWatchdog.TryFail(systemBytes, exception);
+        return failedRequest || failedLinktest;
+    }
 
     public bool TryFailPending(uint systemBytes, TaskCompletionSource<HsmsMessage> expected, Exception exception)
         => _pendingRequests.TryRemove(new KeyValuePair<uint, TaskCompletionSource<HsmsMessage>>(systemBytes, expected))
@@ -142,27 +158,6 @@ internal sealed class HsmsServerSessionState : IDisposable
         _t7Timer = null;
     }
 
-    private void StartLinktestTimer()
-    {
-        if (_options.LinktestInterval <= TimeSpan.Zero || Volatile.Read(ref _disposed) != 0)
-        {
-            return;
-        }
-
-        _linktestTimer?.Dispose();
-        _linktestTimer = _timeProvider.CreateTimer(
-            static state => ((HsmsServerSessionState)state!).OnLinktestTick(),
-            this,
-            _options.LinktestInterval,
-            _options.LinktestInterval);
-    }
-
-    private void StopLinktestTimer()
-    {
-        _linktestTimer?.Dispose();
-        _linktestTimer = null;
-    }
-
     private void OnT7Expired()
     {
         if (IsSelected || Volatile.Read(ref _disposed) != 0 || !_session.IsConnected)
@@ -176,30 +171,6 @@ internal sealed class HsmsServerSessionState : IDisposable
             null,
             null);
         _session.Disconnect("HSMS T7 not-selected timeout");
-    }
-
-    private void OnLinktestTick()
-    {
-        if (!IsSelected || Volatile.Read(ref _disposed) != 0 || !_session.IsConnected)
-        {
-            return;
-        }
-
-        uint systemBytes = unchecked((uint)Environment.TickCount);
-        var req = HsmsMessage.CreateLinktestRequest(systemBytes, _options.SessionId);
-        _ = SendLinktestSafeAsync(req);
-    }
-
-    private async Task SendLinktestSafeAsync(HsmsMessage req)
-    {
-        try
-        {
-            await _session.SendAsync(req, _cts.Token).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or ObjectDisposedException)
-        {
-            // Session closed
-        }
     }
 
     private async Task RunInboundLoopAsync(CancellationToken ct)
@@ -231,7 +202,7 @@ internal sealed class HsmsServerSessionState : IDisposable
         Interlocked.Exchange(ref _isSelected, 0);
         _inboundChannel.Writer.TryComplete();
         StopT7Timer();
-        StopLinktestTimer();
+        _linktestWatchdog.Dispose();
         FailAllPending($"HSMS server session {_session.ConnectionId} disconnected.");
         _cts.Cancel();
         _cts.Dispose();

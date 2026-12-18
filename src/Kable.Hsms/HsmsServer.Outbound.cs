@@ -94,7 +94,7 @@ public sealed partial class HsmsServer
         await SendToSessionAsync(session, s9, ct).ConfigureAwait(false);
     }
 
-    private async Task<HsmsMessage?> SendPrimaryCoreAsync(
+    private Task<HsmsMessage?> SendPrimaryCoreAsync(
         HsmsServerSessionState state,
         byte stream,
         byte function,
@@ -102,15 +102,23 @@ public sealed partial class HsmsServer
         bool replyExpected,
         CancellationToken ct)
     {
-        uint systemBytes = NextSystemBytes();
-        var request = HsmsMessage.CreateData(_options.SessionId, stream, function, replyExpected, systemBytes, body);
+        var request = HsmsMessage.CreateData(_options.SessionId, stream, function, replyExpected, NextSystemBytes(), body);
+        return SendOutboundCoreAsync(state, request, replyExpected, ct);
+    }
 
+    private async Task<HsmsMessage?> SendOutboundCoreAsync(
+        HsmsServerSessionState state,
+        HsmsMessage request,
+        bool replyExpected,
+        CancellationToken ct)
+    {
         if (!replyExpected)
         {
             await SendToSessionAsync(state.Session, request, ct).ConfigureAwait(false);
             return null;
         }
 
+        uint systemBytes = request.Header.SystemBytes;
         var tcs = new TaskCompletionSource<HsmsMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!state.TryRegisterPending(systemBytes, tcs))
         {
@@ -127,7 +135,8 @@ public sealed partial class HsmsServer
             throw;
         }
 
-        return await AwaitPendingReplyAsync(state, systemBytes, tcs, stream, function, ct).ConfigureAwait(false);
+        return await AwaitPendingReplyAsync(
+            state, systemBytes, tcs, request.Header.Stream, request.Header.Function, ct).ConfigureAwait(false);
     }
 
     private async Task<HsmsMessage> AwaitPendingReplyAsync(
@@ -185,36 +194,10 @@ public sealed partial class HsmsServer
         }
     }
 
-    private HsmsServerSessionState RequireSelectedSession()
-    {
-        foreach (var kvp in _sessions)
-        {
-            var state = kvp.Value;
-            if (state.IsSelected && state.Session.IsConnected)
-            {
-                return state;
-            }
-        }
-
-        throw new DeviceDisconnectedException("No selected HSMS server session is available.");
-    }
+    private HsmsServerSessionState RequireSelectedSession() => _sessions.RequireSelected();
 
     private HsmsServerSessionState RequireSelectedSession(IServerSession<HsmsMessage> session)
-    {
-        if (!_sessions.TryGetValue(session.ConnectionId, out var state)
-            || !ReferenceEquals(state.Session, session)
-            || !state.Session.IsConnected)
-        {
-            throw new DeviceDisconnectedException($"HSMS server session {session.ConnectionId} is not connected.");
-        }
-
-        if (!state.IsSelected)
-        {
-            throw new HsmsException($"HSMS server session {session.ConnectionId} is not selected.");
-        }
-
-        return state;
-    }
+        => _sessions.RequireSelected(session);
 
     private static async Task SendToSessionAsync(IServerSession<HsmsMessage> session, HsmsMessage message, CancellationToken ct)
     {

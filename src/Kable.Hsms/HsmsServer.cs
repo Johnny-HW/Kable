@@ -24,25 +24,15 @@ public sealed partial class HsmsServer : IAsyncDisposable
     private readonly HsmsOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HsmsServer>? _logger;
-    private readonly ConcurrentDictionary<string, HsmsServerSessionState> _sessions = new(StringComparer.Ordinal);
+    private readonly HsmsServerSessionCoordinator _sessions = new();
     private readonly ConditionalWeakTable<HsmsMessage, IServerSession<HsmsMessage>> _replyTargets = new();
     private int _nextSystemBytes;
+    private int _disposed;
 
     public int Port { get; }
     public bool IsRunning => _server.IsRunning;
     public int ActiveSessionCount => _server.ActiveSessionCount;
-
-    public bool HasSelectedSession
-    {
-        get
-        {
-            foreach (var kvp in _sessions)
-            {
-                if (kvp.Value.IsSelected && kvp.Value.Session.IsConnected) return true;
-            }
-            return false;
-        }
-    }
+    public bool HasSelectedSession => _sessions.HasSelectedSession;
 
     public event EventHandler<HsmsServerMessageEventArgs>? PrimaryMessageReceived;
     public event EventHandler<ServerSessionEventArgs<HsmsMessage>>? SessionSelected;
@@ -59,7 +49,10 @@ public sealed partial class HsmsServer : IAsyncDisposable
     public HsmsServer(IConnectionListener listener, HsmsOptions options, ILogger<HsmsServer>? logger = null)
         : this(options, logger, listener ?? throw new ArgumentNullException(nameof(listener))) { }
 
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Ownership is transferred to KableServer via WithListener, which disposes the listener.")]
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership transfers to KableServer via WithListener.")]
     private HsmsServer(HsmsOptions options, ILogger<HsmsServer>? logger, IConnectionListener? listener)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -71,8 +64,13 @@ public sealed partial class HsmsServer : IAsyncDisposable
         try
         {
             Port = activeListener is TcpConnectionListener tcp && tcp.LocalEndPoint is IPEndPoint ep ? ep.Port : options.Port;
+            var guardedListener = new HsmsT8ConnectionListener(
+                activeListener,
+                _options,
+                _timeProvider,
+                message => NotifyProtocolError(HsmsProtocolErrorKind.IntercharacterTimeoutT8, message));
             _server = new KableServerBuilder<HsmsMessage>()
-                .WithListener(activeListener)
+                .WithListener(guardedListener)
                 .UseCodec(() => new HsmsCodec(_options.MaxMessageSize, _options.T8NetworkIntercharacterTimeout, _timeProvider))
                 .Build();
         }
@@ -93,13 +91,18 @@ public sealed partial class HsmsServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         _server.ClientConnected -= OnClientConnected;
         _server.ClientDisconnected -= OnClientDisconnected;
         _server.MessageReceived -= OnServerMessageReceived;
 
-        foreach (var kvp in _sessions)
+        foreach (var connectionId in _sessions.GetConnectionIds())
         {
-            RemoveAndDisposeSession(kvp.Key, "HSMS server disposed");
+            RemoveAndDisposeSession(connectionId, "HSMS server disposed");
         }
 
         await _server.DisposeAsync().ConfigureAwait(false);
@@ -108,8 +111,8 @@ public sealed partial class HsmsServer : IAsyncDisposable
     private void OnClientConnected(object? sender, ServerSessionEventArgs<HsmsMessage> args)
     {
         var state = new HsmsServerSessionState(
-            args.Session, _options, _timeProvider, DispatchSessionMessageAsync, NotifyProtocolError);
-        _sessions[args.Session.ConnectionId] = state;
+            args.Session, _options, _timeProvider, NextSystemBytes, DispatchSessionMessageAsync, NotifyProtocolError);
+        _sessions.Add(state);
     }
 
     private void OnClientDisconnected(object? sender, ServerSessionEventArgs<HsmsMessage> args)
@@ -120,18 +123,16 @@ public sealed partial class HsmsServer : IAsyncDisposable
 
     private void RemoveAndDisposeSession(string connectionId, string reason)
     {
-        if (_sessions.TryRemove(connectionId, out var state))
+        IServerSession<HsmsMessage>? session = _sessions.RemoveAndDeselect(connectionId, out bool wasSelected);
+        if (session is not null && wasSelected)
         {
-            var session = state.Session;
-            bool wasSelected = state.MarkDeselected(restartT7: false);
-            state.Dispose();
-            if (wasSelected) NotifySessionEvent(SessionDisconnected, session, reason);
+            NotifySessionEvent(SessionDisconnected, session, reason);
         }
     }
 
     private void OnServerMessageReceived(object? sender, ServerMessageReceivedEventArgs<HsmsMessage> args)
     {
-        if (_sessions.TryGetValue(args.Session.ConnectionId, out var state)) state.TryEnqueue(args.Message);
+        if (_sessions.TryGet(args.Session.ConnectionId, out var state) && state is not null) state.TryEnqueue(args.Message);
     }
 
     private async ValueTask DispatchSessionMessageAsync(HsmsServerSessionState state, HsmsMessage message, CancellationToken ct)
@@ -168,8 +169,12 @@ public sealed partial class HsmsServer : IAsyncDisposable
                     await session.SendAsync(HsmsMessage.CreateLinktestResponse(header.SystemBytes, header.SessionId), ct).ConfigureAwait(false);
                 break;
 
+            case HsmsSType.LinktestRsp:
+                state.TryCompletePendingLinktest(message);
+                break;
+
             case HsmsSType.SeparateReq:
-                if (state.MarkDeselected(restartT7: false))
+                if (_sessions.Deselect(state, restartT7: false))
                     NotifySessionEvent(SessionDisconnected, session, "HSMS Separate.req received");
                 session.Disconnect("HSMS Separate.req received");
                 break;
@@ -191,7 +196,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
     private async ValueTask DispatchSelectRequestAsync(
         HsmsServerSessionState state, IServerSession<HsmsMessage> session, HsmsHeader header, CancellationToken ct)
     {
-        bool selectedNow = state.TryMarkSelected();
+        bool selectedNow = _sessions.TrySelect(state, _options.SingleSelectedSession);
         byte selectStatus = selectedNow ? (byte)0 : (byte)1;
         try
         {
@@ -199,7 +204,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
         }
         catch
         {
-            if (selectedNow) state.MarkDeselected(restartT7: false);
+            if (selectedNow) _sessions.Deselect(state, restartT7: false);
             throw;
         }
 
@@ -209,7 +214,7 @@ public sealed partial class HsmsServer : IAsyncDisposable
     private async ValueTask DispatchDeselectRequestAsync(
         HsmsServerSessionState state, IServerSession<HsmsMessage> session, HsmsHeader header, CancellationToken ct)
     {
-        bool wasSelected = state.MarkDeselected(restartT7: true);
+        bool wasSelected = _sessions.Deselect(state, restartT7: true);
         byte deselectStatus = wasSelected ? (byte)0 : (byte)1;
         await session.SendAsync(HsmsMessage.CreateDeselectResponse(header.SystemBytes, deselectStatus, header.SessionId), ct).ConfigureAwait(false);
         if (wasSelected) NotifySessionEvent(SessionDisconnected, session, "HSMS Deselect.req received");
