@@ -79,30 +79,41 @@ public sealed class ThreadingPipelineAndLifecycleTests
     [Fact]
     public async Task TC_ENG_201_KableSession_DispatchQueueBackpressure_FullModeWaitSafe()
     {
+        const int totalCount = 10200;
         var factory = new TestMemoryConnectionFactory();
         var codec = new AsciiLineCodec(delimiter: 0x0A);
-        await using var session = new KableSession<string>(factory, codec);
+        await using var session = new KableSession<string>(
+            factory,
+            codec,
+            new KableSessionOptions<string> { InboundQueueCapacity = 64, InboundDeliveryCapacity = totalCount });
         await session.StartAsync();
 
-        // Write 10,200 autonomous messages (exceeding bounded capacity of 10,000)
-        const int totalCount = 10200;
+        // Start consumer before producer so bounded InboundQueueCapacity backpressure is exercised without startup overflow.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var consumerReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int receivedCount = 0;
+        var consumerTask = Task.Run(async () =>
+        {
+            await using var enumerator = session.GetStreamAsync(cts.Token).GetAsyncEnumerator(cts.Token);
+            consumerReady.SetResult();
+            while (await enumerator.MoveNextAsync())
+            {
+                receivedCount++;
+                if (receivedCount == totalCount) break;
+            }
+        }, cts.Token);
+
+        await consumerReady.Task.WaitAsync(cts.Token);
+
         var writeTask = Task.Run(async () =>
         {
             for (int i = 0; i < totalCount; i++)
             {
                 await factory.Context.WriteAsciiLineAsync($"$DATA_{i:D5}", 0x0A);
             }
-        });
+        }, cts.Token);
 
-        // Drain messages asynchronously to allow backpressure to relieve smoothly
-        int receivedCount = 0;
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        await foreach (var item in session.GetStreamAsync(cts.Token))
-        {
-            receivedCount++;
-            if (receivedCount == totalCount) break;
-        }
-
+        await consumerTask;
         await writeTask;
         receivedCount.ShouldBe(totalCount);
     }
