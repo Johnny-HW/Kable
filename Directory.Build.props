@@ -3,9 +3,9 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>3.2.0</Version>
+    <Version>3.2.1</Version>
     <PackageVersion>$(Version)</PackageVersion>
-    <PackageReleaseNotes>$(Version): Harden HsmsServer for SEMI E37 compliance (idle T8 partial-frame abort, SingleSelectedSession gate, active server Linktest.req with T6 watchdog, live UpdateTimers, and raw-frame outbound spool helpers) alongside Kable.Gem, Kable.Gem300, and Kable.Eda.</PackageReleaseNotes>
+    <PackageReleaseNotes>$(Version): Fix SerialPortStreamConnectionContext AbortOnSerialError vs OnSerialError callback ordering race; includes 3.2.0 HsmsServer SEMI E37 hardening (idle T8 partial-frame abort, SingleSelectedSession gate, active server Linktest.req with T6 watchdog, live UpdateTimers, and raw-frame outbound spool helpers).</PackageReleaseNotes>
     <Authors>Johnny</Authors>
     <Company>Smart LIMS</Company>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

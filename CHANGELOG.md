@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.2.1] - 2026-12-19
+
+### Fixed
+- **Deterministic serial error abort ordering (`Kable.Transport.SerialPortStream`)**: Aborted `_lifetime` before invoking `OnSerialError` in `SerialPortStreamConnectionContext.HandleSerialError` so `ConnectionClosed.IsCancellationRequested` is already `true` when error callbacks run, and synchronized `NativeErrorReceivedEvent_PropagatesAndUnsubscribesOnDispose` on `ConnectionClosed`.
+
+---
+
 ## [3.2.0] - 2026-12-19
 
 ### Added

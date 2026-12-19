@@ -95,14 +95,14 @@ public sealed class SerialPortStreamConnectionContext : IConnectionContext
     {
         try
         {
-            _onSerialError?.Invoke(errorType);
-        }
-        finally
-        {
             if (_abortOnSerialError)
             {
                 _lifetime.Abort();
             }
+        }
+        finally
+        {
+            _onSerialError?.Invoke(errorType);
         }
     }
 

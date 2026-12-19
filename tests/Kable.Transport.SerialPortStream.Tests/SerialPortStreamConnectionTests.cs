@@ -81,6 +81,7 @@ public sealed class SerialPortStreamConnectionTests
         using var port = new SerialPortStream(native);
         var observed = new List<SerialError>();
         var callbackReceived = new AsyncTestSignal();
+        var closedSignal = new AsyncTestSignal();
 
         using var stream = new MemoryStream();
         var ctx = new SerialPortStreamConnectionContext(
@@ -96,12 +97,14 @@ public sealed class SerialPortStreamConnectionTests
                     callbackReceived.Set();
                 }
             });
+        using var closedReg = ctx.ConnectionClosed.Register(closedSignal.Set);
 
         native.ErrorReceived += Raise.Event<EventHandler<SerialErrorReceivedEventArgs>>(
             native,
             new SerialErrorReceivedEventArgs(SerialError.RXParity));
 
         await callbackReceived.WaitAsync(TimeSpan.FromSeconds(2));
+        await closedSignal.WaitAsync(TimeSpan.FromSeconds(2));
         observed.ShouldBe([SerialError.RXParity]);
         ctx.ConnectionClosed.IsCancellationRequested.ShouldBeTrue();
 
