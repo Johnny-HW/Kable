@@ -91,10 +91,12 @@ flowchart LR
 | `Kable.Core` | 추상 계약, 프로토콜 기반 타입과 공통 타입 |
 | `Kable.Modbus`, `Kable.Melsec` | Modbus-TCP / MELSEC SLMP 클라이언트·코덱 |
 | `Kable.EtherNetIp`, `Kable.S7`, `Kable.Xgt` | EtherNet/IP CIP, Siemens S7comm, LS XGT FEnet PLC 클라이언트·코덱 |
-| `Kable.Hsms` | SEMI E37 HSMS-SS / SEMI E5 SECS-II 반도체 장비 클라이언트·코덱 |
+| `Kable.Hsms` | SEMI E37 HSMS-SS/HSMS-GS, E4 SECS-I, E5 SECS-II 클라이언트·서버(`HsmsServer`)·코덱 |
+| `Kable.Gem`, `Kable.Gem300`, `Kable.Eda` | SEMI E30 GEM, GEM300(E39/E40/E84/E87/E90/E94/E116/E142/E157), Interface A EDA(E125/E132/E134) |
+| `Kable.Transport.SerialPortStream` | 크로스 플랫폼 시리얼 포트 전송 계층 |
 | `Kable.OpcUa`, `Kable.Mqtt`, `Kable.Grpc` | 프로토콜 브리지와 스트리밍 통합 |
 | `Kable.SharedMemory` | Windows 공유 메모리 전송과 파형 버퍼 |
-| `Kable.UI.Wpf` | WPF 통신 터미널·진단 컨트롤 |
+| `Kable.UI.Wpf`, `Kable.UI.Avalonia` | WPF / Avalonia 통신 터미널·진단 컨트롤 |
 | `Kable.Observability.OpenTelemetry` | OpenTelemetry 연동 |
 
 [산업·반도체 프로토콜 사용 가이드(`S7`·`XGT`·`HSMS`·`EtherNet/IP`)](docs/ko/INDUSTRIAL_PROTOCOLS_USAGE.md)에서 신규 프로토콜 설정과 예제를 확인한다.

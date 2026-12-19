@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.2.0] - 2026-12-19
+
+### Added
+- **Idle T8 partial-frame abort (`Kable.Hsms`)**: Added `HsmsT8ConnectionListener` / `HsmsT8PipeReader` so `HsmsServer` aborts stalled partial HSMS frames when `T8NetworkIntercharacterTimeout` elapses while waiting for additional bytes, raising `IntercharacterTimeoutT8`.
+- **Single-selected-session gate (`Kable.Hsms`)**: Added `HsmsOptions.SingleSelectedSession` (default `false`); when `true`, a second client's `Select.req` receives `Select.rsp` status `1` (Already Active) and its `Separate.req` cannot tear down the active primary session (`HsmsServerSessionCoordinator`).
+- **Active server `Linktest.req` watchdog & live timer updates (`Kable.Hsms`)**: Added `HsmsServerLinktestWatchdog` to send periodic `Linktest.req` (`SessionId=0xFFFF`) with `T6ControlTimeout` abort on missing `Linktest.rsp`, plus `HsmsServer.UpdateTimers(t3ReplyTimeout, linktestInterval)` for runtime timer reconfiguration.
+- **Raw-frame spool replay helpers (`Kable.Hsms`)**: Added `HsmsCodec.EncodeFrame`, `HsmsCodec.DecodeFrame`, `HsmsCodec.WithSystemBytes`, `HsmsServer.SendRawFrameAsync`, and `HsmsServer.SendAndAwaitReplyAsync`.
+
+---
+
+## [3.1.0] - 2026-12-15
+
+### Added
+- **SEMI E30 GEM (`Kable.Gem`)**: Added `GemEngine`, `IGemEngine`, `GemStreamRouter`, `GemVariableRegistry`, `GemEventManager`, `GemAlarmManager`, `GemRecipeManager`, SQLite WAL spooling, FDC trace, declarative YAML model loading, and 200mm legacy dialect support.
+- **SEMI GEM300 (`Kable.Gem300`)**: Added `Gem300Engine` and `Gem300HostSimulator` covering E39, E40, E84, E87, E90, E94, E116, E142, and E157.
+- **SEMI Interface A EDA (`Kable.Eda`)**: Added E125, E132, and E134 library and tests.
+- **SECS-I / HSMS-GS / `HsmsServer` (`Kable.Hsms`)**: Added passive HSMS server hosting plus SEMI E4 SECS-I and SEMI E37.2 HSMS-GS transports.
+- **Transports, UI & Source Generators**: Added `Kable.Transport.SerialPortStream`, `Kable.UI.Avalonia`, and `[BinaryPacket]`, `[GemHandler]`, and `[S7DataBlock]` incremental source generators.
+- **xUnit v3 / MTP suite & soak runner**: Migrated test projects to xUnit v3 / Microsoft.Testing.Platform and added real-socket SQLite WAL soak tests.
+
+---
+
 ## [3.0.2] - 2026-12-09
 
 ### Fixed

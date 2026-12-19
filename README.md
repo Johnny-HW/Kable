@@ -95,10 +95,12 @@ Server setup and shutdown: [multi-client server hosting](docs/en/SERVER_HOSTING.
 | `Kable.Core` | Contracts, protocol building blocks and shared types |
 | `Kable.Modbus`, `Kable.Melsec` | Modbus-TCP and MELSEC SLMP clients/codecs |
 | `Kable.EtherNetIp`, `Kable.S7`, `Kable.Xgt` | EtherNet/IP CIP, Siemens S7comm and LS XGT FEnet PLC clients/codecs |
-| `Kable.Hsms` | SEMI E37 HSMS-SS and SEMI E5 SECS-II equipment client/codec |
+| `Kable.Hsms` | SEMI E37 HSMS-SS/HSMS-GS, E4 SECS-I and E5 SECS-II client, server (`HsmsServer`) and codec |
+| `Kable.Gem`, `Kable.Gem300`, `Kable.Eda` | SEMI E30 GEM, GEM300 (E39/E40/E84/E87/E90/E94/E116/E142/E157) and Interface A EDA (E125/E132/E134) |
+| `Kable.Transport.SerialPortStream` | Cross-platform serial port transport |
 | `Kable.OpcUa`, `Kable.Mqtt`, `Kable.Grpc` | Protocol bridges and streaming integrations |
 | `Kable.SharedMemory` | Windows shared-memory transport and waveform buffers |
-| `Kable.UI.Wpf` | WPF communication terminal and diagnostics controls |
+| `Kable.UI.Wpf`, `Kable.UI.Avalonia` | WPF and Avalonia communication terminal and diagnostics controls |
 | `Kable.Observability.OpenTelemetry` | OpenTelemetry integration |
 
 The library reuses pipeline buffers and pooled outbound/request slots. String decoding and asynchronous queries still allocate; see the [measured scope](docs/ko/PERFORMANCE_BASELINE.md) before interpreting allocation claims.

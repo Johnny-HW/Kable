@@ -21,6 +21,7 @@ public sealed class HsmsOptions
     public bool AutoSelect { get; set; } = true;
     public bool AutoReplyLinktest { get; set; } = true;
     public bool AutoRejectUnexpected { get; set; } = true;
+    /// <summary>When <see langword="true"/>, rejects additional <c>Select.req</c> connections with status 1 while a session is already selected.</summary>
     public bool SingleSelectedSession { get; set; }
     public TimeProvider? TimeProvider { get; set; }
 }

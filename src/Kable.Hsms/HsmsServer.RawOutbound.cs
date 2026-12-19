@@ -9,6 +9,7 @@ using Kable.Hsms.Protocol;
 
 public sealed partial class HsmsServer
 {
+    /// <summary>Updates T3 reply timeout and/or active Linktest interval live, restarting active Linktest timers when changed.</summary>
     public void UpdateTimers(TimeSpan? t3ReplyTimeout = null, TimeSpan? linktestInterval = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
@@ -34,6 +35,7 @@ public sealed partial class HsmsServer
         }
     }
 
+    /// <summary>Sends a pre-encoded HSMS length-prefixed frame on the active selected session and returns the transmitted SystemBytes.</summary>
     public Task<uint> SendRawFrameAsync(
         ReadOnlyMemory<byte> frame,
         bool assignFreshSystemBytes = true,
@@ -44,6 +46,7 @@ public sealed partial class HsmsServer
         return SendRawFrameCoreAsync(state, frame, assignFreshSystemBytes, ct);
     }
 
+    /// <summary>Sends a pre-encoded HSMS length-prefixed frame on the specified selected session and returns the transmitted SystemBytes.</summary>
     public Task<uint> SendRawFrameAsync(
         IServerSession<HsmsMessage> session,
         ReadOnlyMemory<byte> frame,
@@ -56,6 +59,7 @@ public sealed partial class HsmsServer
         return SendRawFrameCoreAsync(state, frame, assignFreshSystemBytes, ct);
     }
 
+    /// <summary>Sends a pre-encoded HSMS primary data frame on the active selected session and awaits its secondary reply within T3.</summary>
     public Task<HsmsMessage?> SendAndAwaitReplyAsync(
         ReadOnlyMemory<byte> frame,
         bool assignFreshSystemBytes = true,
@@ -66,6 +70,7 @@ public sealed partial class HsmsServer
         return SendRawAndAwaitReplyCoreAsync(state, frame, assignFreshSystemBytes, ct);
     }
 
+    /// <summary>Sends a pre-encoded HSMS primary data frame on the specified selected session and awaits its secondary reply within T3.</summary>
     public Task<HsmsMessage?> SendAndAwaitReplyAsync(
         IServerSession<HsmsMessage> session,
         ReadOnlyMemory<byte> frame,

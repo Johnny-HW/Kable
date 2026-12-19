@@ -6,10 +6,12 @@ This package is part of Kable; install only the modules your application needs a
 ## Packages and runtime support
 
 - **Kable / Kable.Core**: netstandard2.0, .NET 8 and .NET 10. TCP, Serial, Named Pipe, TLS and session APIs.
-- **Kable.Modbus / Kable.Melsec / Kable.EtherNetIp / Kable.S7 / Kable.Xgt / Kable.Hsms**: .NET 8 and .NET 10. Industrial PLC and semiconductor protocols.
+- **Kable.Modbus / Kable.Melsec / Kable.EtherNetIp / Kable.S7 / Kable.Xgt / Kable.Hsms**: .NET 8 and .NET 10. Industrial PLC and SEMI HSMS-SS/HSMS-GS/SECS-I protocols (`HsmsServer` includes idle T8 abort, `SingleSelectedSession`, active Linktest+T6 watchdog, `UpdateTimers`, and raw-frame outbound helpers).
+- **Kable.Gem / Kable.Gem300 / Kable.Eda**: .NET 10. SEMI E30 GEM, GEM300 (E39/E40/E84/E87/E90/E94/E116/E142/E157), and Interface A EDA (E125/E132/E134).
+- **Kable.Transport.SerialPortStream**: .NET 8 and .NET 10. Cross-platform serial port transport.
 - **Kable.Mqtt / Kable.OpcUa**: .NET 8 and .NET 10. Telemetry and OPC UA integration.
 - **Kable.Generators / Kable.ProtocolPack**: netstandard2.0. C# source generation and YAML protocol definitions.
-- **Kable.UI.Wpf**: .NET 8/10 for Windows. **Kable.SharedMemory**: .NET 10 for Windows.
+- **Kable.UI.Wpf / Kable.UI.Avalonia**: Desktop communication terminal and diagnostics controls. **Kable.SharedMemory**: .NET 10 for Windows.
 - Other modules: inspect the package framework assets for exact target support.
 
 ```csharp

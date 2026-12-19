@@ -52,6 +52,7 @@ public sealed class HsmsCodec : INumericCorrelationCodec<HsmsMessage>
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    /// <summary>Encodes an <see cref="HsmsMessage"/> into a standalone 4-byte length-prefixed HSMS frame buffer.</summary>
     public static byte[] EncodeFrame(HsmsMessage message, int maxMessageSize = DefaultMaxMessageSize)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -80,6 +81,7 @@ public sealed class HsmsCodec : INumericCorrelationCodec<HsmsMessage>
         return frame;
     }
 
+    /// <summary>Decodes a standalone 4-byte length-prefixed HSMS frame buffer into an <see cref="HsmsMessage"/>.</summary>
     public static HsmsMessage DecodeFrame(ReadOnlySpan<byte> frame, int maxMessageSize = DefaultMaxMessageSize)
     {
         if (maxMessageSize < HsmsHeader.HeaderSize)
@@ -117,6 +119,7 @@ public sealed class HsmsCodec : INumericCorrelationCodec<HsmsMessage>
         return new HsmsMessage(header, body);
     }
 
+    /// <summary>Returns a copy of a length-prefixed HSMS frame with its 4-byte header SystemBytes field replaced.</summary>
     public static byte[] WithSystemBytes(ReadOnlySpan<byte> frame, uint systemBytes)
     {
         if (frame.Length < LengthPrefixSize + HsmsHeader.HeaderSize)
